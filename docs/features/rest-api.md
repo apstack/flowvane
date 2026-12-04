@@ -47,6 +47,10 @@ Design constraints:
 **`src/apflow/api/rest.py`** — `build_rest_app(registry)` builds the Starlette app;
 `serve_rest(registry, …)` runs it under uvicorn; `build_openapi(registry, …)` generates the
 OpenAPI 3.1 document. Error→HTTP-status mapping follows apcore `ModuleError.code`.
+Pass an APCore `ApprovalHandler` as `build_rest_app(registry, approval_handler=handler)`
+when embedding REST with an approval policy. Core 0.34.1 returns
+`APPROVAL_DENIED` (HTTP 403) for modules that require approval when the host
+has no handler configured.
 
 **`src/apflow/api/combined.py`** — `assemble_combined(rest_app, a2a_app, mcp_app)` and
 `serve_all(registry, …)` for the unified REST + A2A + MCP server.
@@ -119,6 +123,11 @@ of a single JSON body.
 `task.execute` is a **streaming module**: it relays the engine's progress events
 (`task_start` / `progress` / `task_completed` / `final`) as they occur, then a terminal
 `{"type": "result", …}` event — so a UI can show live execution progress.
+
+Core rejects approval-required task operations by default. Start `apflow rest`
+or `apflow serve --all` with `--approval-handler your_app.approvals:build_handler`
+to use a trusted, locally installed approval handler factory. Programmatic
+launchers accept the same policy as an `approval_handler` object.
 
 ```bash
 curl -N -X POST localhost:8080/modules/apflow.task.execute \

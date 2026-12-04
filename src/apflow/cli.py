@@ -10,13 +10,35 @@ plus apflow-specific commands:
 """
 
 import sys
+from importlib import import_module
 from typing import Any, Optional
 
 import click
+from apcore.approval import ApprovalHandler
 
 from apflow.logger import get_logger
 
 logger = get_logger(__name__)
+
+
+def _load_approval_handler(spec: str | None) -> ApprovalHandler | None:
+    """Load an explicitly selected, trusted local approval handler factory."""
+    if spec is None:
+        return None
+    module, separator, name = spec.partition(":")
+    if not separator or not module or not name:
+        raise click.BadParameter("Expected a local module:factory", param_hint="--approval-handler")
+    try:
+        handler = getattr(import_module(module), name)()
+    except (ImportError, AttributeError, TypeError) as exc:
+        raise click.BadParameter(
+            "Could not load the local approval handler factory", param_hint="--approval-handler"
+        ) from exc
+    if not isinstance(handler, ApprovalHandler):
+        raise click.BadParameter(
+            "Factory did not return an ApprovalHandler", param_hint="--approval-handler"
+        )
+    return handler
 
 
 def _require_jwt_key(auth: bool, face: str) -> None:
@@ -99,7 +121,7 @@ def _build_cli() -> click.Group:
 
     registry = create_cli_registry()
 
-    from apcore_cli import create_cli
+    from apcore_surfaces.cli import create_cli
 
     from apflow import __version__
 
@@ -190,6 +212,7 @@ def _build_cli() -> click.Group:
     help="Unsupported: serve does not run the cluster runtime — use `apflow worker`",
 )
 @click.option("--log-level", default=None, help="Log level (DEBUG/INFO/WARNING/ERROR)")
+@click.option("--approval-handler", help="Trusted local module:factory for approval-required calls")
 def serve(
     host: str,
     port: int,
@@ -207,6 +230,7 @@ def serve(
     db: Optional[str],
     cluster: bool,
     log_level: Optional[str],
+    approval_handler: str | None,
 ) -> None:
     """Start the A2A HTTP server, or all protocols together with --all."""
     from apflow import __version__
@@ -243,6 +267,7 @@ def serve(
             "(or run `apflow rest --webhook`)."
         )
 
+    handler = _load_approval_handler(approval_handler)
     app = create_app(connection_string=db, cluster=False)
 
     cors_origins = [s.strip() for s in cors.split(",")] if cors else None
@@ -277,6 +302,7 @@ def serve(
             webhook_secret=webhook_secret,
             auth=auth,
             scheduler=scheduler,
+            approval_handler=handler,
         )
         return
 
@@ -287,7 +313,7 @@ def serve(
     if auth:
         click.echo("Auth: JWT Bearer required")
 
-    from apcore_a2a import serve as a2a_serve
+    from apcore_surfaces.a2a import serve as a2a_serve
     from apcore import Executor
     from apflow.bridge.protocol import PublicExecutor
 
@@ -300,7 +326,7 @@ def serve(
     # A2A protocol 1.0: the Agent Card now carries a version; apcore-a2a resolves
     # execution_timeout from the APCORE_A2A Config Bus when omitted.
     a2a_serve(
-        PublicExecutor(Executor.from_registry(app.registry)),
+        PublicExecutor(Executor.from_registry(app.registry, approval_handler=handler)),
         host=host,
         port=port,
         name=name,
@@ -382,7 +408,7 @@ def mcp(
         # stdio mode — no console output (would corrupt protocol)
         pass
 
-    from apcore_mcp import InMemoryApprovalStore
+    from apcore_surfaces.mcp import InMemoryApprovalStore
     from apflow.bridge.protocol import ApflowMCP
 
     from apflow.api.auth import build_mcp_authenticator
@@ -430,6 +456,7 @@ def mcp(
 )
 @click.option("--db", default=None, help="Database connection string")
 @click.option("--log-level", default=None, help="Log level (DEBUG/INFO/WARNING/ERROR)")
+@click.option("--approval-handler", help="Trusted local module:factory for approval-required calls")
 def rest(
     host: str,
     port: int,
@@ -440,6 +467,7 @@ def rest(
     scheduler: bool,
     db: Optional[str],
     log_level: Optional[str],
+    approval_handler: str | None,
 ) -> None:
     """Start REST/HTTP server (registry-driven JSON API + OpenAPI docs)."""
     from apflow import __version__
@@ -449,6 +477,7 @@ def rest(
     _require_jwt_key(auth, "REST")
     _require_webhook_secret(webhook, auth, webhook_secret)
 
+    handler = _load_approval_handler(approval_handler)
     app = create_app(connection_string=db)
 
     cors_origins = [s.strip() for s in cors.split(",")] if cors else None
@@ -475,6 +504,7 @@ def rest(
         webhook_secret=webhook_secret,
         auth=auth,
         scheduler=scheduler,
+        approval_handler=handler,
     )
 
 

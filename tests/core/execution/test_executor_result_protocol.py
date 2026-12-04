@@ -518,6 +518,7 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
     payload: Any,
 ) -> None:
     from apcore import Executor, Registry
+    from apcore.approval import AutoApproveHandler
 
     manager = TaskManager(sync_db_session, pre_hooks=[], post_hooks=[])
     task = await manager.task_repository.create_task(
@@ -536,9 +537,8 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
     monkeypatch.setattr(module, "_new_executor", lambda: SessionExecutor())
     registry = Registry()
     registry.register("protocol.execute", module)
-    response = await Executor.from_registry(registry).call_async(
-        "protocol.execute", {"task_id": str(task.id)}
-    )
+    executor = Executor.from_registry(registry, approval_handler=AutoApproveHandler())
+    response = await executor.call_async("protocol.execute", {"task_id": str(task.id)})
     assert response["status"] == "completed"
     assert response["result"] == payload
 
@@ -581,7 +581,7 @@ async def test_raw_bridge_keeps_local_business_schema_pointers_valid(
 async def test_business_schema_sensitive_fields_survive_envelope_wrapping() -> None:
     import json
     from apcore import Executor, Registry
-    from apcore_mcp import ExecutionRouter
+    from apcore_surfaces.mcp import ExecutionRouter
 
     class SensitiveRawExecutor(RawProbe):
         def get_output_schema(self) -> dict[str, Any]:

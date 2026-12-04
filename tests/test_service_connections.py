@@ -349,6 +349,7 @@ def credential_service(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, connection_config: None
 ) -> Iterator[CredentialService]:
     import jwt
+    from apcore.approval import AutoApproveHandler
     from apflow.api.auth import apply_rest_auth, build_mcp_authenticator
     from apflow.api.rest import build_rest_app
     from apflow.app import create_app
@@ -359,7 +360,8 @@ def credential_service(
     manager.set("api.jwt_secret", secret)
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'credential-service.db'}")
     monkeypatch.setattr("apflow.app.create_app", lambda: application)
-    server = apply_rest_auth(build_rest_app(application.registry), build_mcp_authenticator(manager))
+    rest = build_rest_app(application.registry, approval_handler=AutoApproveHandler())
+    server = apply_rest_auth(rest, build_mcp_authenticator(manager))
     headers = {"Authorization": "Bearer " + jwt.encode({"sub": "alice"}, secret, algorithm="HS256")}
     try:
         with TestClient(server) as client:

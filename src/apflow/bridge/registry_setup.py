@@ -11,7 +11,7 @@ Example:
     registry = create_apflow_registry(task_manager, task_creator, task_repository)
 
     # Expose via MCP
-    from apcore_mcp import serve
+    from apcore_surfaces.mcp import serve
     serve(registry, transport="streamable-http")
 """
 

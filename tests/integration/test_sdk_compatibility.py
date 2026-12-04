@@ -12,8 +12,7 @@ import httpx
 import pytest
 from apcore import Executor, Registry
 from click.testing import CliRunner
-from mcp import ClientSession
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp import Client
 from mcp.types import TextContent
 from sqlalchemy.orm import Session
 from sqlalchemy.engine import Engine
@@ -41,12 +40,12 @@ def sdk_app(tmp_path: Path) -> Iterator[ApflowApp]:
 @asynccontextmanager
 async def _mcp_client(
     app: ApflowApp, executor: Executor | None = None, *, trace: bool = False
-) -> AsyncIterator[ClientSession]:
+) -> AsyncIterator[Client]:
     runtime = ApflowMCP(
         executor or app.registry, name="apflow-test", require_auth=False, trace=trace
     )
     server, _, _, _, _ = runtime._build_server_components()
-    async with create_connected_server_and_client_session(server) as client:
+    async with Client(server, mode="legacy") as client:
         yield client
 
 
@@ -172,18 +171,18 @@ async def test_mcp_sensitive_output_matches_public_schema_without_weakening_nati
     async with _mcp_client(strict_output_app, trace=trace) as client:
         tool = next(tool for tool in (await client.list_tools()).tools if tool.name == module_id)
         result = await client.call_tool(module_id, {})
-        assert not result.isError, result.content
-        assert result.structuredContent == {
+        assert not result.is_error, result.content
+        assert result.structured_content == {
             "token": "***REDACTED***",
             "private": "***REDACTED***",
             "receipt": "***REDACTED***",
             "token_usage": {"total": 7},
         }
-        assert tool.outputSchema is not None
-        Draft202012Validator(tool.outputSchema).validate(result.structuredContent)
-        assert json.loads(cast(TextContent, result.content[0]).text) == result.structuredContent
+        assert tool.output_schema is not None
+        Draft202012Validator(tool.output_schema).validate(result.structured_content)
+        assert json.loads(cast(TextContent, result.content[0]).text) == result.structured_content
         invalid = await client.call_tool(module_id, {"invalid": True})
-        assert invalid.isError and invalid.structuredContent is None
+        assert invalid.is_error and invalid.structured_content is None
     assert definition.output_schema == original
     native = await Executor.from_registry(strict_output_app.registry).call_async(module_id, {})
     assert native["token"] == {"expires_in": 30} and native["private"] == 123
@@ -226,9 +225,9 @@ async def test_mcp_constrained_credential_text_remains_redacted_and_schema_valid
                 tool for tool in (await client.list_tools()).tools if tool.name == module_id
             )
             result = await client.call_tool(module_id, {})
-            assert not result.isError, result.content
-            assert result.structuredContent == {"receipt": "prefix-***REDACTED***"}
-            assert secret not in json.dumps(tool.outputSchema)
+            assert not result.is_error, result.content
+            assert result.structured_content == {"receipt": "prefix-***REDACTED***"}
+            assert secret not in json.dumps(tool.output_schema)
             assert secret not in json.dumps(result.model_dump())
     finally:
         sdk_app.registry.unregister(module_id)
@@ -290,7 +289,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
     assert failure.value.details["request_id"] == "request-123"
     assert secret not in json.dumps(failure.value.to_dict())
     if protocol == "a2a":
-        from apcore_a2a import async_serve
+        from apcore_surfaces.a2a import async_serve
 
         server = await async_serve(PublicExecutor(Executor.from_registry(sdk_app.registry)))
         async with httpx.AsyncClient(
@@ -327,7 +326,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
                 {},
                 progress_callback=progress if protocol == "mcp-stream" else None,
             )
-        assert result.isError
+        assert result.is_error
         serialized = result.model_dump_json()
         if protocol == "mcp-stream":
             assert closed == [True]
@@ -358,7 +357,7 @@ async def test_public_protocol_stream_closes_upstream_immediately() -> None:
 @asynccontextmanager
 async def _management_client(app: ApflowApp, protocol: str) -> AsyncIterator[ModuleCall]:
     from apcore.approval import AutoApproveHandler
-    from apcore_a2a import async_serve
+    from apcore_surfaces.a2a import async_serve
 
     # These isolated synthetic reconciliation calls have explicit test approval.
     executor = Executor.from_registry(app.registry)
@@ -368,9 +367,9 @@ async def _management_client(app: ApflowApp, protocol: str) -> AsyncIterator[Mod
 
             async def call(action: str, inputs: dict[str, Any]) -> dict[str, Any]:
                 result = await client.call_tool(f"apflow.{action}", inputs)
-                assert not result.isError, result.content
-                assert result.structuredContent is not None
-                return result.structuredContent
+                assert not result.is_error, result.content
+                assert result.structured_content is not None
+                return result.structured_content
 
             yield call
     else:
@@ -453,7 +452,7 @@ async def test_protocol_redacts_secrets_and_preserves_accounting_fields(
 async def test_protocol_management_discovery_respects_a2a_public_approval_filter(
     sdk_app: ApflowApp,
 ) -> None:
-    from apcore_a2a import async_serve
+    from apcore_surfaces.a2a import async_serve
 
     expected = {
         f"apflow.{action}"
@@ -486,13 +485,13 @@ async def test_protocol_management_discovery_respects_a2a_public_approval_filter
 async def test_mcp_protocol_backend_preserves_sdk_approval_configuration(
     sdk_app: ApflowApp,
 ) -> None:
-    from apcore_mcp import InMemoryApprovalStore
+    from apcore_surfaces.mcp import InMemoryApprovalStore
 
     runtime = ApflowMCP(
         sdk_app.registry, approval_store=InMemoryApprovalStore(), require_auth=False
     )
     server, _, _, _, _ = runtime._build_server_components()
-    async with create_connected_server_and_client_session(server) as client:
+    async with Client(server, mode="legacy") as client:
         assert "__apcore_approval_check" in {
             tool.name for tool in (await client.list_tools()).tools
         }
@@ -505,7 +504,7 @@ async def test_mcp_protocol_backend_preserves_sdk_approval_configuration(
                 "evidence_ref": "receipt:pending",
             },
         )
-    assert result.isError
+    assert result.is_error
     assert "approval pending" in json.dumps([item.model_dump() for item in result.content]).lower()
 
 
@@ -575,29 +574,29 @@ async def test_mcp_task_crud_returns_valid_structured_output(sdk_app: ApflowApp)
     async with _mcp_client(sdk_app) as client:
         listed = await client.list_tools()
         create_tool = next(tool for tool in listed.tools if tool.name == "apflow.task.create")
-        assert create_tool.outputSchema is not None
-        assert create_tool.inputSchema["required"] == ["name"]
-        assert create_tool.inputSchema["properties"]["priority"]["type"] == "integer"
-        inputs = dict.fromkeys(create_tool.inputSchema.get("required", []))
+        assert create_tool.output_schema is not None
+        assert create_tool.input_schema["required"] == ["name"]
+        assert create_tool.input_schema["properties"]["priority"]["type"] == "integer"
+        inputs = dict.fromkeys(create_tool.input_schema.get("required", []))
         inputs["name"] = "SDK compatibility"
         inputs["inputs"] = {"payload": {"value": None}}
         created = await client.call_tool("apflow.task.create", inputs)
-        assert not created.isError, created.content
-        assert created.structuredContent is not None
-        task_id = created.structuredContent["id"]
-        assert created.structuredContent["created_at"]
+        assert not created.is_error, created.content
+        assert created.structured_content is not None
+        task_id = created.structured_content["id"]
+        assert created.structured_content["created_at"]
         fetched = await client.call_tool("apflow.task.get", {"task_id": task_id})
-        assert not fetched.isError, fetched.content
-        assert fetched.structuredContent is not None
-        assert fetched.structuredContent["name"] == "SDK compatibility"
-        assert fetched.structuredContent["inputs"] == {"payload": {"value": None}}
+        assert not fetched.is_error, fetched.content
+        assert fetched.structured_content is not None
+        assert fetched.structured_content["name"] == "SDK compatibility"
+        assert fetched.structured_content["inputs"] == {"payload": {"value": None}}
         list_tool = next(tool for tool in listed.tools if tool.name == "apflow.task.list")
         tasks = await client.call_tool(
-            "apflow.task.list", dict.fromkeys(list_tool.inputSchema.get("required", []))
+            "apflow.task.list", dict.fromkeys(list_tool.input_schema.get("required", []))
         )
-        assert not tasks.isError, tasks.content
-        assert tasks.structuredContent is not None
-        assert tasks.structuredContent["total"] == 1
+        assert not tasks.is_error, tasks.content
+        assert tasks.structured_content is not None
+        assert tasks.structured_content["total"] == 1
 
 
 @pytest.mark.asyncio
@@ -622,13 +621,13 @@ async def test_mcp_executor_output_redacts_sensitive_local_references(sdk_app: A
     sdk_app.registry.register("apflow.sensitive", adapter)
     async with _mcp_client(sdk_app) as client:
         result = await client.call_tool("apflow.sensitive", {})
-    assert not result.isError, result.content
-    assert result.structuredContent is not None
-    assert result.structuredContent["value"] != "sdk-secret-value"
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    assert result.structured_content["value"] != "sdk-secret-value"
     content = result.content[0]
     assert isinstance(content, TextContent)
     assert "sdk-secret-value" not in content.text
-    assert json.loads(content.text) == result.structuredContent
+    assert json.loads(content.text) == result.structured_content
 
 
 @pytest.mark.asyncio
@@ -636,14 +635,14 @@ async def test_mcp_create_tree_accepts_omitted_optional_fields(sdk_app: ApflowAp
     async with _mcp_client(sdk_app) as client:
         tools = (await client.list_tools()).tools
         tool = next(tool for tool in tools if tool.name == "apflow.task.create_tree")
-        fields = tool.inputSchema["properties"]["tasks"]["items"]["required"]
+        fields = tool.input_schema["properties"]["tasks"]["items"]["required"]
         assert fields == ["name"]
         root = {**dict.fromkeys(fields), "name": "root"}
         child = {**dict.fromkeys(fields), "name": "child", "parent_id": "root"}
         result = await client.call_tool("apflow.task.create_tree", {"tasks": [root, child]})
-    assert not result.isError, result.content
-    assert result.structuredContent is not None
-    assert result.structuredContent["task_count"] == 2
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    assert result.structured_content["task_count"] == 2
 
 
 def _list_tasks_request() -> dict[str, Any]:
@@ -676,11 +675,11 @@ async def test_mcp_wire_rejects_optional_nonnullable_values(
 ) -> None:
     async with _mcp_client(sdk_app) as client:
         result = await client.call_tool(module_id, arguments)
-        assert result.isError, result.content
+        assert result.is_error, result.content
         tasks = await client.call_tool("apflow.task.list", {})
-    assert not tasks.isError, tasks.content
-    assert tasks.structuredContent is not None
-    assert tasks.structuredContent["total"] == 0
+    assert not tasks.is_error, tasks.content
+    assert tasks.structured_content is not None
+    assert tasks.structured_content["total"] == 0
 
 
 @pytest.mark.asyncio
@@ -748,7 +747,7 @@ def test_cli_protocol_servers_receive_working_executors(
 
     monkeypatch.setattr("apflow.app.create_app", lambda **_kwargs: sdk_app)
     if protocol == "a2a":
-        monkeypatch.setattr("apcore_a2a.serve", capture_serve)
+        monkeypatch.setattr("apcore_surfaces.a2a.serve", capture_serve)
     else:
         monkeypatch.setattr(
             "apflow.bridge.protocol.ApflowMCP.serve",

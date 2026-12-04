@@ -2,7 +2,7 @@
 Registry -> REST/HTTP adapter for apflow.
 
 Exposes every apcore Registry module as a plain REST/JSON endpoint, mirroring how
-``apcore_mcp.serve(registry)`` and ``apcore_a2a.serve(registry)`` expose the same
+``apcore_surfaces.mcp.serve(registry)`` and ``apcore_surfaces.a2a.serve(registry)`` expose the same
 registry over MCP and A2A. This is the missing "Registry -> REST" sibling of those
 protocol adapters: a capability registered once becomes reachable over REST, MCP,
 A2A, and the CLI simultaneously.
@@ -34,6 +34,7 @@ from decimal import Decimal
 from typing import Any, Optional
 from uuid import UUID
 
+from apcore.approval import ApprovalHandler
 from apcore.errors import ModuleError
 from apcore.executor import Executor
 from apcore.registry.registry import Registry
@@ -215,7 +216,7 @@ def _read_inputs(raw_body: bytes) -> tuple[Optional[dict[str, Any]], Optional[di
 def _request_context(request: Request) -> Context[Any]:
     """Preserve verified identity and the inbound W3C trace across REST calls."""
     from apcore import TraceContext
-    from apcore_mcp.auth.middleware import auth_identity_var
+    from apcore_surfaces.mcp.auth.middleware import auth_identity_var
 
     return Context.create(
         identity=auth_identity_var.get(), trace_parent=TraceContext.extract(request.headers)
@@ -229,7 +230,7 @@ async def _execute(
     from apflow.core.utils.credentials import redact_public_data
 
     try:
-        from apcore_mcp.auth.middleware import auth_identity_var
+        from apcore_surfaces.mcp.auth.middleware import auth_identity_var
 
         context = context or Context.create(identity=auth_identity_var.get())
         output = await executor.call_async(module_id, inputs, context=context)
@@ -265,7 +266,7 @@ async def _stream_events(
     from apflow.core.utils.credentials import redact_public_data
 
     try:
-        from apcore_mcp.auth.middleware import auth_identity_var
+        from apcore_surfaces.mcp.auth.middleware import auth_identity_var
 
         context = context or Context.create(identity=auth_identity_var.get())
         definition = executor.registry.get_definition(module_id)
@@ -313,6 +314,7 @@ def build_rest_app(
     cors_origins: Optional[list[str]] = None,
     extra_routes: Optional[list[Route]] = None,
     lifespan: Any = None,
+    approval_handler: ApprovalHandler | None = None,
 ) -> Starlette:
     """Build a Starlette app exposing every registry module over REST.
 
@@ -330,8 +332,10 @@ def build_rest_app(
     ``extra_routes`` are appended verbatim, letting callers mount non-registry
     operational endpoints (e.g. the inbound webhook) without this adapter
     depending on them. They are matched after the registry routes above.
+    Pass an approval handler for modules that require approval. APCore denies
+    those calls when no handler is configured.
     """
-    executor = Executor.from_registry(registry)
+    executor = Executor.from_registry(registry, approval_handler=approval_handler)
     openapi_spec = build_openapi(registry, title=title, version=version, description=description)
     factory = getattr(registry, "apflow_session_factory", None)
 
@@ -472,6 +476,7 @@ def serve_rest(
     webhook_secret: Optional[str] = None,
     auth: bool = False,
     scheduler: bool = False,
+    approval_handler: ApprovalHandler | None = None,
 ) -> None:
     """Build the REST app and run it under uvicorn (blocking).
 
@@ -517,6 +522,7 @@ def serve_rest(
         cors_origins=cors_origins,
         extra_routes=extra_routes,
         lifespan=lifespan,
+        approval_handler=approval_handler,
     )
     if auth:
         from apflow.api.auth import apply_rest_auth, build_mcp_authenticator

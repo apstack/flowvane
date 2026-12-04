@@ -92,6 +92,8 @@ async def test_rest_executor_accepts_null_headers() -> None:
 async def test_remote_executor_calls_current_registry_rest_modules(
     sync_db_session: Session,
 ) -> None:
+    from apcore.approval import AutoApproveHandler
+
     repository = TaskRepository(sync_db_session)
     registry = Registry()
     registry.register(
@@ -101,7 +103,7 @@ async def test_remote_executor_calls_current_registry_rest_modules(
     registry.register("apflow.task.update", TaskUpdateModule(repository))
     registry.register("apflow.task.list", TaskListModule(repository))
     registry.register("apflow.task.delete", TaskDeleteModule(repository))
-    app = build_rest_app(registry)
+    app = build_rest_app(registry, approval_handler=AutoApproveHandler())
     client_type = httpx.AsyncClient
     executor = ApFlowApiExecutor()
 

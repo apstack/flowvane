@@ -31,9 +31,9 @@ def _public_contract(
     public = runtime.executor._redact("output", value)
     assert schema == original
     assert runtime.registry is registry
-    assert tool.outputSchema is not None
-    validator_for(tool.outputSchema).check_schema(tool.outputSchema)
-    return tool.outputSchema, public
+    assert tool.output_schema is not None
+    validator_for(tool.output_schema).check_schema(tool.output_schema)
+    return tool.output_schema, public
 
 
 @pytest.mark.parametrize(

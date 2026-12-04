@@ -116,6 +116,7 @@ def test_unready_service_blocks_new_execution_before_side_effects(
     operation: str,
     streaming: bool,
 ) -> None:
+    from apcore.approval import AutoApproveHandler
     from starlette.testclient import TestClient
     from apflow.app import create_app
     from apflow.api.rest import build_rest_app
@@ -147,7 +148,14 @@ def test_unready_service_blocks_new_execution_before_side_effects(
         task = asyncio.run(
             application.task_repository.create_task(name="Draft", params={"executor_id": Probe.id})
         )
-        with TestClient(build_rest_app(application.registry)) as client:
+        with TestClient(build_rest_app(application.registry)) as unconfigured:
+            response = unconfigured.post("/modules/service.task.execute", json={"task_id": task.id})
+            assert response.status_code == 403
+            assert response.json()["error"]["code"] == "APPROVAL_DENIED"
+            assert calls == []
+
+        approved_rest = build_rest_app(application.registry, approval_handler=AutoApproveHandler())
+        with TestClient(approved_rest) as client:
             configuration.set("service.required_modules", ["service.missing_plugin"])
             assert client.get("/readyz").status_code == 503
             response = client.post(

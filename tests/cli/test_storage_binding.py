@@ -21,7 +21,7 @@ def management_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'management.db'}")
     monkeypatch.setattr("apflow.app.create_app", lambda: application)
     monkeypatch.setattr(
-        "apcore_cli.security.audit.AuditLogger.DEFAULT_PATH", tmp_path / "cli-audit.jsonl"
+        "apcore_surfaces.cli.security.audit.AuditLogger.DEFAULT_PATH", tmp_path / "cli-audit.jsonl"
     )
     try:
         yield application

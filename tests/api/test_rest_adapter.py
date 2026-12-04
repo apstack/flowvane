@@ -177,7 +177,9 @@ def test_execute_module_serializes_datetime_output() -> None:
     resp = client.post("/modules/datetime", json={})
 
     assert resp.status_code == 200
-    assert resp.json() == {"created_at": "2026-07-10T12:34:56+00:00"}
+    assert datetime.fromisoformat(resp.json()["created_at"]) == datetime(
+        2026, 7, 10, 12, 34, 56, tzinfo=timezone.utc
+    )
 
 
 def test_unknown_module_returns_404(client: TestClient) -> None:

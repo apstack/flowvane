@@ -35,11 +35,8 @@ dependencies = [
     "click>=8.0",
     # apcore ecosystem (MCP + A2A + CLI standard)
     # Shared baseline for binding validation, governance, and schema redaction.
-    "apcore>=0.33.0",
-    "apcore-toolkit>=0.15.0",
-    "apcore-mcp>=0.23.4",
-    "apcore-a2a>=0.8.7",
-    "apcore-cli>=0.14.1",
+    "apcore>=0.34.1",
+    "apcore-surfaces[a2a,cli,mcp]>=0.1.0,<0.2",
     # Resolve local schema references for redacted MCP output contracts.
     "referencing>=0.37.0",
 ]

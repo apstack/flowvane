@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from apcore import Context, Executor, Registry
-from apcore_mcp import ExecutionRouter, MCPServerFactory
+from apcore_surfaces.mcp import ExecutionRouter, MCPServerFactory
 from jsonschema import Draft202012Validator
 
 
@@ -49,11 +49,11 @@ def registry() -> Registry:
 def test_mcp_schema_preserves_optional_fields_defaults_and_references(registry: Registry) -> None:
     original = deepcopy(EchoInputsModule.input_schema)
     tool = MCPServerFactory().build_tools(registry)[0]
-    assert tool.inputSchema == original
-    assert tool.inputSchema["required"] == ["name"]
-    assert tool.inputSchema["properties"]["enabled"]["default"] is True
-    assert tool.inputSchema["properties"]["limit"] == {"$ref": "#/$defs/integer"}
-    assert "additionalProperties" not in tool.inputSchema
+    assert tool.input_schema == original
+    assert tool.input_schema["required"] == ["name"]
+    assert tool.input_schema["properties"]["enabled"]["default"] is True
+    assert tool.input_schema["properties"]["limit"] == {"$ref": "#/$defs/integer"}
+    assert "additionalProperties" not in tool.input_schema
     assert EchoInputsModule.input_schema == original
 
 
@@ -119,7 +119,7 @@ async def test_mcp_rejects_invalid_nulls_instead_of_omitting_them(
     inputs = {"name": "root", **invalid_fields}
     before = deepcopy(inputs)
     tool = MCPServerFactory().build_tools(registry)[0]
-    assert not Draft202012Validator(tool.inputSchema).is_valid(inputs)
+    assert not Draft202012Validator(tool.input_schema).is_valid(inputs)
     executor = Executor.from_registry(registry)
     assert not executor.validate("echo", inputs).valid
     router = ExecutionRouter(executor, validate_inputs=validate_inputs)

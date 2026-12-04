@@ -7,7 +7,7 @@ from apcore import Context, Executor, Registry, redact_sensitive
 from apcore.errors import ModuleError
 from apcore.middleware import Middleware
 from apcore.pipeline import ExecutionStrategy, PipelineTrace
-from apcore_mcp import APCoreMCP
+from apcore_surfaces.mcp import APCoreMCP
 
 from apflow.core.utils.credentials import redact_public_data
 
@@ -174,7 +174,7 @@ class ApflowMCP(APCoreMCP):
 
         components = super()._build_server_components()
         for tool in components[2]:
-            if tool.outputSchema is not None:
+            if tool.output_schema is not None:
                 # SDK handlers share these tools and read their current schema.
-                tool.outputSchema = public_output_schema(tool.outputSchema)
+                tool.output_schema = public_output_schema(tool.output_schema)
         return components

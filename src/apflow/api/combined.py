@@ -9,7 +9,7 @@ uvicorn process:
     /a2a     -> A2A agent                  (apcore-a2a)
     /mcp     -> MCP streamable-http server (apcore-mcp)
 
-Follows the embedding pattern documented by ``apcore_mcp.async_serve``: the MCP
+Follows the embedding pattern documented by ``apcore_surfaces.mcp.async_serve``: the MCP
 app is an async context manager whose transport session manager must stay alive
 for the lifetime of the server, so uvicorn runs *inside* the ``async with`` block.
 """
@@ -20,6 +20,7 @@ import asyncio
 from typing import Any, Optional
 
 from apcore import Registry
+from apcore.approval import ApprovalHandler
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.routing import Mount
@@ -90,6 +91,7 @@ async def _serve_all_async(
     webhook_secret: Optional[str],
     auth: bool,
     scheduler: bool,
+    approval_handler: ApprovalHandler | None = None,
 ) -> None:
     """Assemble the combined app and run uvicorn inside the MCP async context.
 
@@ -101,7 +103,7 @@ async def _serve_all_async(
     Raises RuntimeError if auth is requested without ``api.jwt_secret`` set.
     """
     import uvicorn
-    from apcore_a2a import async_serve as a2a_async_serve
+    from apcore_surfaces.a2a import async_serve as a2a_async_serve
     from apcore import Executor
     from apflow.bridge.protocol import ApflowMCP, PublicExecutor
 
@@ -136,9 +138,15 @@ async def _serve_all_async(
 
     # CORS is applied once at the combined parent (assemble_combined), so the REST
     # sub-app is built without its own CORS layer here.
-    rest_app = build_rest_app(registry, title=title, version=version, extra_routes=extra_routes)
+    rest_app = build_rest_app(
+        registry,
+        title=title,
+        version=version,
+        extra_routes=extra_routes,
+        approval_handler=approval_handler,
+    )
     a2a_app = await a2a_async_serve(
-        PublicExecutor(Executor.from_registry(registry)),
+        PublicExecutor(Executor.from_registry(registry, approval_handler=approval_handler)),
         name=title,
         version=version,
         description=description,
@@ -152,9 +160,13 @@ async def _serve_all_async(
     )
 
     # The MCP transport session manager lives for the duration of this block, so
-    # uvicorn must run inside it (per apcore_mcp.async_serve's documented pattern).
+    # uvicorn must run inside it (per apcore_surfaces.mcp.async_serve's documented pattern).
     mcp_server = ApflowMCP(
-        registry,
+        (
+            Executor.from_registry(registry, approval_handler=approval_handler)
+            if approval_handler is not None
+            else registry
+        ),
         name=title,
         version=version,
         observability=metrics,
@@ -214,6 +226,7 @@ def serve_all(
     webhook_secret: Optional[str] = None,
     auth: bool = False,
     scheduler: bool = False,
+    approval_handler: ApprovalHandler | None = None,
 ) -> None:
     """Build and run the unified REST + A2A + MCP server on one port (blocking)."""
     asyncio.run(
@@ -234,5 +247,6 @@ def serve_all(
             webhook_secret=webhook_secret,
             auth=auth,
             scheduler=scheduler,
+            approval_handler=approval_handler,
         )
     )

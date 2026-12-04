@@ -11,11 +11,58 @@ from types import SimpleNamespace
 
 import click
 import pytest
+from apcore import FunctionModule, ModuleAnnotations, Registry
 from click.testing import CliRunner
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from starlette.testclient import TestClient
 
 from apflow.cli import mcp, rest, serve, worker
+
+
+@pytest.mark.parametrize(("entry", "mode"), [(rest, []), (serve, ["--all"])])
+def test_server_cli_loads_only_an_explicit_approval_factory(monkeypatch, entry, mode) -> None:
+    def run_probe() -> dict:
+        return {"executed": True}
+
+    registry = Registry()
+    registry.register(
+        "test.approval",
+        FunctionModule(
+            run_probe,
+            module_id="test.approval",
+            annotations=ModuleAnnotations(requires_approval=True),
+        ),
+    )
+    monkeypatch.setattr("apflow.app.create_app", lambda **_: SimpleNamespace(registry=registry))
+
+    responses = []
+
+    def probe(app, **_):
+        with TestClient(app) as client:
+            responses.append(client.post("/modules/test.approval", json={}))
+
+    class TestServer:
+        def __init__(self, config):
+            self.app = config.app
+
+        async def serve(self):
+            probe(self.app)
+
+    monkeypatch.setattr("uvicorn.run", probe)
+    monkeypatch.setattr("uvicorn.Server", TestServer)
+
+    default = CliRunner().invoke(entry, mode)
+    assert default.exit_code == 0, (default.output, default.exception)
+    assert responses[-1].status_code == 403
+    assert responses[-1].json()["error"]["code"] == "APPROVAL_DENIED"
+
+    configured = CliRunner().invoke(
+        entry, [*mode, "--approval-handler", "apcore.approval:AutoApproveHandler"]
+    )
+    assert configured.exit_code == 0, (configured.output, configured.exception)
+    assert responses[-1].status_code == 200
+    assert responses[-1].json() == {"executed": True}
 
 
 def test_serve_cluster_fails_loud() -> None:

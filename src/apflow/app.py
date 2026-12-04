@@ -70,7 +70,7 @@ def create_app(
         app = create_app()
         # Start A2A server
         from apcore import Executor
-        from apcore_a2a import serve
+        from apcore_surfaces.a2a import serve
         from apflow.bridge.protocol import PublicExecutor
         serve(PublicExecutor(Executor.from_registry(app.registry)), name="apflow")
     """

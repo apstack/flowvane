@@ -14,7 +14,8 @@ import copy
 from collections.abc import AsyncIterator
 from typing import Any
 
-from apcore import Change, ModuleAnnotations, PreviewResult
+from apcore import ModuleAnnotations, PreviewResult
+from apcore.module import Change
 from apcore.errors import ModuleError
 
 from apflow.bridge.errors import invalid_input_error, not_found_error

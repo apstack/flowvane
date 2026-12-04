@@ -54,7 +54,7 @@ from apflow.app import create_app
 app = create_app()
 
 # Start A2A server — AI agents can now discover and invoke orchestration
-from apcore_a2a import serve
+from apcore_surfaces.a2a import serve
 from apcore import Executor
 from apflow.bridge.protocol import PublicExecutor
 
@@ -79,6 +79,11 @@ apflow mcp                # MCP server (stdio, for Claude/Cursor)
 apflow mcp --transport streamable-http --approval  # HTTP + async human-approval workflow
 apflow info               # Show version, config, and registered modules
 ```
+
+APCore 0.34.1 requires a configured approval handler for operations such as
+`task.execute` and `task.cancel`. Applications embedding REST can provide their
+approval policy through `build_rest_app(registry, approval_handler=handler)`.
+
 
 ## Core Capabilities
 

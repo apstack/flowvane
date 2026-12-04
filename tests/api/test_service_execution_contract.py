@@ -60,6 +60,7 @@ def test_public_run_recovery_routes_create_new_run_and_reject_in_place_reset(
 def test_rest_background_tree_survives_submit_and_receives_independent_cancel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reset_storage_singleton: None
 ) -> None:
+    from apcore.approval import AutoApproveHandler
     from apflow.api.auth import apply_rest_auth, build_mcp_authenticator
     from apflow.api.rest import build_rest_app
     from apflow.app import create_app
@@ -100,7 +101,8 @@ def test_rest_background_tree_survives_submit_and_receives_independent_cancel(
     token = jwt.encode({"sub": "alice"}, secret, algorithm="HS256")
     headers = {"Authorization": f"Bearer {token}"}
     server = apply_rest_auth(
-        build_rest_app(application.registry), build_mcp_authenticator(configuration)
+        build_rest_app(application.registry, approval_handler=AutoApproveHandler()),
+        build_mcp_authenticator(configuration),
     )
     try:
         with TestClient(server) as client:

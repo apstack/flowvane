@@ -40,7 +40,7 @@ def authorize_capability(
     acl_path = configuration.get("security.acl_path")
     if acl_path:
         acl = _load_acl(str(acl_path), Path(acl_path).stat().st_mtime_ns)
-        from apcore import GovernanceProjection
+        from apcore.context import GovernanceProjection
 
         projection = GovernanceProjection.of(inputs) if inputs is not None else None
         caller_id = getattr(context, "caller_id", None)

@@ -7,7 +7,8 @@ description, and execute() is a valid module.
 
 from typing import Any, Dict
 
-from apcore import Change, ModuleAnnotations, PreviewResult
+from apcore import ModuleAnnotations, PreviewResult
+from apcore.module import Change
 from apflow.core.execution.result_protocol import executor_result_schema, normalize_executor_result
 
 from apflow.logger import get_logger
