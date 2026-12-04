@@ -1,86 +1,35 @@
-<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-  <!-- apflow Cute Manta Ray Logo - Tech Blue Edition -->
-  
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <!-- Tech Blue Gradient -->
-    <linearGradient id="bodyBlue" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#60A5FA"/> <!-- Blue 400 -->
-      <stop offset="100%" stop-color="#3B82F6"/> <!-- Blue 500 -->
+    <linearGradient id="body" x1="130" y1="139" x2="379" y2="352" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2ED8C6"/>
+      <stop offset=".52" stop-color="#1A8FD1"/>
+      <stop offset="1" stop-color="#1C509E"/>
+    </linearGradient>
+    <linearGradient id="light" x1="227" y1="151" x2="267" y2="285" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E4FFF9" stop-opacity=".82"/>
+      <stop offset=".72" stop-color="#9BE9F2" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#7CD1EC" stop-opacity="0"/>
     </linearGradient>
   </defs>
 
-  <!-- Thick Outline -->
-  <path d="M 256,80 
-           C 160,80 80,140 40,240 
-           Q 35,255 55,260 
-           C 100,270 160,320 230,320 
-           L 235,340 
-           C 220,350 220,375 240,375 
-           L 250,375 
-           C 250,450 260,480 280,470 
-           C 270,475 265,450 265,375 
-           L 275,375 
-           C 295,375 295,350 280,340 
-           L 285,320 
-           C 355,320 415,270 460,260 
-           Q 480,255 475,240 
-           C 435,140 355,80 256,80 Z" 
-        fill="none" stroke="#0F172A" stroke-width="12" stroke-linejoin="round"/>
-
-  <!-- Main Body Fill -->
-  <path d="M 256,80 
-           C 160,80 80,140 40,240 
-           Q 35,255 55,260 
-           C 100,270 160,320 230,320 
-           L 235,340 
-           C 220,350 220,375 240,375 
-           L 250,375 
-           C 250,450 260,480 280,470 
-           C 270,475 265,450 265,375 
-           L 275,375 
-           C 295,375 295,350 280,340 
-           L 285,320 
-           C 355,320 415,270 460,260 
-           Q 480,255 475,240 
-           C 435,140 355,80 256,80 Z" 
-        fill="url(#bodyBlue)"/>
-
-  <!-- Tech Dark Blue Spots (The "Task Nodes") -->
-  <g fill="#1D4ED8" opacity="0.4">
-    <ellipse cx="120" cy="235" rx="18" ry="12" transform="rotate(-20, 120, 235)"/>
-    <ellipse cx="165" cy="275" rx="15" ry="10" transform="rotate(-10, 165, 275)"/>
-    <ellipse cx="215" cy="295" rx="12" ry="8"/>
-    
-    <ellipse cx="392" cy="235" rx="18" ry="12" transform="rotate(20, 392, 235)"/>
-    <ellipse cx="347" cy="275" rx="15" ry="10" transform="rotate(10, 347, 275)"/>
-    <ellipse cx="297" cy="295" rx="12" ry="8"/>
-
-    <circle cx="256" cy="275" r="5"/>
-    <circle cx="225" cy="255" r="4"/>
-    <circle cx="287" cy="255" r="4"/>
-  </g>
-
-  <!-- Cute Face -->
-  <!-- Eyes -->
-  <ellipse cx="215" cy="185" rx="10" ry="14" fill="#0F172A"/>
-  <ellipse cx="297" cy="185" rx="10" ry="14" fill="#0F172A"/>
-  
-  <!-- Mouth (W-shape) -->
-  <path d="M 235,195 Q 245,210 256,200 Q 267,210 277,195" 
-        fill="none" stroke="#0F172A" stroke-width="6" stroke-linecap="round"/>
-  
-  <!-- Pink Cheeks -->
-  <ellipse cx="180" cy="215" rx="22" ry="14" fill="#F472B6" opacity="0.6"/>
-  <ellipse cx="332" cy="215" rx="22" ry="14" fill="#F472B6" opacity="0.6"/>
-
-  <!-- Gills (Action flow indicators) -->
-  <g stroke="#0F172A" stroke-width="4" stroke-linecap="round" opacity="0.2">
-    <line x1="230" y1="230" x2="245" y2="230"/>
-    <line x1="230" y1="245" x2="245" y2="245"/>
-    <line x1="230" y1="260" x2="245" y2="260"/>
-    
-    <line x1="267" y1="230" x2="282" y2="230"/>
-    <line x1="267" y1="245" x2="282" y2="245"/>
-    <line x1="267" y1="260" x2="282" y2="260"/>
+  <g transform="translate(13 20) scale(.95)">
+    <path fill="url(#body)" d="M256 123
+      C242 123 231 111 226 90 C224 80 215 78 209 86
+      C200 98 197 116 198 134 C136 145 86 179 49 224
+      C42 233 46 244 59 246 C113 252 161 276 208 306
+      C226 318 239 330 246 341 C239 381 251 420 277 440
+      C290 450 307 454 321 449 C299 441 283 423 275 401
+      C267 383 265 361 267 342 C276 329 292 317 311 305
+      C355 275 402 251 453 245 C466 244 470 233 463 224
+      C426 179 376 145 314 134 C315 116 312 98 303 86
+      C297 78 288 80 286 90 C281 111 270 123 256 123 Z"/>
+    <path fill="url(#light)" d="M73 231
+      C110 195 156 169 217 155 C230 152 243 145 249 135
+      C252 156 244 173 229 178 C173 185 115 203 73 231 Z
+      M439 231
+      C402 195 356 169 295 155 C282 152 269 145 263 135
+      C260 156 268 173 283 178 C339 185 397 203 439 231 Z
+      M256 166
+      C261 204 262 250 256 293 C250 250 251 204 256 166 Z"/>
   </g>
 </svg>
