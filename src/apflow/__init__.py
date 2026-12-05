@@ -1,5 +1,5 @@
 """
-apflow - AI-Perceivable Distributed Orchestration
+FlowVane — AI-Perceivable Distributed Orchestration
 
 A distributed task orchestration engine where every capability is
 AI-perceivable — discoverable, understandable, and invocable by
@@ -13,13 +13,12 @@ Core:
 - durability: Checkpoint/resume, retry, circuit breaker
 - governance: Token budget, cost policy, model downgrade
 
-AI-perceivable via apcore ecosystem:
-- apcore-mcp: AI agents discover and invoke orchestration via MCP
-- apcore-a2a: Services invoke orchestration via A2A HTTP
-- apcore-cli: Humans operate orchestration via CLI
+APCore Surfaces provides MCP, A2A, and CLI access to FlowVane's modules.
 """
 
 from typing import TYPE_CHECKING, Any
+
+from apflow._version import __version__ as __version__
 
 if TYPE_CHECKING:
     from apflow.adapters.function_executor import (
@@ -61,14 +60,6 @@ if TYPE_CHECKING:
         WebhookVerifyContext,
         WebhookVerifyResult,
     )
-
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _get_version
-
-try:
-    __version__ = _get_version("apflow")
-except PackageNotFoundError:
-    __version__ = "unknown"
 
 __all__ = [
     # Core framework

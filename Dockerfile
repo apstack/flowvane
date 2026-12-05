@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y \
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
 
-# Install apflow with all optional executors
+# Install FlowVane with all optional executors
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir ".[all]"
 
@@ -27,5 +27,5 @@ USER appuser
 # Expose port for the unified REST + A2A + MCP server
 EXPOSE 8000
 
-# Default: start the unified apflow service
-CMD ["apflow", "serve", "--host", "0.0.0.0", "--port", "8000", "--all"]
+# Start the unified FlowVane service
+CMD ["flowvane", "serve", "--host", "0.0.0.0", "--port", "8000", "--all"]

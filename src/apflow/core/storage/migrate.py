@@ -13,6 +13,7 @@ import inspect as inspect_module
 from pathlib import Path
 from typing import List, Set, Type
 from sqlalchemy import Engine, inspect, text
+from apflow._version import __version__
 from apflow.core.storage.sqlalchemy.models import TASK_TABLE_NAME
 from apflow.core.storage.migrations import Migration
 from apflow.logger import get_logger
@@ -70,17 +71,13 @@ class MigrationHistoryTable:
 
     @staticmethod
     def record(engine: Engine, migration: Migration) -> None:
-        """Record migration as applied with apflow version.
+        """Record migration as applied with the installed FlowVane version.
 
         Does not swallow write failures: run_pending() calls this right after
         migration.upgrade() succeeds, so a swallowed failure here would leave
         the migration silently unrecorded and re-attempted on every subsequent
         startup with no visible error.
         """
-        from importlib.metadata import version
-
-        __version__ = version("apflow")
-
         with engine.begin() as conn:
             conn.execute(
                 text(
@@ -93,7 +90,7 @@ class MigrationHistoryTable:
                     "version": __version__,
                 },
             )
-        logger.info(f"✓ Recorded migration '{migration.id}' (apflow v{__version__}) in history")
+        logger.info(f"✓ Recorded migration '{migration.id}' (FlowVane v{__version__}) in history")
 
 
 class MigrationManager:

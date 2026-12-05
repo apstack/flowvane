@@ -1,12 +1,11 @@
 """
-apflow CLI entry point.
+FlowVane CLI entry point.
 
-Uses apcore-cli to provide full module discovery and execution CLI,
-plus apflow-specific commands:
-  apflow serve   — Start A2A HTTP server
-  apflow mcp     — Start MCP server (stdio or HTTP)
-  apflow info    — Show version and config info
-  apflow worker  — Start a distributed worker node
+Uses APCore Surfaces for module discovery and execution alongside service commands:
+  flowvane serve   — Start A2A HTTP server
+  flowvane mcp     — Start MCP server (stdio or HTTP)
+  flowvane info    — Show version and config info
+  flowvane worker  — Start a distributed worker node
 """
 
 import sys
@@ -116,7 +115,7 @@ def _build_module_subgroups(module_group: Any) -> list[click.Group]:
 
 
 def _build_cli() -> click.Group:
-    """Build the apflow CLI by extending apcore-cli with apflow-specific commands."""
+    """Build the FlowVane CLI on APCore Surfaces."""
     from apflow.app import create_cli_registry
 
     registry = create_cli_registry()
@@ -130,9 +129,9 @@ def _build_cli() -> click.Group:
     # needed (it also no longer leaks the SDK's own version — see apcore-cli Issue #18).
     cli = create_cli(
         registry=registry,
-        prog_name="apflow",
+        prog_name="flowvane",
         version=__version__,
-        description="apflow — AI-Perceivable Distributed Orchestration",
+        description="FlowVane — AI-Perceivable Distributed Orchestration",
     )
 
     # Register apflow-specific commands
@@ -165,7 +164,7 @@ def _build_cli() -> click.Group:
 @click.command()
 @click.option("--host", default="0.0.0.0", help="Bind host")
 @click.option("--port", default=8000, type=int, help="Bind port")
-@click.option("--name", default="apflow", help="Agent name in A2A Agent Card")
+@click.option("--name", default="FlowVane", help="Agent name in A2A Agent Card")
 @click.option("--explorer", is_flag=True, help="Enable A2A Explorer UI")
 @click.option("--metrics", is_flag=True, help="Enable /metrics endpoint")
 @click.option(
@@ -209,7 +208,7 @@ def _build_cli() -> click.Group:
 @click.option(
     "--cluster",
     is_flag=True,
-    help="Unsupported: serve does not run the cluster runtime — use `apflow worker`",
+    help="Unsupported: serve does not run the cluster runtime — use `flowvane worker`",
 )
 @click.option("--log-level", default=None, help="Log level (DEBUG/INFO/WARNING/ERROR)")
 @click.option("--approval-handler", help="Trusted local module:factory for approval-required calls")
@@ -244,7 +243,7 @@ def serve(
     if cluster:
         raise click.ClickException(
             "`serve` does not run the distributed cluster runtime. "
-            "Start distributed nodes with `apflow worker --db <postgres-url>` instead."
+            "Start distributed nodes with `flowvane worker --db <postgres-url>` instead."
         )
 
     _require_jwt_key(auth, "serve")
@@ -264,7 +263,7 @@ def serve(
     if webhook and not all_protocols:
         raise click.ClickException(
             "--webhook needs the unified server; use `serve --all --webhook` "
-            "(or run `apflow rest --webhook`)."
+            "(or run `flowvane rest --webhook`)."
         )
 
     handler = _load_approval_handler(approval_handler)
@@ -420,7 +419,7 @@ def mcp(
 
     server = ApflowMCP(
         app.registry,
-        name="apflow",
+        name="FlowVane",
         observability=metrics,
         log_level=log_level,
         approval_store=InMemoryApprovalStore() if approval else None,
@@ -496,7 +495,7 @@ def rest(
         app.registry,
         host=host,
         port=port,
-        title="apflow",
+        title="FlowVane",
         version=__version__,
         cors_origins=cors_origins,
         log_level=log_level,
@@ -510,13 +509,13 @@ def rest(
 
 @click.command()
 def info() -> None:
-    """Show apflow version and configuration."""
+    """Show FlowVane version and configuration."""
     from apflow import __version__
     from apflow.core.config_manager import get_config_manager
 
     cm = get_config_manager()
 
-    click.echo(f"apflow {__version__}")
+    click.echo(f"FlowVane {__version__}")
     click.echo(f"Python {sys.version.split()[0]}")
     click.echo()
     click.echo("Configuration:")
@@ -706,7 +705,7 @@ _cli_instance: click.Group | None = None
 
 
 def cli() -> click.Group:
-    """Get the apflow CLI group (built once, cached)."""
+    """Get the FlowVane CLI group (built once, cached)."""
     global _cli_instance
     if _cli_instance is None:
         _cli_instance = _build_cli()
@@ -714,8 +713,8 @@ def cli() -> click.Group:
 
 
 def main() -> None:
-    """Entry point for apflow CLI."""
-    cli()(standalone_mode=True)
+    """Run the CLI shared by the primary command and its legacy alias."""
+    cli()(prog_name="flowvane", standalone_mode=True)
 
 
 if __name__ == "__main__":

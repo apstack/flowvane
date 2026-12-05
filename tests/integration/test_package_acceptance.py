@@ -121,8 +121,33 @@ def test_preserved_source_has_no_removed_extension_imports() -> None:
     assert violations == []
 
 
-def test_current_console_script_targets_supported_entrypoint() -> None:
-    assert project_configuration()["project"]["scripts"] == {"apflow": "apflow.cli:main"}
+def test_flowvane_distribution_owns_both_commands_and_all_extras() -> None:
+    project = project_configuration()["project"]
+    assert project["name"] == "flowvane"
+    assert project["scripts"] == {"flowvane": "apflow.cli:main", "apflow": "apflow.cli:main"}
+    (aggregate,) = map(Requirement, project["optional-dependencies"]["all"])
+    assert canonicalize_name(aggregate.name) == "flowvane"
+    assert aggregate.extras == {"postgres", "scheduling", "email"}
+
+
+def test_migration_history_uses_the_flowvane_distribution_version() -> None:
+    from sqlalchemy import create_engine, text
+
+    from apflow.core.storage.migrate import MigrationHistoryTable, MigrationManager
+
+    engine = create_engine("sqlite:///:memory:")
+    migration = MigrationManager().get_all_migrations()[0]
+    try:
+        MigrationHistoryTable.ensure_exists(engine)
+        MigrationHistoryTable.record(engine, migration)
+        with engine.connect() as connection:
+            recorded = connection.execute(
+                text("SELECT apflow_version FROM apflow_schema_migrations")
+            ).scalar_one()
+    finally:
+        engine.dispose()
+
+    assert recorded == project_configuration()["project"]["version"] == metadata.version("flowvane")
 
 
 def run_checked(command: list[str], directory: Path, environment: dict[str, str]) -> str:
@@ -164,7 +189,7 @@ def build_local_wheel(directory: Path, environment: dict[str, str]) -> Path:
         directory,
         environment,
     )
-    (wheel,) = wheels.glob("apflow-*.whl")
+    (wheel,) = wheels.glob("flowvane-*.whl")
     return wheel
 
 
@@ -225,7 +250,7 @@ def test_offline_wheel_installs_with_current_version_and_working_console_script(
             str(installation / "bin/python"),
             "-c",
             "import apflow,json; from importlib.metadata import version; "
-            "print(json.dumps({'version':apflow.__version__,'metadata':version('apflow'),"
+            "print(json.dumps({'version':apflow.__version__,'metadata':version('flowvane'),"
             "'file':apflow.__file__}))",
         ],
         tmp_path,
@@ -236,8 +261,11 @@ def test_offline_wheel_installs_with_current_version_and_working_console_script(
     assert installed["version"] == installed["metadata"] == expected
     assert Path(installed["file"]).is_relative_to(installation)
     assert expected in run_checked(
+        [str(installation / "bin/flowvane"), "--version"], tmp_path, environment
+    )
+    assert expected in run_checked(
         [str(installation / "bin/apflow"), "--version"], tmp_path, environment
     )
-    assert "AI-Perceivable Distributed Orchestration" in run_checked(
-        [str(installation / "bin/apflow"), "--help"], tmp_path, environment
+    assert "FlowVane" in run_checked(
+        [str(installation / "bin/flowvane"), "--help"], tmp_path, environment
     )

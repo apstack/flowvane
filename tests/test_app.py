@@ -62,7 +62,7 @@ class TestCLI:
         runner = CliRunner()
         result = runner.invoke(cli, ["info"])
         assert result.exit_code == 0
-        assert "apflow" in result.output
+        assert "FlowVane" in result.output
         assert "Storage" in result.output
 
     def test_version(self) -> None:

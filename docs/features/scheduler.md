@@ -29,17 +29,17 @@ the `POST /webhook/trigger/{task_id}` endpoint to fire a task on demand.
 
 **Consistency model (single-node):** one poll loop runs in one process. Duplicate fires are
 prevented by the in-process active-task set; each fire produces an isolated run instance, so
-there is no shared-row contention. For multi-node clusters, use `apflow worker`
+there is no shared-row contention. For multi-node clusters, use `flowvane worker`
 (PostgreSQL lease-based coordination) — see [Distributed Scheduling](#distributed-scheduling-cluster).
 
 ---
 
-## CLI: `apflow scheduler`
+## CLI: `flowvane scheduler`
 
 Run the poll loop in the foreground until interrupted (Ctrl+C).
 
 ```bash
-apflow scheduler [OPTIONS]
+flowvane scheduler [OPTIONS]
 ```
 
 ### Options
@@ -58,13 +58,13 @@ apflow scheduler [OPTIONS]
 
 ```bash
 # Check every 30 seconds, run up to 5 tasks concurrently
-apflow scheduler --poll-interval 30 --max-concurrent 5
+flowvane scheduler --poll-interval 30 --max-concurrent 5
 
 # Restrict to a single user and print results
-apflow scheduler --user-id alice --verbose
+flowvane scheduler --user-id alice --verbose
 
 # Override the database and enable debug logging
-apflow scheduler --db sqlite:///./tasks.db --log-level DEBUG
+flowvane scheduler --db sqlite:///./tasks.db --log-level DEBUG
 ```
 
 **Database binding:** When `--db` is provided, the global session pool is initialized
@@ -287,7 +287,7 @@ In a multi-node cluster, scheduling and execution are decoupled:
 
 ```bash
 # Each node: a worker that also participates in leader election; the leader dispatches.
-apflow worker --db postgresql://… --scheduler
+flowvane worker --db postgresql://… --scheduler
 ```
 
 Configuration (env or `DistributedConfig`):
@@ -338,23 +338,23 @@ separate scheduler process.
 
 ```bash
 # REST server with embedded poll loop
-apflow rest --scheduler
+flowvane rest --scheduler
 
 # Unified REST + A2A + MCP server with embedded poll loop
-apflow serve --all --scheduler
+flowvane serve --all --scheduler
 ```
 
-`--scheduler` requires `--all` when used with `apflow serve`: the A2A-only path runs
+`--scheduler` requires `--all` when used with `flowvane serve`: the A2A-only path runs
 `apcore-a2a`'s blocking serve, which provides no event-loop hook for the poll loop.
-When that combination is not available, run `apflow scheduler` as a standalone process.
+When that combination is not available, run `flowvane scheduler` as a standalone process.
 
 ### Inbound webhook (optional)
 
 An HTTP webhook endpoint for external push triggers is mounted separately:
 
 ```bash
-apflow rest --webhook --webhook-secret <hmac-secret>
-apflow serve --all --webhook --webhook-secret <hmac-secret>
+flowvane rest --webhook --webhook-secret <hmac-secret>
+flowvane serve --all --webhook --webhook-secret <hmac-secret>
 ```
 
 The webhook path (`POST /webhook/trigger/{task_id}`) is JWT-exempt and carries its
@@ -368,7 +368,7 @@ rest of the surface.
 
 ```bash
 # Terminal 1: start the REST server with an embedded scheduler
-apflow rest --scheduler --verbose
+flowvane rest --scheduler --verbose
 
 # Terminal 2: create a task (must exist before scheduling it)
 curl -s -X POST http://localhost:8080/modules/task.create \

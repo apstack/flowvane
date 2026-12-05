@@ -150,7 +150,7 @@ run = await task_creator.instantiate_scheduled_run(definition)   # fresh pending
 
 **Single-node vs distributed — one model.** The single-node scheduler executes the clone
 in-process. In a cluster, the elected leader runs a *dispatch-only* scheduler
-(`apflow worker --scheduler`): it instantiates the same pending clone but leaves it for a
+(`flowvane worker --scheduler`): it instantiates the same pending clone but leaves it for a
 worker to lease and execute. Only the execution venue differs — the clone-per-fire model
 is identical, so there is no model change at the distributed boundary.
 

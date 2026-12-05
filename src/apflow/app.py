@@ -72,7 +72,7 @@ def create_app(
         from apcore import Executor
         from apcore_surfaces.a2a import serve
         from apflow.bridge.protocol import PublicExecutor
-        serve(PublicExecutor(Executor.from_registry(app.registry)), name="apflow")
+        serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
     """
     from apflow.core.storage.factory import create_session
     from apflow.core.storage.sqlalchemy.task_repository import TaskRepository

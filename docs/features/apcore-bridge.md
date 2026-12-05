@@ -85,10 +85,10 @@ same registry IDs. CLI promotes the five groups `task`, `schedule`, `run`,
 `budget`, and `usage`; for example:
 
 ```bash
-apflow run get --run-id ROOT_ID
-apflow run retry --run-id OLD_ROOT_ID --idempotency-key retry-operation-1
-apflow budget scope --scope experiment-1 --limit-tokens 10000
-apflow usage events --after-index 0 --limit 100
+flowvane run get --run-id ROOT_ID
+flowvane run retry --run-id OLD_ROOT_ID --idempotency-key retry-operation-1
+flowvane budget scope --scope experiment-1 --limit-tokens 10000
+flowvane usage events --after-index 0 --limit 100
 ```
 
 The original `apflow apflow run.get` and other dot-namespaced commands remain
@@ -149,7 +149,7 @@ boundaries follow the same module contracts as REST and CLI.
 
 ### MCP
 
-Start `apflow mcp` for stdio, or `apflow mcp --transport streamable-http` for HTTP
+Start `flowvane mcp` for stdio, or `flowvane mcp --transport streamable-http` for HTTP
 (default `http://127.0.0.1:8001/mcp`). The unified server exposes `/mcp` on port
 8000. Use an MCP client to initialize the session, discover with `tools/list`,
 and invoke a discovered tool with structured arguments:
@@ -197,8 +197,8 @@ module schema for executor development.
 
 ### A2A
 
-For `apflow serve --all`, discover at `/a2a/.well-known/agent-card.json` and send
-JSON-RPC to `/a2a/`. Standalone `apflow serve` uses `/.well-known/agent-card.json`
+For `flowvane serve --all`, discover at `/a2a/.well-known/agent-card.json` and send
+JSON-RPC to `/a2a/`. Standalone `flowvane serve` uses `/.well-known/agent-card.json`
 and `/` instead:
 
 ```bash

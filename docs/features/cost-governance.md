@@ -339,10 +339,10 @@ The default registry namespace exposes the same operations through REST and CLI:
 
 | REST module (`POST /modules/<id>`) | Local CLI | Required input |
 |---|---|---|
-| `apflow.budget.scope` | `apflow budget scope` | `scope`; optional `limit_tokens` to configure |
-| `apflow.budget.reconcile` | `apflow budget reconcile` | `scope`, `reservation_id`, `actual_tokens`, `evidence_ref` |
-| `apflow.usage.events` | `apflow usage events` | Optional `after_index` (default 0), `limit` (1–1000, default 100) |
-| `apflow.usage.ack` | `apflow usage ack` | `event_id` |
+| `apflow.budget.scope` | `flowvane budget scope` | `scope`; optional `limit_tokens` to configure |
+| `apflow.budget.reconcile` | `flowvane budget reconcile` | `scope`, `reservation_id`, `actual_tokens`, `evidence_ref` |
+| `apflow.usage.events` | `flowvane usage events` | Optional `after_index` (default 0), `limit` (1–1000, default 100) |
+| `apflow.usage.ack` | `flowvane usage ack` | `event_id` |
 
 CLI module commands operate on the local database selected by
 `APFLOW_DATABASE_URL`; use authenticated REST calls when operating a remote
@@ -352,14 +352,14 @@ Local CLI identity/role assertions are not service authentication.
 
 ```bash
 # Configure once; repeating the same limit preserves accumulated spending.
-apflow budget scope --scope experiment-1 --limit-tokens 10000
-apflow budget scope --scope experiment-1
+flowvane budget scope --scope experiment-1 --limit-tokens 10000
+flowvane budget scope --scope experiment-1
 
 # Read consumption facts. Save the returned next_index after processing the page.
-apflow usage events --after-index 0 --limit 100
+flowvane usage events --after-index 0 --limit 100
 
 # Only after the consuming application has durably committed this event.
-apflow usage ack --event-id EVENT_ID
+flowvane usage ack --event-id EVENT_ID
 
 # Trusted local operator: reconcile a reservation with a confirmed provider receipt.
 APCORE_CLI_AUTO_APPROVE=1 apflow budget reconcile --scope experiment-1 \

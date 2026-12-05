@@ -10,13 +10,13 @@ Get running in 5 minutes.
 
 ```bash
 # A2A HTTP server (for services and agents)
-apflow serve --explorer
+flowvane serve --explorer
 
 # Unified REST + A2A + MCP server
-apflow serve --all
+flowvane serve --all
 
 # Or MCP server (for Claude/Cursor)
-apflow mcp
+flowvane mcp
 ```
 
 Open http://localhost:8000/explorer to see all available tools.
@@ -36,7 +36,7 @@ APFLOW_DATABASE_URL=postgresql+asyncpg://user:pass@db-host/apflow docker compose
 ```
 
 For distributed execution, start worker nodes separately with
-`apflow worker --db <postgres-url>`.
+`flowvane worker --db <postgres-url>`.
 
 ## 2. Create and Run Tasks (Python)
 
@@ -121,39 +121,39 @@ database; they take precedence over `APFLOW_DATABASE_URL`. See
 export APFLOW_DATABASE_URL=sqlite:////absolute/path/apflow.db
 
 # Run in another terminal if no REST/unified server dispatcher is active.
-apflow dispatcher --db "$APFLOW_DATABASE_URL"
+flowvane dispatcher --db "$APFLOW_DATABASE_URL"
 ```
 
 Create an idempotent draft using the built-in local aggregate executor:
 
 ```bash
-apflow task create --name example --idempotency-key example-create-1 --input - <<'JSON'
+flowvane task create --name example --idempotency-key example-create-1 --input - <<'JSON'
 {"params":{"executor_id":"aggregate_results_executor"}}
 JSON
 
 # Recover the creation response if it was lost.
-apflow task receipt --idempotency-key example-create-1 --shape task
+flowvane task receipt --idempotency-key example-create-1 --shape task
 
 # Use id from the creation receipt. This root ID is also the accepted Run ID.
-apflow task submit --task-id ROOT_ID
-apflow task get --task-id ROOT_ID
-apflow run get --run-id ROOT_ID
+flowvane task submit --task-id ROOT_ID
+flowvane task get --task-id ROOT_ID
+flowvane run get --run-id ROOT_ID
 ```
 
 For a failed, cancelled, or uncertain Run, create a new retry Run and submit it:
 
 ```bash
-apflow run retry --run-id OLD_ROOT_ID --idempotency-key example-retry-1
+flowvane run retry --run-id OLD_ROOT_ID --idempotency-key example-retry-1
 
 # Use run_id from the retry receipt; retry creation alone does not execute it.
-apflow task submit --task-id NEW_RUN_ID
+flowvane task submit --task-id NEW_RUN_ID
 ```
 
 Completed reusable results become frozen snapshots without inherited charges.
 Supply optional `task_ids` through JSON input to select retry seeds:
 
 ```bash
-apflow run retry --run-id OLD_ROOT_ID --idempotency-key selected-retry-1 --input - <<'JSON'
+flowvane run retry --run-id OLD_ROOT_ID --idempotency-key selected-retry-1 --input - <<'JSON'
 {"task_ids":["FAILED_TASK_ID"]}
 JSON
 ```
@@ -174,12 +174,12 @@ for HTTP examples.
 Inspect the shared budget and usage delivery surfaces with:
 
 ```bash
-apflow budget scope --scope experiment-1 --limit-tokens 10000
-apflow budget scope --scope experiment-1
-apflow usage events --after-index 0 --limit 100
+flowvane budget scope --scope experiment-1 --limit-tokens 10000
+flowvane budget scope --scope experiment-1
+flowvane usage events --after-index 0 --limit 100
 
 # Only after committing the consuming application's receipt/business transaction.
-apflow usage ack --event-id EVENT_ID
+flowvane usage ack --event-id EVENT_ID
 ```
 
 Configuring a scope does not automatically enroll tasks. See
@@ -210,8 +210,8 @@ apflow.schedule.set       — Configure a task's schedule
 ... plus other management modules and discovered executors
 ```
 
-Start `apflow mcp` for an MCP client such as Claude/Cursor, or `apflow serve`
-for A2A. Use `apflow serve --all` to expose REST, MCP, and A2A together. Discovery
+Start `flowvane mcp` for an MCP client such as Claude/Cursor, or `flowvane serve`
+for A2A. Use `flowvane serve --all` to expose REST, MCP, and A2A together. Discovery
 and invocation follow the configured ACL and approval policy; approval-required
 skills such as `apflow.budget.reconcile` are omitted from the public A2A card.
 

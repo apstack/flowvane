@@ -154,7 +154,7 @@ Set `token_budget` and `cost_policy` for AI-related tasks:
 
 ```bash
 # All nodes run as workers; leader election is handled automatically
-apflow worker --db postgresql://user:pass@host/db
-apflow worker --db postgresql://user:pass@host/db --node-id worker-1
-apflow worker --db postgresql://user:pass@host/db --node-id worker-2
+flowvane worker --db postgresql://user:pass@host/db
+flowvane worker --db postgresql://user:pass@host/db --node-id worker-1
+flowvane worker --db postgresql://user:pass@host/db --node-id worker-2
 ```

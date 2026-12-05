@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0", "wheel", "setuptools-scm"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "apflow"
+name = "flowvane"
 version = "0.24.3"
 description = "AI-Perceivable Distributed Orchestration"
 readme = "README.md"
@@ -42,6 +42,7 @@ dependencies = [
 ]
 
 [project.scripts]
+flowvane = "apflow.cli:main"
 apflow = "apflow.cli:main"
 
 [project.entry-points."apflow.executors"]
@@ -74,7 +75,7 @@ email = ["aiosmtplib>=3.0.0"]
 
 # All optional features
 all = [
-    "apflow[postgres,scheduling,email]",
+    "flowvane[postgres,scheduling,email]",
 ]
 
 # Development dependencies
@@ -123,4 +124,4 @@ src_dir = "src"
 
 [project.urls]
 Homepage = "https://aiperceivable.com"
-Source = "https://github.com/aiperceivable/apflow"
+Source = "https://github.com/apstack/flowvane"

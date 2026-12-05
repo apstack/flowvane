@@ -66,11 +66,11 @@ def test_server_cli_loads_only_an_explicit_approval_factory(monkeypatch, entry, 
 
 
 def test_serve_cluster_fails_loud() -> None:
-    """`serve --cluster` must error and point operators at `apflow worker`."""
+    """`serve --cluster` must error and point operators at `flowvane worker`."""
     result = CliRunner().invoke(serve, ["--cluster"])
 
     assert result.exit_code != 0
-    assert "apflow worker" in result.output
+    assert "flowvane worker" in result.output
 
 
 def test_worker_rejects_non_postgres_db(monkeypatch) -> None:

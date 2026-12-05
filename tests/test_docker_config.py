@@ -5,11 +5,11 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_dockerfile_starts_apflow_service() -> None:
+def test_dockerfile_starts_flowvane_service() -> None:
     dockerfile = PROJECT_ROOT / "Dockerfile"
     lines = dockerfile.read_text(encoding="utf-8").splitlines()
 
-    assert 'CMD ["apflow", "serve", "--host", "0.0.0.0", "--port", "8000", "--all"]' in lines
+    assert 'CMD ["flowvane", "serve", "--host", "0.0.0.0", "--port", "8000", "--all"]' in lines
 
 
 def test_compose_maps_configurable_host_port_to_container_port_8000() -> None:

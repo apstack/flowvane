@@ -1,8 +1,8 @@
-# apflow
+# FlowVane
 
 **AI-Perceivable Distributed Orchestration**
 
-apflow is a distributed task orchestration engine where every capability is AI-perceivable — discoverable, understandable, and invocable by AI agents through the apcore module standard.
+FlowVane is a distributed task orchestration engine with capabilities that AI agents can discover and invoke through the APCore module standard.
 
 ## The Tesla Analogy
 
@@ -41,8 +41,10 @@ apflow = Traditional orchestration (dependency graphs, priority scheduling,
 ## Install
 
 ```bash
-pip install apflow
+python -m pip install .
 ```
+
+The distribution and primary command are named `flowvane`. Existing Python code continues to import `apflow`, and existing command lines can use the `apflow` alias. Upgrade from the legacy distribution in a fresh environment so the installed project owns the `apflow` import.
 
 ## Quick Start
 
@@ -58,26 +60,26 @@ from apcore_surfaces.a2a import serve
 from apcore import Executor
 from apflow.bridge.protocol import PublicExecutor
 
-serve(PublicExecutor(Executor.from_registry(app.registry)), name="apflow")
+serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
 ```
 
 ```bash
 # Or from the command line
-apflow serve              # A2A HTTP server
-apflow serve --explorer   # With Explorer UI
-apflow serve --all        # Unified REST + A2A + MCP on one port (/, /a2a, /mcp)
-apflow worker --db <postgres-url>  # Start distributed worker node (requires PostgreSQL)
-apflow rest               # REST/HTTP API + OpenAPI docs at /docs (default :8080)
-apflow scheduler          # Run the internal poll-based scheduler (foreground process)
-apflow dispatcher --db <database-url>  # Execute durably submitted roots
-apflow task submit --task-id <root-id> # Accept a root for background execution
-apflow run get --run-id <root-id>      # Inspect a Run and its retry lineage
-apflow run retry --run-id <old-root-id> --idempotency-key <operation-key>
-apflow budget scope --scope <name> --limit-tokens 10000
-apflow usage events --after-index 0 --limit 100
-apflow mcp                # MCP server (stdio, for Claude/Cursor)
-apflow mcp --transport streamable-http --approval  # HTTP + async human-approval workflow
-apflow info               # Show version, config, and registered modules
+flowvane serve              # A2A HTTP server
+flowvane serve --explorer   # With Explorer UI
+flowvane serve --all        # Unified REST + A2A + MCP on one port (/, /a2a, /mcp)
+flowvane worker --db <postgres-url>  # Start distributed worker node (requires PostgreSQL)
+flowvane rest               # REST/HTTP API + OpenAPI docs at /docs (default :8080)
+flowvane scheduler          # Run the internal poll-based scheduler (foreground process)
+flowvane dispatcher --db <database-url>  # Execute durably submitted roots
+flowvane task submit --task-id <root-id> # Accept a root for background execution
+flowvane run get --run-id <root-id>      # Inspect a Run and its retry lineage
+flowvane run retry --run-id <old-root-id> --idempotency-key <operation-key>
+flowvane budget scope --scope <name> --limit-tokens 10000
+flowvane usage events --after-index 0 --limit 100
+flowvane mcp                # MCP server (stdio, for Claude/Cursor)
+flowvane mcp --transport streamable-http --approval  # HTTP + async human-approval workflow
+flowvane info               # Show version, config, and registered modules
 ```
 
 APCore 0.34.1 requires a configured approval handler for operations such as
@@ -235,5 +237,5 @@ Apache-2.0
 ## Links
 
 - **Website**: [aiperceivable.com](https://aiperceivable.com)
-- **GitHub**: [aiperceivable/apflow](https://github.com/aiperceivable/apflow)
-- **PyPI**: [apflow](https://pypi.org/project/apflow/)
+- **GitHub**: [apstack/flowvane](https://github.com/apstack/flowvane)
+- **Previous releases**: [apflow on PyPI](https://pypi.org/project/apflow/)

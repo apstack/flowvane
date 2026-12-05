@@ -68,7 +68,7 @@ with apcore-mcp's `AuthMiddleware`). One token validates on REST, A2A, and MCP.
 
 ## REST Endpoints
 
-Start with `apflow rest` (default `:8080`).
+Start with `flowvane rest` (default `:8080`).
 
 | Method & path | Description |
 |---|---|
@@ -124,8 +124,8 @@ of a single JSON body.
 (`task_start` / `progress` / `task_completed` / `final`) as they occur, then a terminal
 `{"type": "result", …}` event — so a UI can show live execution progress.
 
-Core rejects approval-required task operations by default. Start `apflow rest`
-or `apflow serve --all` with `--approval-handler your_app.approvals:build_handler`
+Core rejects approval-required task operations by default. Start `flowvane rest`
+or `flowvane serve --all` with `--approval-handler your_app.approvals:build_handler`
 to use a trusted, locally installed approval handler factory. Programmatic
 launchers accept the same policy as an `approval_handler` object.
 
@@ -199,7 +199,7 @@ curl -X POST localhost:8080/modules/apflow.task.submit \
   -H 'content-type: application/json' -d '{"task_id":"NEW_RUN_ID"}'
 ```
 
-The equivalent local CLI commands are `apflow run get`, `apflow run retry`, and
+The equivalent local CLI commands are `flowvane run get`, `flowvane run retry`, and
 `apflow task submit`. Module commands use the local configured database; they do
 not send these HTTP requests. Set `APFLOW_DATABASE_URL` to the same database and
 run `apflow dispatcher --db <url>` when no REST dispatcher is running.
@@ -241,10 +241,10 @@ For MCP discovery and result validation, see the separate
 
 ---
 
-## Unified Server (`apflow serve --all`)
+## Unified Server (`flowvane serve --all`)
 
-`apflow serve --all` mounts all three protocol surfaces on one port/process (default `:8000`,
-which differs from the REST-only `apflow rest` default of `:8080`):
+`flowvane serve --all` mounts all three protocol surfaces on one port/process (default `:8000`,
+which differs from the REST-only `flowvane rest` default of `:8080`):
 
 | Path | Surface |
 |---|---|
@@ -258,7 +258,7 @@ while REST owns `/`, `/docs`, and `/modules`. uvicorn runs **inside** the
 `apcore_mcp.async_serve` async context so the MCP transport's session-manager lifetime spans
 the server (the documented embedding pattern).
 
-The dedicated `apflow rest` (REST only) and `apflow serve` (A2A only) / `apflow mcp` (MCP
+The dedicated `flowvane rest` (REST only) and `flowvane serve` (A2A only) / `flowvane mcp` (MCP
 only) commands remain available for single-protocol deployments.
 
 Cross-cutting flags: `--auth` (JWT — see below), `--webhook` / `--webhook-secret` (inbound
@@ -282,10 +282,10 @@ before starting rather than running unauthenticated.
 
 | Command | Effect of `--auth` |
 |---|---|
-| `apflow rest --auth` | REST module calls require a Bearer token |
-| `apflow serve --auth` | A2A requests require a Bearer token |
-| `apflow mcp --auth` | MCP HTTP transports require a Bearer token (`require_auth`) |
-| `apflow serve --all --auth` | REST `/modules/*`, A2A, and MCP all require it |
+| `flowvane rest --auth` | REST module calls require a Bearer token |
+| `flowvane serve --auth` | A2A requests require a Bearer token |
+| `flowvane mcp --auth` | MCP HTTP transports require a Bearer token (`require_auth`) |
+| `flowvane serve --all --auth` | REST `/modules/*`, A2A, and MCP all require it |
 
 **Algorithms — HS256 and RS256.** Set `api.jwt_algorithm` (default `HS256`; comma-separate for
 multiple):
@@ -306,13 +306,13 @@ are exempt at the parent because those sub-apps authenticate themselves.
 ```bash
 # HS256
 export APFLOW_API_JWT_SECRET='a-long-random-secret-at-least-32-bytes'
-apflow rest --auth
+flowvane rest --auth
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/modules/task.list -d '{}'
 
 # RS256 (verify with public key; sign elsewhere with the private key)
 export APFLOW_API_JWT_ALGORITHM=RS256
 export APFLOW_API_JWT_PUBLIC_KEY_PATH=/etc/apflow/jwt_public.pem
-apflow serve --all --auth
+flowvane serve --all --auth
 ```
 
 > Use an HS256 secret of **≥32 bytes** in production (shorter keys trigger a PyJWT
@@ -346,10 +346,10 @@ the database** (the built-in scheduler has no API/RPC mode):
 
 - **Pull (built-in scheduler):** one poll loop calls `get_due_scheduled_tasks`, executes each
   due task, then advances the next run. Run it two ways:
-  - **In-process with a server** (recommended for single-node): `apflow serve --all --scheduler`
-    or `apflow rest --scheduler` runs the loop inside the server's event loop, so it shares the
+  - **In-process with a server** (recommended for single-node): `flowvane serve --all --scheduler`
+    or `flowvane rest --scheduler` runs the loop inside the server's event loop, so it shares the
     single SQLite writer — no second process contends for the database.
-  - **Standalone process:** `apflow scheduler` (foreground) with `--poll-interval` (default
+  - **Standalone process:** `flowvane scheduler` (foreground) with `--poll-interval` (default
     60s), `--max-concurrent` (default 10), `--user-id`, `--task-timeout`, `--db`, `--verbose`,
     `--log-level`.
 - **Push (external scheduler):** cron / Kubernetes CronJob / Temporal trigger a task by URL or
@@ -359,7 +359,7 @@ the database** (the built-in scheduler has no API/RPC mode):
 
 **Consistency model.** The scheduler uses a clone-per-fire model: each fire spawns an isolated
 run instance, so there is no shared-row contention, and the in-process `_active_task_ids` set
-stops a single poll loop from double-firing a task. For **multi-node clusters** use `apflow worker` instead — its distributed
+stops a single poll loop from double-firing a task. For **multi-node clusters** use `flowvane worker` instead — its distributed
 runtime leases tasks atomically (leader election + PostgreSQL row locks), which is the
 supported path for distributed coordination. (The old v1 "route scheduler ops through the API
 server for locking" mode has been removed; that indirection is unnecessary now that single-node
@@ -371,7 +371,7 @@ runs in-process and clusters use the worker lease.)
 
 `POST /webhook/trigger/{task_id}` lets an external scheduler (cron, Kubernetes CronJob,
 Temporal, …) push-trigger a scheduled task by a stable URL — the operational sibling of the
-`schedule.trigger` module. It is **opt-in** (`apflow rest --webhook`, or `serve --all
+`schedule.trigger` module. It is **opt-in** (`flowvane rest --webhook`, or `serve --all
 --webhook`) and kept out of the registry-driven `rest.py` so that adapter stays a pure module
 face; it is injected via `build_rest_app(extra_routes=…)`.
 
@@ -390,7 +390,7 @@ include `"async_execution": false` in the JSON body for the same per-request ove
 query parameter takes precedence when both are supplied).
 
 ```bash
-apflow rest --webhook --webhook-secret "$SECRET"
+flowvane rest --webhook --webhook-secret "$SECRET"
 
 # fire-and-forget trigger from cron
 curl -X POST localhost:8080/webhook/trigger/<task_id> \
@@ -414,7 +414,7 @@ emit ready-to-use crontab lines and CronJob manifests pointing at this endpoint.
   exemption, HS256 vs RS256 key resolution, and an RS256 sign/verify round-trip.
 - `tests/api/test_webhook.py` — `POST /webhook/trigger/{task_id}` routing, 404/200 status
   mapping, HMAC rejection, and `?async` override.
-- `tests/cli/test_scheduler_command.py` — `apflow scheduler` option→config mapping and `--db`
+- `tests/cli/test_scheduler_command.py` — `flowvane scheduler` option→config mapping and `--db`
   pool binding.
 - `tests/cli/test_cli_bootstrap.py` — `--auth` guards (rest/serve/mcp error without a key).
 - `tests/bridge/test_schedule_modules.py` — the `schedule.*` modules (set/due/trigger/complete/

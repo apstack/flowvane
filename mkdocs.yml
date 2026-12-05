@@ -1,8 +1,8 @@
-site_name: apflow Documentation
+site_name: FlowVane Documentation
 site_description: AI-Perceivable Distributed Orchestration
-site_url: https://apflow.aiperceivable.com
-repo_url: https://github.com/aiperceivable/apflow
-repo_name: aiperceivable/apflow
+site_url: https://apflow.apstack.org
+repo_url: https://github.com/apstack/flowvane
+repo_name: apstack/flowvane
 edit_uri: edit/main/docs/
 
 # Copyright
@@ -116,6 +116,4 @@ markdown_extensions:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/aiperceivable/apflow
-    - icon: fontawesome/brands/python
-      link: https://pypi.org/project/apflow/
+      link: https://github.com/apstack/flowvane

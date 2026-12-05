@@ -1,5 +1,5 @@
 ---
-description: Installation guide for apflow, optional extras, development setup, and basic verification.
+description: Installation guide for FlowVane, optional extras, development setup, and basic verification.
 ---
 
 # Installation
@@ -11,32 +11,32 @@ description: Installation guide for apflow, optional extras, development setup, 
 ## Install
 
 ```bash
-pip install apflow
+python -m pip install .
 ```
 
-This installs the full stack: orchestration engine + apcore (MCP/A2A/CLI).
+Run this from the repository checkout. The `flowvane` distribution includes APCore Core and the MCP, A2A, and CLI adapters from APCore Surfaces. Use a fresh environment when upgrading from the legacy `apflow` distribution.
 
 ## Optional Extras
 
 ```bash
-pip install apflow[postgres]    # PostgreSQL for distributed deployment
-pip install apflow[email]       # SMTP email executor
-pip install apflow[scheduling]  # Cron-like task scheduling
-pip install apflow[all]         # All optional features
+python -m pip install '.[postgres]'    # PostgreSQL for distributed deployment
+python -m pip install '.[email]'       # SMTP email executor
+python -m pip install '.[scheduling]'  # Cron-like task scheduling
+python -m pip install '.[all]'         # All optional features
 ```
 
 ## Verify
 
 ```bash
-apflow --version
-apflow info
+flowvane --version
+flowvane info
 ```
 
 ## Development Install
 
 ```bash
-git clone https://github.com/aiperceivable/apflow.git
-cd apflow
+git clone https://github.com/apstack/flowvane.git
+cd flowvane
 pip install -e ".[dev]"
 pytest tests/
 ```

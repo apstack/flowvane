@@ -1,43 +1,43 @@
-# apflow
+# FlowVane
 
 > AI-Perceivable Distributed Orchestration: deterministic task orchestration whose capabilities are discoverable and invocable by AI agents through the apcore module standard.
 
 ## Start here
 
-- [Documentation home](https://apflow.aiperceivable.com/): Overview, positioning, quick start, architecture, and links.
-- [Installation](https://apflow.aiperceivable.com/getting-started/installation/): Install apflow and optional extras.
-- [Quick Start](https://apflow.aiperceivable.com/getting-started/quick-start/): Start servers, create tasks, run workflows, and expose tools to AI agents.
-- [Core Concepts](https://apflow.aiperceivable.com/getting-started/concepts/): Tasks, task trees, dependencies, executors, and creation modes.
+- [Documentation home](https://apflow.apstack.org/): Overview, positioning, quick start, architecture, and links.
+- [Installation](https://apflow.apstack.org/getting-started/installation/): Install FlowVane and optional extras.
+- [Quick Start](https://apflow.apstack.org/getting-started/quick-start/): Start servers, create tasks, run workflows, and expose tools to AI agents.
+- [Core Concepts](https://apflow.apstack.org/getting-started/concepts/): Tasks, task trees, dependencies, executors, and creation modes.
 
 ## Core architecture
 
-- [Task Orchestration Design](https://apflow.aiperceivable.com/architecture/task-orchestration/): Structure tree plus execution DAG, workflow reuse modes, scheduling history, and execution semantics.
-- [Extension Registry](https://apflow.aiperceivable.com/architecture/extension-registry-design/): Executor discovery, registry design, and extension metadata.
-- [Exception Handling](https://apflow.aiperceivable.com/architecture/exception-handling/): Error propagation and task failure handling.
-- [Configuration](https://apflow.aiperceivable.com/architecture/configuration/): Defaults, YAML files, environment variables, and runtime configuration.
+- [Task Orchestration Design](https://apflow.apstack.org/architecture/task-orchestration/): Structure tree plus execution DAG, workflow reuse modes, scheduling history, and execution semantics.
+- [Extension Registry](https://apflow.apstack.org/architecture/extension-registry-design/): Executor discovery, registry design, and extension metadata.
+- [Exception Handling](https://apflow.apstack.org/architecture/exception-handling/): Error propagation and task failure handling.
+- [Configuration](https://apflow.apstack.org/architecture/configuration/): Defaults, YAML files, environment variables, and runtime configuration.
 
 ## Guides
 
-- [Task Orchestration Guide](https://apflow.aiperceivable.com/guides/task-orchestration/): Workflow patterns, reuse, custom executors, and distributed execution.
-- [Environment Variables](https://apflow.aiperceivable.com/guides/environment-variables/): Configuration keys for storage, auth, governance, durability, and distributed runtime.
+- [Task Orchestration Guide](https://apflow.apstack.org/guides/task-orchestration/): Workflow patterns, reuse, custom executors, and distributed execution.
+- [Environment Variables](https://apflow.apstack.org/guides/environment-variables/): Configuration keys for storage, auth, governance, durability, and distributed runtime.
 
 ## Feature specifications
 
-- [Feature Overview](https://apflow.aiperceivable.com/features/overview/): Feature index and dependency map.
-- [apcore Bridge](https://apflow.aiperceivable.com/features/apcore-bridge/): Shared MCP/A2A module IDs, discovery, invocation examples, embedded server adapters, approval policy, and accounting precision.
-- [REST / HTTP API](https://apflow.aiperceivable.com/features/rest-api/): Registry-driven REST API, OpenAPI, durable submission, immutable Run retries, SSE, auth, webhook, and unified server behavior.
-- [Built-in Scheduler](https://apflow.aiperceivable.com/features/scheduler/): Scheduling modules, direct database poll loop, webhook triggers, and run history.
-- [Durable Execution](https://apflow.aiperceivable.com/features/durable-execution/): Checkpoint/resume, retry, and circuit breaker behavior.
-- [Cost Governance](https://apflow.aiperceivable.com/features/cost-governance/): Shared token budgets, evidenced reconciliation, immutable usage delivery and acknowledgement, policy engine, and reporting.
-- [Function Executor](https://apflow.aiperceivable.com/features/function-executor/): Register Python functions as apflow executors.
-- [Storage Migration](https://apflow.aiperceivable.com/features/storage-migration/): SQLite/PostgreSQL upgrade procedure for migrations 006/007, historical usage baselines, and rollback constraints.
-- [TaskCreator Relaxation](https://apflow.aiperceivable.com/features/task-creator-relaxation/): Multi-root task forest support.
+- [Feature Overview](https://apflow.apstack.org/features/overview/): Feature index and dependency map.
+- [apcore Bridge](https://apflow.apstack.org/features/apcore-bridge/): Shared MCP/A2A module IDs, discovery, invocation examples, embedded server adapters, approval policy, and accounting precision.
+- [REST / HTTP API](https://apflow.apstack.org/features/rest-api/): Registry-driven REST API, OpenAPI, durable submission, immutable Run retries, SSE, auth, webhook, and unified server behavior.
+- [Built-in Scheduler](https://apflow.apstack.org/features/scheduler/): Scheduling modules, direct database poll loop, webhook triggers, and run history.
+- [Durable Execution](https://apflow.apstack.org/features/durable-execution/): Checkpoint/resume, retry, and circuit breaker behavior.
+- [Cost Governance](https://apflow.apstack.org/features/cost-governance/): Shared token budgets, evidenced reconciliation, immutable usage delivery and acknowledgement, policy engine, and reporting.
+- [Function Executor](https://apflow.apstack.org/features/function-executor/): Register Python functions as apflow executors.
+- [Storage Migration](https://apflow.apstack.org/features/storage-migration/): SQLite/PostgreSQL upgrade procedure for migrations 006/007, historical usage baselines, and rollback constraints.
+- [TaskCreator Relaxation](https://apflow.apstack.org/features/task-creator-relaxation/): Multi-root task forest support.
 
 ## Project references
 
-- [PRD](https://apflow.aiperceivable.com/prd/): Product requirements.
-- [Tech Design](https://apflow.aiperceivable.com/tech-design/): Technical design and implementation context.
-- [Source repository](https://github.com/aiperceivable/apflow): Python package source, tests, and release history.
+- [PRD](https://apflow.apstack.org/prd/): Product requirements.
+- [Tech Design](https://apflow.apstack.org/tech-design/): Technical design and implementation context.
+- [Source repository](https://github.com/apstack/flowvane): Python package source, tests, and release history.
 
 ## Notes for AI agents
 

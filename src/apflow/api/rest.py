@@ -291,7 +291,7 @@ _SWAGGER_HTML = """<!DOCTYPE html>
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>apflow API</title>
+  <title>FlowVane API</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"/>
 </head>
 <body>
@@ -308,9 +308,9 @@ _SWAGGER_HTML = """<!DOCTYPE html>
 def build_rest_app(
     registry: Registry,
     *,
-    title: str = "apflow",
+    title: str = "FlowVane",
     version: str = "",
-    description: str = "apflow REST API (registry-driven)",
+    description: str = "FlowVane REST API (registry-driven)",
     cors_origins: Optional[list[str]] = None,
     extra_routes: Optional[list[Route]] = None,
     lifespan: Any = None,
@@ -468,7 +468,7 @@ def serve_rest(
     *,
     host: str = "0.0.0.0",
     port: int = 8080,
-    title: str = "apflow",
+    title: str = "FlowVane",
     version: str = "",
     cors_origins: Optional[list[str]] = None,
     log_level: Optional[str] = None,
