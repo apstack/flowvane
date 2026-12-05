@@ -11,10 +11,10 @@ import pytest
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session
 
-from apflow.core.storage import factory
-from apflow.core.storage.sqlalchemy.models import Base
-from apflow.core.storage.sqlalchemy.schedule_calculator import ScheduleCalculator
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.storage import factory
+from flowvane.core.storage.sqlalchemy.models import Base
+from flowvane.core.storage.sqlalchemy.schedule_calculator import ScheduleCalculator
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @pytest.fixture
@@ -238,7 +238,7 @@ async def test_pooled_session_honors_explicit_database_after_default_initializat
 
 def test_tree_migration_backfills_legacy_schema_without_later_columns() -> None:
     migration = importlib.import_module(
-        "apflow.core.storage.migrations.001_add_task_tree_fields"
+        "flowvane.core.storage.migrations.001_add_task_tree_fields"
     ).AddTaskTreeFields()
     engine = create_engine("sqlite:///:memory:")
     try:
@@ -276,7 +276,7 @@ def test_tree_migration_backfills_legacy_schema_without_later_columns() -> None:
 
 def test_scheduling_migration_downgrade_drops_indexed_columns() -> None:
     migration = importlib.import_module(
-        "apflow.core.storage.migrations.002_add_scheduling_fields"
+        "flowvane.core.storage.migrations.002_add_scheduling_fields"
     ).AddSchedulingFields()
     engine = create_engine("sqlite:///:memory:")
     try:

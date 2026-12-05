@@ -12,11 +12,11 @@ from apcore.errors import ModuleError
 from sqlalchemy.orm import Session
 from sqlalchemy import create_engine, select
 
-from apflow.bridge.governance_modules import UsageAcknowledgeModule, UsageEventsModule
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.durability.attempts import AttemptRecorder
-from apflow.governance.usage import UsageRecorder
-from apflow.core.storage.sqlalchemy.models import Base, UsageEvent
+from flowvane.bridge.governance_modules import UsageAcknowledgeModule, UsageEventsModule
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.durability.attempts import AttemptRecorder
+from flowvane.governance.usage import UsageRecorder
+from flowvane.core.storage.sqlalchemy.models import Base, UsageEvent
 
 
 def caller(owner: str) -> SimpleNamespace:
@@ -54,8 +54,8 @@ async def test_usage_outbox_preserves_owner_boundary(sync_db_session: Session) -
 async def test_budget_reconciliation_delivers_confirmed_usage(
     sync_db_session: Session, actual_tokens: int | float
 ) -> None:
-    from apflow.bridge.governance_modules import BudgetReconcileModule
-    from apflow.governance.ledger import BudgetLedger, scope_budget_key
+    from flowvane.bridge.governance_modules import BudgetReconcileModule
+    from flowvane.governance.ledger import BudgetLedger, scope_budget_key
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="Unknown delivery", user_id="alice")
@@ -88,7 +88,7 @@ async def test_budget_reconciliation_delivers_confirmed_usage(
 async def test_governance_rejects_invalid_or_inexact_integer_inputs(
     sync_db_session: Session, value: Any
 ) -> None:
-    from apflow.bridge.governance_modules import BudgetScopeModule
+    from flowvane.bridge.governance_modules import BudgetScopeModule
 
     repository = TaskRepository(sync_db_session)
     with pytest.raises(ModuleError) as denied:
@@ -103,8 +103,8 @@ async def test_governance_rejects_invalid_or_inexact_integer_inputs(
 async def test_budget_reconciliation_correction_returns_durable_receipt(
     sync_db_session: Session,
 ) -> None:
-    from apflow.bridge.governance_modules import BudgetReconcileModule
-    from apflow.governance.ledger import BudgetLedger, scope_budget_key
+    from flowvane.bridge.governance_modules import BudgetReconcileModule
+    from flowvane.governance.ledger import BudgetLedger, scope_budget_key
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="Corrected delivery", user_id="alice")
@@ -135,8 +135,8 @@ async def test_budget_reconciliation_correction_returns_durable_receipt(
 def test_concurrent_reconciliation_reuses_committed_evidence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apflow.bridge.governance_modules import BudgetReconcileModule
-    from apflow.governance.ledger import BudgetLedger, scope_budget_key
+    from flowvane.bridge.governance_modules import BudgetReconcileModule
+    from flowvane.governance.ledger import BudgetLedger, scope_budget_key
 
     engine = create_engine(f"sqlite:///{tmp_path / 'reconcile.db'}")
     Base.metadata.create_all(engine)

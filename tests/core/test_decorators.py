@@ -12,7 +12,7 @@ import pytest
 from importlib import import_module
 from typing import TYPE_CHECKING
 from typing import Any
-from apflow import (
+from flowvane import (
     register_pre_hook,
     register_post_hook,
     set_task_model_class,
@@ -20,9 +20,9 @@ from apflow import (
     clear_config,
     executor_register,
 )
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.core.extensions.types import ExtensionCategory
-from apflow.logger import get_logger
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.extensions.types import ExtensionCategory
+from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -43,7 +43,7 @@ class TestConfigDecorators:
             hook_called.append(task.id)
 
         # Verify hook was registered
-        from apflow.core.config import get_pre_hooks
+        from flowvane.core.config import get_pre_hooks
 
         hooks = get_pre_hooks()
         assert len(hooks) == 1
@@ -63,7 +63,7 @@ class TestConfigDecorators:
         register_pre_hook(my_pre_hook)
 
         # Verify hook was registered
-        from apflow.core.config import get_pre_hooks
+        from flowvane.core.config import get_pre_hooks
 
         hooks = get_pre_hooks()
         assert len(hooks) == 1
@@ -78,7 +78,7 @@ class TestConfigDecorators:
             hook_called.append((task.id, result))
 
         # Verify hook was registered
-        from apflow.core.config import get_post_hooks
+        from flowvane.core.config import get_post_hooks
 
         hooks = get_post_hooks()
         assert len(hooks) == 1
@@ -98,7 +98,7 @@ class TestConfigDecorators:
         register_post_hook(my_post_hook)
 
         # Verify hook was registered
-        from apflow.core.config import get_post_hooks
+        from flowvane.core.config import get_post_hooks
 
         hooks = get_post_hooks()
         assert len(hooks) == 1
@@ -119,7 +119,7 @@ class TestConfigDecorators:
         async def hook3(task):
             pass
 
-        from apflow.core.config import get_pre_hooks
+        from flowvane.core.config import get_pre_hooks
 
         hooks = get_pre_hooks()
         assert len(hooks) == 3
@@ -136,7 +136,7 @@ class TestConfigDecorators:
         async def hook2(task, inputs, result):
             pass
 
-        from apflow.core.config import get_post_hooks
+        from flowvane.core.config import get_post_hooks
 
         hooks = get_post_hooks()
         assert len(hooks) == 2
@@ -153,7 +153,7 @@ class TestConfigDecorators:
         def sync_post_hook(task, inputs, result):
             pass
 
-        from apflow.core.config import get_pre_hooks, get_post_hooks
+        from flowvane.core.config import get_pre_hooks, get_post_hooks
 
         assert len(get_pre_hooks()) == 1
         assert len(get_post_hooks()) == 1
@@ -188,7 +188,7 @@ class TestConfigDecorators:
         """Test that hooks registered via decorators work with AgentExecutor"""
         try:
             AIPartnerUpFlowAgentExecutor = import_module(
-                "apflow.api.a2a.agent_executor"
+                "flowvane.api.a2a.agent_executor"
             ).AIPartnerUpFlowAgentExecutor
         except ImportError:
             pytest.skip("a2a module not available, skipping AgentExecutor test")
@@ -218,7 +218,7 @@ class TestConfigDecorators:
     async def test_hooks_with_a2a_server(self):
         """Test that hooks registered via decorators work with create_a2a_server"""
         try:
-            create_a2a_server = import_module("apflow.api.a2a.server").create_a2a_server
+            create_a2a_server = import_module("flowvane.api.a2a.server").create_a2a_server
         except ImportError:
             pytest.skip("a2a module not available, skipping create_a2a_server test")
             return
@@ -244,7 +244,7 @@ class TestExtensionDecorator:
 
     def setup_method(self):
         """Clear extension registry before each test"""
-        from apflow.core.extensions import get_registry
+        from flowvane.core.extensions import get_registry
 
         registry = get_registry()
         # Clear all registrations
@@ -257,8 +257,8 @@ class TestExtensionDecorator:
     def test_manual_override_preserves_inputs_only_executor_constructor(
         self, use_template: bool
     ) -> None:
-        from apflow.core.base import BaseTask
-        from apflow.core.extensions import get_registry
+        from flowvane.core.base import BaseTask
+        from flowvane.core.extensions import get_registry
 
         @executor_register()
         class NarrowConstructorExecutor(BaseTask):
@@ -294,7 +294,7 @@ class TestExtensionDecorator:
 
     def test_executor_register_decorator(self):
         """Test @executor_register decorator"""
-        from apflow.core.base import BaseTask
+        from flowvane.core.base import BaseTask
 
         @executor_register()
         class TestExecutor(BaseTask):
@@ -314,7 +314,7 @@ class TestExtensionDecorator:
                 return {"type": "object"}
 
         # Verify extension was registered
-        from apflow.core.extensions import get_registry
+        from flowvane.core.extensions import get_registry
 
         registry = get_registry()
 
@@ -326,7 +326,7 @@ class TestExtensionDecorator:
 
     def test_executor_register_with_factory(self):
         """Test @executor_register with custom factory"""
-        from apflow.core.base import BaseTask
+        from flowvane.core.base import BaseTask
 
         def custom_factory(inputs):
             executor = TestExecutorWithFactory(inputs=inputs)
@@ -352,7 +352,7 @@ class TestExtensionDecorator:
                 return {"type": "object"}
 
         # Verify extension was registered with custom factory
-        from apflow.core.extensions import get_registry
+        from flowvane.core.extensions import get_registry
 
         registry = get_registry()
 
@@ -374,8 +374,8 @@ class TestExtensionDecorator:
         succeeds and id/name/description are genuine strings, never the
         property descriptor object itself. (Review CRITICAL #31)
         """
-        from apflow.core.base import BaseTask
-        from apflow.core.extensions import get_registry
+        from flowvane.core.base import BaseTask
+        from flowvane.core.extensions import get_registry
 
         @executor_register()
         class PropertyBasedExecutor(BaseTask):
@@ -429,8 +429,8 @@ class TestExtensionDecorator:
         landed on a throwaway duplicate class, never the one instantiated
         at execution time. (Review CRITICAL #32)
         """
-        from apflow.core.base import BaseTask
-        from apflow.core.extensions import get_registry
+        from flowvane.core.base import BaseTask
+        from flowvane.core.extensions import get_registry
 
         async def hook_v1(executor, task, inputs):
             pass
@@ -491,12 +491,12 @@ class TestDecoratorIntegration:
     @pytest.mark.asyncio
     async def test_full_decorator_workflow(self):
         """Test complete workflow using all decorators"""
-        from apflow.core.config import clear_config
+        from flowvane.core.config import clear_config
 
         clear_config()
         try:
             AIPartnerUpFlowAgentExecutor = import_module(
-                "apflow.api.a2a.agent_executor"
+                "flowvane.api.a2a.agent_executor"
             ).AIPartnerUpFlowAgentExecutor
         except ImportError:
             pytest.skip("a2a module not available, skipping full workflow test")
@@ -536,7 +536,7 @@ class TestDecoratorIntegration:
     def test_decorator_imports(self):
         """Test that all decorators can be imported from main package"""
         # Test that decorators are available from main package
-        from apflow import (
+        from flowvane import (
             register_pre_hook,
             register_post_hook,
             set_task_model_class,
@@ -568,7 +568,7 @@ class TestConfigRegistryIsolation:
             pass
 
         # Verify it's registered
-        from apflow.core.config import get_pre_hooks
+        from flowvane.core.config import get_pre_hooks
 
         assert len(get_pre_hooks()) == 1
 

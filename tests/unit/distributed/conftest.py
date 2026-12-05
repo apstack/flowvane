@@ -9,13 +9,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from apflow.core.storage.sqlalchemy.models import (
+from flowvane.core.storage.sqlalchemy.models import (
     Base,
     TaskModel,
     DistributedNode,
 )
-from apflow.core.distributed.config import DistributedConfig
-from apflow.core.storage.factory import is_postgresql_url, normalize_postgresql_url
+from flowvane.core.distributed.config import DistributedConfig
+from flowvane.core.storage.factory import is_postgresql_url, normalize_postgresql_url
 
 
 def _get_test_database_url() -> str | None:

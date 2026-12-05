@@ -4,8 +4,8 @@ from click.testing import CliRunner
 import tomllib
 from pathlib import Path
 
-from apflow.app import ApflowApp, create_app
-from apflow.cli import cli as _get_cli
+from flowvane.app import ApflowApp, create_app
+from flowvane.cli import cli as _get_cli
 
 cli = _get_cli()
 
@@ -66,7 +66,7 @@ class TestCLI:
         assert "Storage" in result.output
 
     def test_version(self) -> None:
-        from apflow import __version__
+        from flowvane import __version__
 
         project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
         runner = CliRunner()

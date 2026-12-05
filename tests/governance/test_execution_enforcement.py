@@ -9,11 +9,11 @@ from typing import Any, cast
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.base import BaseTask
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.governance import BudgetManager, CostPolicy, PolicyAction, PolicyEngine, UsageReporter
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.governance import BudgetManager, CostPolicy, PolicyAction, PolicyEngine, UsageReporter
 
 
 @pytest.fixture

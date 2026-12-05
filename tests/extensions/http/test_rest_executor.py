@@ -7,8 +7,8 @@ Tests for HTTP/REST API executor functionality.
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
-from apflow.core.execution.errors import ValidationError
-from apflow.extensions.http.rest_executor import RestExecutor
+from flowvane.core.execution.errors import ValidationError
+from flowvane.extensions.http.rest_executor import RestExecutor
 
 
 class TestRestExecutor:
@@ -150,7 +150,7 @@ class TestRestExecutor:
     @pytest.mark.asyncio
     async def test_execute_timeout_error(self):
         """Test handling timeout errors"""
-        from apflow.core.execution.errors import NetworkError
+        from flowvane.core.execution.errors import NetworkError
 
         executor = RestExecutor()
 
@@ -166,7 +166,7 @@ class TestRestExecutor:
     @pytest.mark.asyncio
     async def test_execute_missing_url(self):
         """Test error when URL is missing"""
-        from apflow.core.execution.errors import ValidationError
+        from flowvane.core.execution.errors import ValidationError
 
         executor = RestExecutor()
 
@@ -328,7 +328,7 @@ class TestRestExecutor:
     @pytest.mark.asyncio
     async def test_execute_request_error(self):
         """Test handling request errors"""
-        from apflow.core.execution.errors import NetworkError
+        from flowvane.core.execution.errors import NetworkError
 
         executor = RestExecutor()
 
@@ -647,7 +647,7 @@ class TestRestExecutor:
     @pytest.mark.asyncio
     async def test_execute_raises_on_too_many_redirects(self):
         """A redirect chain longer than the max must raise, not loop forever."""
-        from apflow.core.execution.errors import NetworkError
+        from flowvane.core.execution.errors import NetworkError
 
         executor = RestExecutor()
 

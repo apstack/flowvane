@@ -1,4 +1,4 @@
-"""Tests for WebhookGateway._execute_task (apflow.scheduler.gateway.webhook)."""
+"""Tests for WebhookGateway._execute_task (flowvane.scheduler.gateway.webhook)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apflow.scheduler.gateway.webhook import WebhookGateway
-from apflow.scheduler.internal import scheduled_dispatch_key
+from flowvane.scheduler.gateway.webhook import WebhookGateway
+from flowvane.scheduler.internal import scheduled_dispatch_key
 
 
 @asynccontextmanager
@@ -46,13 +46,13 @@ async def test_execute_task_surfaces_schedule_advance_failure(caplog) -> None:
     executor.execute_task_tree = AsyncMock(return_value=None)
 
     with (
-        patch("apflow.core.storage.create_pooled_session", side_effect=_fake_session),
+        patch("flowvane.core.storage.create_pooled_session", side_effect=_fake_session),
         patch(
-            "apflow.core.storage.sqlalchemy.task_repository.TaskRepository",
+            "flowvane.core.storage.sqlalchemy.task_repository.TaskRepository",
             return_value=repo,
         ),
-        patch("apflow.core.execution.task_creator.TaskCreator", return_value=creator),
-        patch("apflow.core.execution.task_executor.TaskExecutor", return_value=executor),
+        patch("flowvane.core.execution.task_creator.TaskCreator", return_value=creator),
+        patch("flowvane.core.execution.task_executor.TaskExecutor", return_value=executor),
     ):
         gateway = WebhookGateway()
         with caplog.at_level(logging.ERROR):
@@ -85,13 +85,13 @@ async def test_execute_task_reports_schedule_advanced_on_success() -> None:
     executor.execute_task_tree = AsyncMock(return_value=None)
 
     with (
-        patch("apflow.core.storage.create_pooled_session", side_effect=_fake_session),
+        patch("flowvane.core.storage.create_pooled_session", side_effect=_fake_session),
         patch(
-            "apflow.core.storage.sqlalchemy.task_repository.TaskRepository",
+            "flowvane.core.storage.sqlalchemy.task_repository.TaskRepository",
             return_value=repo,
         ),
-        patch("apflow.core.execution.task_creator.TaskCreator", return_value=creator),
-        patch("apflow.core.execution.task_executor.TaskExecutor", return_value=executor),
+        patch("flowvane.core.execution.task_creator.TaskCreator", return_value=creator),
+        patch("flowvane.core.execution.task_executor.TaskExecutor", return_value=executor),
     ):
         gateway = WebhookGateway()
         result = await gateway._execute_task("sched1")
@@ -129,13 +129,13 @@ async def test_execute_task_stamps_same_idempotency_key_as_poll_dispatch() -> No
     executor.execute_task_tree = AsyncMock(return_value=None)
 
     with (
-        patch("apflow.core.storage.create_pooled_session", side_effect=_fake_session),
+        patch("flowvane.core.storage.create_pooled_session", side_effect=_fake_session),
         patch(
-            "apflow.core.storage.sqlalchemy.task_repository.TaskRepository",
+            "flowvane.core.storage.sqlalchemy.task_repository.TaskRepository",
             return_value=repo,
         ),
-        patch("apflow.core.execution.task_creator.TaskCreator", return_value=creator),
-        patch("apflow.core.execution.task_executor.TaskExecutor", return_value=executor),
+        patch("flowvane.core.execution.task_creator.TaskCreator", return_value=creator),
+        patch("flowvane.core.execution.task_executor.TaskExecutor", return_value=executor),
     ):
         gateway = WebhookGateway()
         await gateway._execute_task("sched1")

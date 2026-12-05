@@ -4,14 +4,14 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from apflow.app import ApflowApp
+from flowvane.app import ApflowApp
 from starlette.testclient import TestClient
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apflow.core.config_manager import get_config_manager
-from apflow.core.execution.errors import ValidationError
+from flowvane.core.config_manager import get_config_manager
+from flowvane.core.execution.errors import ValidationError
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def connection_config(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_connection_resolution_keeps_original_inputs_secret_free(connection_config: None) -> None:
-    from apflow.core.utils.credentials import resolve_outbound_inputs
+    from flowvane.core.utils.credentials import resolve_outbound_inputs
 
     inputs: dict[str, Any] = {"connection_profile": "world", "method": "POST"}
     resolved = resolve_outbound_inputs(inputs)
@@ -70,7 +70,7 @@ def test_connection_resolution_keeps_original_inputs_secret_free(connection_conf
 def test_connection_rejects_target_and_credential_overrides(
     connection_config: None, changes: dict[str, Any]
 ) -> None:
-    from apflow.core.utils.credentials import resolve_outbound_inputs
+    from flowvane.core.utils.credentials import resolve_outbound_inputs
 
     with pytest.raises(ValidationError):
         resolve_outbound_inputs({"connection_profile": "world", "method": "POST", **changes})
@@ -78,7 +78,7 @@ def test_connection_rejects_target_and_credential_overrides(
 
 @pytest.mark.asyncio
 async def test_profile_allows_only_its_private_target(connection_config: None) -> None:
-    from apflow.core.utils.network_security import validate_url_not_private
+    from flowvane.core.utils.network_security import validate_url_not_private
 
     await validate_url_not_private(
         "http://127.0.0.1:4000/api/run", "test", profile_id="world", method="POST"
@@ -90,7 +90,7 @@ async def test_profile_allows_only_its_private_target(connection_config: None) -
 
 
 def test_inline_credentials_rejected_and_public_data_redacted() -> None:
-    from apflow.core.utils.credentials import redact_public_data, reject_inline_credentials
+    from flowvane.core.utils.credentials import redact_public_data, reject_inline_credentials
 
     data = {
         "inputs": {"headers": {"Authorization": "Bearer synthetic-token"}},
@@ -107,7 +107,7 @@ def test_inline_credentials_rejected_and_public_data_redacted() -> None:
 def test_profile_rejects_unknown_or_unavailable_credentials(
     connection_config: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apflow.core.utils.credentials import resolve_outbound_inputs
+    from flowvane.core.utils.credentials import resolve_outbound_inputs
 
     monkeypatch.delenv("TEST_WORLDTOKEN")
     with pytest.raises(ValidationError, match="credential"):
@@ -115,7 +115,7 @@ def test_profile_rejects_unknown_or_unavailable_credentials(
 
 
 def test_profile_rejects_wrong_subject(connection_config: None) -> None:
-    from apflow.core.utils.credentials import resolve_outbound_inputs
+    from flowvane.core.utils.credentials import resolve_outbound_inputs
 
     get_config_manager().get("network.profiles")[0]["allowed_subjects"] = ["alice"]
     with pytest.raises(ValidationError, match="subject"):
@@ -123,7 +123,7 @@ def test_profile_rejects_wrong_subject(connection_config: None) -> None:
 
 
 def test_connection_accepts_null_headers_and_redacts_echoed_secret(connection_config: None) -> None:
-    from apflow.core.utils.credentials import redact_public_data, resolve_outbound_inputs
+    from flowvane.core.utils.credentials import redact_public_data, resolve_outbound_inputs
 
     resolved = resolve_outbound_inputs(
         {"connection_profile": "world", "method": "POST", "headers": None}
@@ -137,10 +137,10 @@ def test_connection_accepts_null_headers_and_redacts_echoed_secret(connection_co
 async def test_outbound_failure_redaction_preserves_execution_metadata(
     connection_config: None, monkeypatch: pytest.MonkeyPatch, executor_kind: str
 ) -> None:
-    from apflow.core.execution.error_info import http_error_info, validate_error_info
-    from apflow.core.execution.result_protocol import normalize_executor_result
-    from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
-    from apflow.extensions.http.rest_executor import RestExecutor
+    from flowvane.core.execution.error_info import http_error_info, validate_error_info
+    from flowvane.core.execution.result_protocol import normalize_executor_result
+    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.http.rest_executor import RestExecutor
 
     secret = "test-key"
     monkeypatch.setenv("TEST_WORLDTOKEN", secret)
@@ -169,7 +169,7 @@ async def test_outbound_failure_redaction_preserves_execution_metadata(
 async def test_profile_cannot_bypass_policy_with_legacy_private_switch(
     connection_config: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apflow.core.utils.network_security import validate_url_not_private
+    from flowvane.core.utils.network_security import validate_url_not_private
 
     monkeypatch.setenv("APFLOW_REST_ALLOW_PRIVATE_URLS", "1")
     with pytest.raises(ValidationError):
@@ -179,8 +179,8 @@ async def test_profile_cannot_bypass_policy_with_legacy_private_switch(
 
 
 def test_outbound_schema_advertises_profile_as_alternative_target() -> None:
-    from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
-    from apflow.extensions.http.rest_executor import RestExecutor
+    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.http.rest_executor import RestExecutor
 
     assert RestExecutor().get_input_schema()["anyOf"] == [
         {"required": ["url"]},
@@ -193,7 +193,7 @@ def test_outbound_schema_advertises_profile_as_alternative_target() -> None:
 
 
 def test_public_redaction_uses_sensitive_schema_references() -> None:
-    from apflow.core.utils.credentials import redact_public_data
+    from flowvane.core.utils.credentials import redact_public_data
 
     schema = {
         "type": "object",
@@ -214,7 +214,7 @@ def test_public_redaction_uses_sensitive_schema_references() -> None:
     ],
 )
 def test_inline_api_keys_are_rejected_and_redacted(value: dict[str, Any]) -> None:
-    from apflow.core.utils.credentials import redact_public_data, reject_inline_credentials
+    from flowvane.core.utils.credentials import redact_public_data, reject_inline_credentials
 
     with pytest.raises(ValidationError):
         reject_inline_credentials(value)
@@ -223,7 +223,7 @@ def test_inline_api_keys_are_rejected_and_redacted(value: dict[str, Any]) -> Non
 
 def test_trace_and_request_headers_use_execution_copy() -> None:
     from types import SimpleNamespace
-    from apflow.core.utils.credentials import resolve_outbound_inputs
+    from flowvane.core.utils.credentials import resolve_outbound_inputs
 
     inputs = {"url": "https://world.example/run", "headers": {"X-Request-ID": "operation-1"}}
     resolved = resolve_outbound_inputs(inputs, context=SimpleNamespace(trace_id="a" * 32))
@@ -233,8 +233,8 @@ def test_trace_and_request_headers_use_execution_copy() -> None:
 
 
 def test_executor_auth_schemas_mark_credentials_sensitive() -> None:
-    from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
-    from apflow.extensions.http.rest_executor import RestExecutor
+    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.http.rest_executor import RestExecutor
 
     schema = RestExecutor().get_input_schema()
     for field in ("token", "password", "value"):
@@ -248,7 +248,7 @@ async def test_rest_executor_injects_credential_and_rejects_redirect(
     connection_config: None,
 ) -> None:
     import httpx
-    from apflow.extensions.http.rest_executor import RestExecutor
+    from flowvane.extensions.http.rest_executor import RestExecutor
 
     response = httpx.Response(
         302,
@@ -272,7 +272,7 @@ async def test_rest_executor_injects_credential_and_rejects_redirect(
 @pytest.mark.asyncio
 async def test_api_executor_uses_connection_profile(connection_config: None) -> None:
     import httpx
-    from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
 
     profile = get_config_manager().get("network.profiles")[0]
     profile["base_url"] = "http://127.0.0.1:4000/"
@@ -295,9 +295,9 @@ def test_rest_preserves_inbound_trace_and_verified_identity(streaming: bool) -> 
     import jwt
     from apcore import Context, ModuleAnnotations, Registry
     from starlette.testclient import TestClient
-    from apflow.api.auth import apply_rest_auth, build_mcp_authenticator
-    from apflow.api.rest import build_rest_app
-    from apflow.core.config_manager import ConfigManager
+    from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
+    from flowvane.api.rest import build_rest_app
+    from flowvane.core.config_manager import ConfigManager
 
     class TraceProbe:
         description = "Inspect trace propagation"
@@ -350,16 +350,16 @@ def credential_service(
 ) -> Iterator[CredentialService]:
     import jwt
     from apcore.approval import AutoApproveHandler
-    from apflow.api.auth import apply_rest_auth, build_mcp_authenticator
-    from apflow.api.rest import build_rest_app
-    from apflow.app import create_app
+    from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
+    from flowvane.api.rest import build_rest_app
+    from flowvane.app import create_app
 
     manager = get_config_manager()
     manager.set("security.require_identity", False)
     secret = "synthetic-credential-roundtrip-auth-key"
     manager.set("api.jwt_secret", secret)
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'credential-service.db'}")
-    monkeypatch.setattr("apflow.app.create_app", lambda: application)
+    monkeypatch.setattr("flowvane.app.create_app", lambda: application)
     rest = build_rest_app(application.registry, approval_handler=AutoApproveHandler())
     server = apply_rest_auth(rest, build_mcp_authenticator(manager))
     headers = {"Authorization": "Bearer " + jwt.encode({"sub": "alice"}, secret, algorithm="HS256")}
@@ -409,7 +409,7 @@ def _execute_credential_profile(service: CredentialService) -> str:
 
 def _assert_credential_public_reads(service: CredentialService, task_id: str) -> None:
     from click.testing import CliRunner
-    from apflow.cli import _build_cli
+    from flowvane.cli import _build_cli
 
     _, client, headers = service
     public = client.post("/modules/apflow.task.get", headers=headers, json={"task_id": task_id})
@@ -426,7 +426,7 @@ def test_service_credentials_stay_out_of_storage_rest_cli_copy_and_archive(
 ) -> None:
     import json
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import TaskModel, WorkflowRun
+    from flowvane.core.storage.sqlalchemy.models import TaskModel, WorkflowRun
 
     application, client, headers = credential_service
     inputs = {"connection_profile": "world", "method": "POST"}
@@ -467,7 +467,7 @@ def test_authenticated_service_rejects_inline_credentials_before_persistence(
     streaming: bool,
 ) -> None:
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import TaskModel
+    from flowvane.core.storage.sqlalchemy.models import TaskModel
 
     application, client, headers = credential_service
     created = client.post(

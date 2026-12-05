@@ -1,7 +1,7 @@
 """Tests for provider_router module"""
 
 import pytest
-from apflow.governance.provider_router import ProviderRouter
+from flowvane.governance.provider_router import ProviderRouter
 
 
 class TestSelectModel:

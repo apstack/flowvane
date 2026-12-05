@@ -7,7 +7,7 @@ from importlib import import_module
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session
 
-from apflow.core.storage.sqlalchemy.models import (
+from flowvane.core.storage.sqlalchemy.models import (
     Base,
     BudgetAccount,
     BudgetReservation,
@@ -49,7 +49,7 @@ def test_service_migration_upgrades_existing_table_idempotently() -> None:
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE apflow_tasks (id VARCHAR(255) PRIMARY KEY)"))
     migration = import_module(
-        "apflow.core.storage.migrations.006_add_service_execution_contracts"
+        "flowvane.core.storage.migrations.006_add_service_execution_contracts"
     ).AddServiceExecutionContracts()
     migration.upgrade(engine)
     migration.upgrade(engine)

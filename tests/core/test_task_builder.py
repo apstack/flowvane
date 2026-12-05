@@ -1,12 +1,12 @@
 import pytest
 
-from apflow.core.base import BaseTask
-from apflow.core.builders import TaskBuilder
-from apflow.core.extensions.decorators import executor_register
-from apflow.core.extensions.registry import get_registry
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.base import BaseTask
+from flowvane.core.builders import TaskBuilder
+from flowvane.core.extensions.decorators import executor_register
+from flowvane.core.extensions.registry import get_registry
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @executor_register()

@@ -6,9 +6,9 @@ from typing import Any, cast
 import pytest
 from jsonschema import Draft202012Validator
 
-from apflow.core.execution.errors import ValidationError
-from apflow.core.execution.error_info import http_error_info
-from apflow.core.execution.result_protocol import (
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.execution.error_info import http_error_info
+from flowvane.core.execution.result_protocol import (
     ResultFormat,
     executor_result_schema,
     normalize_executor_result,

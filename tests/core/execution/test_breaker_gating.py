@@ -9,10 +9,10 @@ from __future__ import annotations
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from apflow.core.execution.errors import ValidationError
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.durability.circuit_breaker import (
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.durability.circuit_breaker import (
     CircuitBreakerConfig,
     CircuitBreakerRegistry,
     CircuitState,

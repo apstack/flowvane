@@ -16,7 +16,7 @@ import json
 import sys
 import time
 started = time.perf_counter()
-import apflow.cli
+import flowvane.cli
 elapsed = time.perf_counter() - started
 heavy = [name for name in ('litellm', 'crewai', 'torch', 'transformers') if name in sys.modules]
 print(json.dumps({'elapsed': elapsed, 'heavy': heavy}))

@@ -14,10 +14,10 @@ import importlib
 import pytest
 from sqlalchemy import text
 
-from apflow.core.storage.migrate import MigrationManager, MigrationHistoryTable
-from apflow.core.storage.migrations import Migration
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.logger import get_logger
+from flowvane.core.storage.migrate import MigrationManager, MigrationHistoryTable
+from flowvane.core.storage.migrations import Migration
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -363,7 +363,7 @@ class TestAddTaskTreeFieldsDowngrade:
 
     def test_downgrade_restores_has_copy_without_data_loss(self, sync_db_session):
         engine = sync_db_session.get_bind()
-        mod = importlib.import_module("apflow.core.storage.migrations.001_add_task_tree_fields")
+        mod = importlib.import_module("flowvane.core.storage.migrations.001_add_task_tree_fields")
         migration = mod.AddTaskTreeFields()
 
         # Simulate a legacy (pre-001) database: apflow_tasks has has_copy instead
@@ -398,7 +398,7 @@ class TestUpdateTaskTreesBackfill:
         OFFSET=100 second query against the now-50-row remaining set returns
         nothing and the loop exits early, silently skipping the last 50 tasks."""
         engine = sync_db_session.get_bind()
-        mod = importlib.import_module("apflow.core.storage.migrations.001_add_task_tree_fields")
+        mod = importlib.import_module("flowvane.core.storage.migrations.001_add_task_tree_fields")
         migration = mod.AddTaskTreeFields()
 
         tasks = [TaskModel(id=f"root_{i}", name=f"Root {i}", user_id="u") for i in range(150)]
@@ -419,7 +419,7 @@ class TestAddHasReferencesWithCopyFallback:
 
     def test_fallback_uses_valid_syntax_and_copies_data(self, sync_db_session):
         engine = sync_db_session.get_bind()
-        mod = importlib.import_module("apflow.core.storage.migrations.001_add_task_tree_fields")
+        mod = importlib.import_module("flowvane.core.storage.migrations.001_add_task_tree_fields")
         migration = mod.AddTaskTreeFields()
 
         with engine.begin() as conn:
@@ -449,7 +449,7 @@ class TestDurabilityGovernanceColumnInspectionErrors:
         self, sync_db_session, monkeypatch
     ):
         mod = importlib.import_module(
-            "apflow.core.storage.migrations.004_add_durability_and_governance"
+            "flowvane.core.storage.migrations.004_add_durability_and_governance"
         )
         migration = mod.AddDurabilityAndGovernance()
         engine = sync_db_session.get_bind()
@@ -466,7 +466,7 @@ class TestDurabilityGovernanceColumnInspectionErrors:
         self, sync_db_session, monkeypatch
     ):
         mod = importlib.import_module(
-            "apflow.core.storage.migrations.004_add_durability_and_governance"
+            "flowvane.core.storage.migrations.004_add_durability_and_governance"
         )
         migration = mod.AddDurabilityAndGovernance()
         engine = sync_db_session.get_bind()
@@ -520,7 +520,7 @@ class TestIdempotencyKeyIndexDedup:
     def test_upgrade_dedups_pre_existing_duplicate_keys(self, sync_db_session):
         engine = sync_db_session.get_bind()
         mod = importlib.import_module(
-            "apflow.core.storage.migrations.005_add_idempotency_key_unique_index"
+            "flowvane.core.storage.migrations.005_add_idempotency_key_unique_index"
         )
         migration = mod.AddIdempotencyKeyUniqueIndex()
 
@@ -559,7 +559,7 @@ class TestMigrationHistoryTableRace:
         engine = sync_db_session.get_bind()
         MigrationHistoryTable.ensure_exists(engine)  # table now really exists
 
-        from apflow.core.storage import migrate as migrate_module
+        from flowvane.core.storage import migrate as migrate_module
 
         real_inspect = migrate_module.inspect
 

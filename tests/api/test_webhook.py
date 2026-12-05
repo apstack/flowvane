@@ -1,4 +1,4 @@
-"""Tests for the inbound webhook endpoint (apflow.api.webhook).
+"""Tests for the inbound webhook endpoint (flowvane.api.webhook).
 
 POST /webhook/trigger/{task_id} drives WebhookGateway; these cover routing,
 status mapping (200 run / 404 missing), and standalone HMAC authentication —
@@ -13,9 +13,9 @@ from typing import TypedDict, Unpack
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
-from apflow.api.webhook import build_webhook_routes
+from flowvane.api.webhook import build_webhook_routes
 
-_TRIGGER = "apflow.scheduler.gateway.webhook.WebhookGateway.trigger_task"
+_TRIGGER = "flowvane.scheduler.gateway.webhook.WebhookGateway.trigger_task"
 
 
 class WebhookOptions(TypedDict, total=False):

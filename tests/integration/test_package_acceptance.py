@@ -11,6 +11,7 @@ import sys
 import tomllib
 from importlib import metadata
 from typing import Any
+from zipfile import ZipFile
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
@@ -36,9 +37,9 @@ def project_configuration() -> dict[str, Any]:
 
 def test_removed_directories_contain_no_source_artifacts() -> None:
     removed_paths = [
-        *(f"src/apflow/api/{name}" for name in ("a2a", "mcp", "graphql", "docs")),
-        "src/apflow/cli",
-        *(f"src/apflow/extensions/{name}" for name in REMOVED_EXTENSIONS),
+        *(f"src/flowvane/api/{name}" for name in ("a2a", "mcp", "graphql", "docs")),
+        "src/flowvane/cli",
+        *(f"src/flowvane/extensions/{name}" for name in REMOVED_EXTENSIONS),
         *(f"tests/api/{name}" for name in ("a2a", "mcp", "graphql")),
         "tests/cli/legacy",
         *(f"tests/extensions/{name}" for name in REMOVED_EXTENSIONS),
@@ -100,7 +101,7 @@ def test_core_dependency_closure_excludes_removed_optional_integrations() -> Non
 
 def test_preserved_source_has_no_removed_extension_imports() -> None:
     violations: list[str] = []
-    for source in (PROJECT_ROOT / "src/apflow").rglob("*.py"):
+    for source in (PROJECT_ROOT / "src/flowvane").rglob("*.py"):
         for node in ast.walk(ast.parse(source.read_text())):
             if not isinstance(node, (ast.Import, ast.ImportFrom)):
                 continue
@@ -111,8 +112,8 @@ def test_preserved_source_has_no_removed_extension_imports() -> None:
                 imports = [alias.name for alias in node.names]
             for imported in imports:
                 if any(
-                    imported == f"apflow.extensions.{name}"
-                    or imported.startswith(f"apflow.extensions.{name}.")
+                    imported == f"flowvane.extensions.{name}"
+                    or imported.startswith(f"flowvane.extensions.{name}.")
                     for name in REMOVED_EXTENSIONS
                 ):
                     violations.append(
@@ -124,7 +125,7 @@ def test_preserved_source_has_no_removed_extension_imports() -> None:
 def test_flowvane_distribution_owns_both_commands_and_all_extras() -> None:
     project = project_configuration()["project"]
     assert project["name"] == "flowvane"
-    assert project["scripts"] == {"flowvane": "apflow.cli:main", "apflow": "apflow.cli:main"}
+    assert project["scripts"] == {"flowvane": "flowvane.cli:main", "apflow": "flowvane.cli:main"}
     (aggregate,) = map(Requirement, project["optional-dependencies"]["all"])
     assert canonicalize_name(aggregate.name) == "flowvane"
     assert aggregate.extras == {"postgres", "scheduling", "email"}
@@ -133,7 +134,7 @@ def test_flowvane_distribution_owns_both_commands_and_all_extras() -> None:
 def test_migration_history_uses_the_flowvane_distribution_version() -> None:
     from sqlalchemy import create_engine, text
 
-    from apflow.core.storage.migrate import MigrationHistoryTable, MigrationManager
+    from flowvane.core.storage.migrate import MigrationHistoryTable, MigrationManager
 
     engine = create_engine("sqlite:///:memory:")
     migration = MigrationManager().get_all_migrations()[0]
@@ -244,22 +245,53 @@ def test_offline_wheel_installs_with_current_version_and_working_console_script(
     }
     environment.pop("PYTHONPATH", None)
     wheel = build_local_wheel(tmp_path, environment)
+    with ZipFile(wheel) as archive:
+        members = archive.namelist()
+    assert "flowvane/py.typed" in members
+    assert [name for name in members if name.startswith("apflow/")] == ["apflow/__init__.py"]
+
     installation = install_local_wheel(wheel, tmp_path, environment)
     output = run_checked(
         [
             str(installation / "bin/python"),
             "-c",
-            "import apflow,json; from importlib.metadata import version; "
-            "print(json.dumps({'version':apflow.__version__,'metadata':version('flowvane'),"
-            "'file':apflow.__file__}))",
+            """\
+import json
+import sys
+from importlib.metadata import version
+from importlib.util import find_spec
+
+import apflow
+import flowvane
+
+assert "flowvane.core" not in sys.modules
+assert "apflow.core" not in sys.modules
+assert find_spec("apflow.core") is None
+assert apflow.__all__ == flowvane.__all__
+assert set(apflow.__all__) <= set(dir(apflow))
+from apflow import TaskManager, executor_register
+
+assert TaskManager is flowvane.TaskManager
+assert executor_register is flowvane.executor_register
+assert TaskManager.__module__.startswith("flowvane.")
+assert not any(name.startswith("apflow.") for name in sys.modules)
+print(json.dumps({
+    "version": flowvane.__version__,
+    "legacy_version": apflow.__version__,
+    "metadata": version("flowvane"),
+    "file": flowvane.__file__,
+    "legacy_file": apflow.__file__,
+}))
+""",
         ],
         tmp_path,
         environment,
     )
     installed = json.loads(output)
     expected = project_configuration()["project"]["version"]
-    assert installed["version"] == installed["metadata"] == expected
+    assert installed["version"] == installed["legacy_version"] == installed["metadata"] == expected
     assert Path(installed["file"]).is_relative_to(installation)
+    assert Path(installed["legacy_file"]).is_relative_to(installation)
     assert expected in run_checked(
         [str(installation / "bin/flowvane"), "--version"], tmp_path, environment
     )

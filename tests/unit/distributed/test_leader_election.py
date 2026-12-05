@@ -4,9 +4,9 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from apflow.core.distributed.config import as_utc, utcnow as _utcnow
-from apflow.core.distributed.leader_election import LeaderElection
-from apflow.core.storage.sqlalchemy.models import ClusterLeader, DistributedNode
+from flowvane.core.distributed.config import as_utc, utcnow as _utcnow
+from flowvane.core.distributed.leader_election import LeaderElection
+from flowvane.core.storage.sqlalchemy.models import ClusterLeader, DistributedNode
 
 
 @pytest.fixture
@@ -159,7 +159,7 @@ class TestLeaderElection:
 
         # Fast-forward time past expiry
         future_time = _utcnow() + timedelta(seconds=config.leader_lease_seconds + 10)
-        with patch("apflow.core.distributed.leader_election._utcnow", return_value=future_time):
+        with patch("flowvane.core.distributed.leader_election._utcnow", return_value=future_time):
             assert election.get_current_leader() is None
 
 
@@ -170,7 +170,7 @@ class TestLeaderElectionORMFallback:
         """ORM path acquires leadership when is_postgresql returns False."""
         election = LeaderElection(session_factory, config)
         with patch(
-            "apflow.core.distributed.leader_election.is_postgresql",
+            "flowvane.core.distributed.leader_election.is_postgresql",
             return_value=False,
         ):
             acquired, token = election.try_acquire("leader-1")
@@ -184,7 +184,7 @@ class TestLeaderElectionORMFallback:
         """ORM path fails when active leader exists."""
         election = LeaderElection(session_factory, config)
         with patch(
-            "apflow.core.distributed.leader_election.is_postgresql",
+            "flowvane.core.distributed.leader_election.is_postgresql",
             return_value=False,
         ):
             acquired1, token1 = election.try_acquire("leader-1")
@@ -200,7 +200,7 @@ class TestLeaderElectionORMFallback:
         """ORM path replaces expired leader."""
         election = LeaderElection(session_factory, config)
         with patch(
-            "apflow.core.distributed.leader_election.is_postgresql",
+            "flowvane.core.distributed.leader_election.is_postgresql",
             return_value=False,
         ):
             acquired1, token1 = election.try_acquire("leader-1")
@@ -211,7 +211,7 @@ class TestLeaderElectionORMFallback:
                 seconds=config.leader_lease_seconds + 10
             )
             with patch(
-                "apflow.core.distributed.leader_election._utcnow",
+                "flowvane.core.distributed.leader_election._utcnow",
                 return_value=future,
             ):
                 acquired2, token2 = election.try_acquire("leader-2")

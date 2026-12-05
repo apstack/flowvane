@@ -14,19 +14,19 @@ from apcore.registry.registry import Registry
 from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
-from apflow.api.rest import build_rest_app
-from apflow.bridge.task_modules import (
+from flowvane.api.rest import build_rest_app
+from flowvane.bridge.task_modules import (
     TaskCreateModule,
     TaskDeleteModule,
     TaskGetModule,
     TaskListModule,
     TaskUpdateModule,
 )
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
-from apflow.extensions.email.send_email_executor import SendEmailExecutor
-from apflow.extensions.http.rest_executor import RestExecutor
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+from flowvane.extensions.email.send_email_executor import SendEmailExecutor
+from flowvane.extensions.http.rest_executor import RestExecutor
 
 
 @pytest.mark.asyncio
@@ -51,7 +51,7 @@ async def test_smtp_obeys_send_signature_and_reports_recipient_refusal(
         "subject": "Delivery test",
         "body": "Test body",
     }
-    with patch("apflow.extensions.email.send_email_executor.aiosmtplib.send", new=send):
+    with patch("flowvane.extensions.email.send_email_executor.aiosmtplib.send", new=send):
         outcome = await SendEmailExecutor().execute(inputs)
 
     assert outcome["result"]["success"] is (not partial_refusal)
@@ -73,7 +73,7 @@ async def test_rest_executor_accepts_null_headers() -> None:
 
     client_type = httpx.AsyncClient
     with (
-        patch("apflow.extensions.http.rest_executor.validate_url_not_private", new=AsyncMock()),
+        patch("flowvane.extensions.http.rest_executor.validate_url_not_private", new=AsyncMock()),
         patch(
             "httpx.AsyncClient",
             side_effect=lambda **kwargs: client_type(
@@ -115,7 +115,7 @@ async def test_remote_executor_calls_current_registry_rest_modules(
         return response["result"]["result"]
 
     with (
-        patch("apflow.extensions.apflow.api_executor.validate_url_not_private", new=AsyncMock()),
+        patch("flowvane.extensions.apflow.api_executor.validate_url_not_private", new=AsyncMock()),
         patch(
             "httpx.AsyncClient",
             side_effect=lambda **kwargs: client_type(
@@ -155,7 +155,7 @@ async def test_remote_polling_reads_current_rest_task_output_with_null_headers()
 
     client_type = httpx.AsyncClient
     with (
-        patch("apflow.extensions.apflow.api_executor.validate_url_not_private", new=AsyncMock()),
+        patch("flowvane.extensions.apflow.api_executor.validate_url_not_private", new=AsyncMock()),
         patch(
             "httpx.AsyncClient",
             side_effect=lambda **kwargs: client_type(

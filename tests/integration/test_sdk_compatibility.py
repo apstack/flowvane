@@ -17,11 +17,11 @@ from mcp.types import TextContent
 from sqlalchemy.orm import Session
 from sqlalchemy.engine import Engine
 
-from apflow.api.combined import _serve_all_async
-from apflow.app import ApflowApp, create_app
-from apflow.bridge.module_adapter import ExecutableTaskModuleAdapter
-from apflow.bridge.protocol import ApflowMCP, PublicExecutor
-from apflow.cli import _build_cli, mcp, serve
+from flowvane.api.combined import _serve_all_async
+from flowvane.app import ApflowApp, create_app
+from flowvane.bridge.module_adapter import ExecutableTaskModuleAdapter
+from flowvane.bridge.protocol import ApflowMCP, PublicExecutor
+from flowvane.cli import _build_cli, mcp, serve
 
 
 @pytest.fixture
@@ -54,8 +54,8 @@ ModuleCall = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 @pytest.fixture
 def strict_output_app(tmp_path: Path, reset_storage_singleton: None) -> Iterator[ApflowApp]:
-    from apflow.core.base import BaseTask
-    from apflow.core.extensions import get_registry
+    from flowvane.core.base import BaseTask
+    from flowvane.core.extensions import get_registry
 
     class StrictOutputExecutor(BaseTask):
         id = "strict_output_probe"
@@ -104,7 +104,7 @@ def strict_output_app(tmp_path: Path, reset_storage_singleton: None) -> Iterator
 async def test_direct_executor_validates_before_public_redaction(
     strict_output_app: ApflowApp, protocol: str
 ) -> None:
-    from apflow.api.rest import build_rest_app
+    from flowvane.api.rest import build_rest_app
     from starlette.testclient import TestClient
 
     module_id = "apflow.strict_output_probe"
@@ -193,7 +193,7 @@ async def test_mcp_constrained_credential_text_remains_redacted_and_schema_valid
     sdk_app: ApflowApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from apcore import Context
-    from apflow.core.config_manager import get_config_manager
+    from flowvane.core.config_manager import get_config_manager
 
     secret = "test-key"
     monkeypatch.setenv("APFLOW_TEST_MCP_SCHEMA_SECRET", secret)
@@ -243,7 +243,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     from apcore.errors import ModuleError
-    from apflow.core.config_manager import get_config_manager
+    from flowvane.core.config_manager import get_config_manager
 
     secret = "synthetic-protocol-error-credential"
     monkeypatch.setenv("APFLOW_TEST_PROTOCOL_SECRET", secret)
@@ -513,9 +513,9 @@ async def test_mcp_protocol_backend_preserves_sdk_approval_configuration(
 async def test_protocol_budget_reconciliation_and_usage_ack_are_idempotent(
     sdk_app: ApflowApp, protocol: str
 ) -> None:
-    from apflow.durability.attempts import AttemptRecorder
-    from apflow.governance.ledger import BudgetLedger
-    from apflow.governance.usage import UsageRecorder
+    from flowvane.durability.attempts import AttemptRecorder
+    from flowvane.governance.ledger import BudgetLedger
+    from flowvane.governance.usage import UsageRecorder
 
     async with _management_client(sdk_app, protocol) as call:
         scope = await call("budget.scope", {"scope": "protocol-budget", "limit_tokens": 100})
@@ -549,7 +549,7 @@ async def test_protocol_budget_reconciliation_and_usage_ack_are_idempotent(
 async def test_protocol_retry_and_submission_preserve_original_run(
     sdk_app: ApflowApp, protocol: str
 ) -> None:
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.runs import RunService
 
     task = await sdk_app.task_repository.create_task(name="Failed protocol run", status="failed")
     await RunService(sdk_app.session).ensure_run(task.id)
@@ -745,12 +745,12 @@ def test_cli_protocol_servers_receive_working_executors(
         assert executor.registry is sdk_app.registry
         outputs.append(asyncio.run(executor.call_async("apflow.task.list", {})))
 
-    monkeypatch.setattr("apflow.app.create_app", lambda **_kwargs: sdk_app)
+    monkeypatch.setattr("flowvane.app.create_app", lambda **_kwargs: sdk_app)
     if protocol == "a2a":
         monkeypatch.setattr("apcore_surfaces.a2a.serve", capture_serve)
     else:
         monkeypatch.setattr(
-            "apflow.bridge.protocol.ApflowMCP.serve",
+            "flowvane.bridge.protocol.ApflowMCP.serve",
             lambda self, **kwargs: capture_serve(self.executor, **kwargs),
         )
     result = CliRunner().invoke(serve if protocol == "a2a" else mcp)
@@ -761,7 +761,7 @@ def test_cli_protocol_servers_receive_working_executors(
 def test_generated_cli_task_commands_preserve_defaults_and_payload_nulls(
     sdk_app: ApflowApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("apflow.app.create_app", lambda **_kwargs: sdk_app)
+    monkeypatch.setattr("flowvane.app.create_app", lambda **_kwargs: sdk_app)
     command = _build_cli()
     runner = CliRunner()
     created = runner.invoke(

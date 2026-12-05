@@ -8,9 +8,9 @@ from unittest.mock import AsyncMock, MagicMock
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from apflow.core.storage.sqlalchemy.models import Base
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.governance.reporter import UsageReporter, UsageSummary
+from flowvane.core.storage.sqlalchemy.models import Base
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.governance.reporter import UsageReporter, UsageSummary
 
 
 def _mock_task(token_usage=None, actual_cost_usd=None, created_at=None):

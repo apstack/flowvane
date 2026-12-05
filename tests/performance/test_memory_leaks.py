@@ -13,12 +13,12 @@ import pytest
 from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.orm import Session
 
-from apflow.core.base import BaseTask
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.extensions import get_registry
-from apflow.core.storage.factory import create_session
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.core.types import TaskTreeNode
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.factory import create_session
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.types import TaskTreeNode
 
 psutil = pytest.importorskip("psutil", reason="psutil is required for memory measurements")
 logger = logging.getLogger(__name__)

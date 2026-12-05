@@ -10,16 +10,16 @@ from unittest.mock import patch
 import pytest
 from click.testing import CliRunner
 
-from apflow.app import ApflowApp
-from apflow.cli import _build_cli
+from flowvane.app import ApflowApp
+from flowvane.cli import _build_cli
 
 
 @pytest.fixture
 def management_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[ApflowApp]:
-    from apflow.app import create_app
+    from flowvane.app import create_app
 
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'management.db'}")
-    monkeypatch.setattr("apflow.app.create_app", lambda: application)
+    monkeypatch.setattr("flowvane.app.create_app", lambda: application)
     monkeypatch.setattr(
         "apcore_surfaces.cli.security.audit.AuditLogger.DEFAULT_PATH", tmp_path / "cli-audit.jsonl"
     )
@@ -34,7 +34,7 @@ def management_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
 def test_run_cli_retry_is_idempotent_and_preserves_old_outcomes(
     management_app: ApflowApp,
 ) -> None:
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.runs import RunService
 
     task = asyncio.run(
         management_app.task_repository.create_task(name="Failed CLI run", status="failed")
@@ -76,9 +76,9 @@ def test_run_cli_retry_is_idempotent_and_preserves_old_outcomes(
 def test_budget_and_usage_cli_reconcile_once_and_acknowledge_idempotently(
     management_app: ApflowApp,
 ) -> None:
-    from apflow.durability.attempts import AttemptRecorder
-    from apflow.governance.ledger import BudgetLedger
-    from apflow.governance.usage import UsageRecorder
+    from flowvane.durability.attempts import AttemptRecorder
+    from flowvane.governance.ledger import BudgetLedger
+    from flowvane.governance.usage import UsageRecorder
 
     command, runner = _build_cli(), CliRunner()
     configured = runner.invoke(
@@ -123,7 +123,7 @@ def test_budget_and_usage_cli_reconcile_once_and_acknowledge_idempotently(
 
 
 def test_cli_help_and_version_do_not_create_app() -> None:
-    with patch("apflow.app.create_app", side_effect=AssertionError("unexpected storage")):
+    with patch("flowvane.app.create_app", side_effect=AssertionError("unexpected storage")):
         command = _build_cli()
         for arguments in (
             ["--help"],
@@ -138,7 +138,7 @@ def test_cli_help_and_version_do_not_create_app() -> None:
 
 
 def test_app_pool_uses_explicit_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from apflow.app import create_app
+    from flowvane.app import create_app
 
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'other.db'}")
     app = create_app(connection_string=f"sqlite:///{tmp_path / 'chosen.db'}")
@@ -153,7 +153,7 @@ def test_app_pool_uses_explicit_database(tmp_path: Path, monkeypatch: pytest.Mon
 def test_root_cli_explicit_database_never_initializes_environment_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apflow.app import create_app
+    from flowvane.app import create_app
 
     chosen = tmp_path / "cli-chosen.db"
     host = tmp_path / "host-application.db"
@@ -165,8 +165,8 @@ def test_root_cli_explicit_database_never_initializes_environment_database(
         applications.append(application)
         return application
 
-    monkeypatch.setattr("apflow.app.create_app", record_application)
-    monkeypatch.setattr("apflow.api.serve_rest", lambda *args, **kwargs: None)
+    monkeypatch.setattr("flowvane.app.create_app", record_application)
+    monkeypatch.setattr("flowvane.api.serve_rest", lambda *args, **kwargs: None)
     try:
         result = CliRunner().invoke(_build_cli(), ["rest", "--db", f"sqlite:///{chosen}"])
         assert result.exit_code == 0, result.output

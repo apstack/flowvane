@@ -3,12 +3,12 @@ Test task tree lifecycle hooks functionality
 """
 
 import pytest
-from apflow import (
+from flowvane import (
     register_task_tree_hook,
     get_task_tree_hooks,
     clear_config,
 )
-from apflow.core.types import TaskTreeNode
+from flowvane.core.types import TaskTreeNode
 
 
 class TestTaskTreeHooks:
@@ -95,8 +95,8 @@ class TestTaskTreeHooks:
     @pytest.mark.asyncio
     async def test_task_tree_hooks_integration(self, sync_db_session):
         """Test task tree hooks with TaskManager"""
-        from apflow.core.execution.task_manager import TaskManager
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.execution.task_manager import TaskManager
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         hook_events = []
 

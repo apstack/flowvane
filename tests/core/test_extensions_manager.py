@@ -1,6 +1,6 @@
 """Tests for core/extensions/manager.py"""
 
-from apflow.core.extensions.manager import get_allowed_executor_ids
+from flowvane.core.extensions.manager import get_allowed_executor_ids
 
 
 class TestGetAllowedExecutorIds:
@@ -33,7 +33,7 @@ class TestGetAllowedExecutorIds:
         assert result == set()
 
     def test_mixed_invalid_and_valid_entries_keep_the_valid_ones(self, monkeypatch):
-        from apflow.core.extensions.scanner import ExtensionScanner
+        from flowvane.core.extensions.scanner import ExtensionScanner
 
         real_id = ExtensionScanner.get_all_executor_ids()[0]
 

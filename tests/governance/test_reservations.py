@@ -13,15 +13,15 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.dml import Update
 
-from apflow.core.execution.errors import ConfigurationError
-from apflow.core.storage.sqlalchemy.models import (
+from flowvane.core.execution.errors import ConfigurationError
+from flowvane.core.storage.sqlalchemy.models import (
     Base,
     SubmissionReceipt,
     TaskModel,
     ExecutionAttempt,
 )
-from apflow.governance.budget import BudgetManager
-from apflow.governance.ledger import BudgetExceededError, BudgetLedger, scope_budget_key
+from flowvane.governance.budget import BudgetManager
+from flowvane.governance.ledger import BudgetExceededError, BudgetLedger, scope_budget_key
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ async def test_scope_cannot_be_reset_or_key_rebound(budget_engine: Engine) -> No
 async def test_actual_invocation_requires_bound_and_settles_failed_usage(
     budget_engine: Engine,
 ) -> None:
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     called = 0
 
@@ -126,7 +126,7 @@ async def test_actual_invocation_requires_bound_and_settles_failed_usage(
 
 @pytest.mark.asyncio
 async def test_cancelled_invocation_retains_unknown_charge(budget_engine: Engine) -> None:
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     async def invoke() -> None:
         raise asyncio.CancelledError()
@@ -141,7 +141,7 @@ async def test_cancelled_invocation_retains_unknown_charge(budget_engine: Engine
 
 @pytest.mark.asyncio
 async def test_missing_usage_and_explicit_zero_are_distinct(budget_engine: Engine) -> None:
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     with Session(budget_engine) as session:
         manager = BudgetManager(TaskRepository(session))
@@ -163,7 +163,7 @@ async def test_missing_usage_and_explicit_zero_are_distinct(budget_engine: Engin
 async def test_exceeded_executor_bound_is_reported_without_hiding_spend(
     budget_engine: Engine,
 ) -> None:
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     async def invoke() -> dict:
         return {"result": "ok", "token_usage": {"total": 20}}
@@ -249,7 +249,7 @@ async def test_reconciliation_audit_failure_rolls_back_balance(
 
 @pytest.mark.asyncio
 async def test_denied_reservation_does_not_leave_running_invocation(budget_engine: Engine) -> None:
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     called = False
 

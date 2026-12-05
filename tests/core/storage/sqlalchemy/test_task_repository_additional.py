@@ -3,7 +3,7 @@ Additional tests for TaskRepository to increase coverage
 """
 
 import pytest
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 class TestTaskRepositoryAdditional:

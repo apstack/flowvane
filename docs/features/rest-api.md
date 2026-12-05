@@ -41,10 +41,10 @@ Design constraints:
 
 ### New Files
 
-**`src/apflow/api/__init__.py`** — re-exports `build_rest_app`, `serve_rest`, `build_openapi`,
+**`src/flowvane/api/__init__.py`** — re-exports `build_rest_app`, `serve_rest`, `build_openapi`,
 `assemble_combined`, `serve_all`, `build_webhook_routes`.
 
-**`src/apflow/api/rest.py`** — `build_rest_app(registry)` builds the Starlette app;
+**`src/flowvane/api/rest.py`** — `build_rest_app(registry)` builds the Starlette app;
 `serve_rest(registry, …)` runs it under uvicorn; `build_openapi(registry, …)` generates the
 OpenAPI 3.1 document. Error→HTTP-status mapping follows apcore `ModuleError.code`.
 Pass an APCore `ApprovalHandler` as `build_rest_app(registry, approval_handler=handler)`
@@ -52,15 +52,15 @@ when embedding REST with an approval policy. Core 0.34.1 returns
 `APPROVAL_DENIED` (HTTP 403) for modules that require approval when the host
 has no handler configured.
 
-**`src/apflow/api/combined.py`** — `assemble_combined(rest_app, a2a_app, mcp_app)` and
+**`src/flowvane/api/combined.py`** — `assemble_combined(rest_app, a2a_app, mcp_app)` and
 `serve_all(registry, …)` for the unified REST + A2A + MCP server.
 
-**`src/apflow/api/auth.py`** — shared JWT wiring: `build_mcp_authenticator` /
+**`src/flowvane/api/auth.py`** — shared JWT wiring: `build_mcp_authenticator` /
 `build_a2a_authenticator` (from `api.jwt_*` config), `resolve_verification_key`
 (HS256 secret vs RS256 public key), and `apply_rest_auth` (wraps the Starlette app
 with apcore-mcp's `AuthMiddleware`). One token validates on REST, A2A, and MCP.
 
-**`src/apflow/api/webhook.py`** — `build_webhook_routes(…)`: the inbound
+**`src/flowvane/api/webhook.py`** — `build_webhook_routes(…)`: the inbound
 `POST /webhook/trigger/{task_id}` endpoint for external schedulers, injected via
 `build_rest_app(extra_routes=…)` and guarded by its own HMAC/IP/rate-limit.
 
@@ -397,7 +397,7 @@ curl -X POST localhost:8080/webhook/trigger/<task_id> \
   -H "X-Webhook-Signature: $(printf '' | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')"
 ```
 
-`generate_cron_config` / `generate_kubernetes_cronjob` (in `apflow.scheduler.gateway.webhook`)
+`generate_cron_config` / `generate_kubernetes_cronjob` (in `flowvane.scheduler.gateway.webhook`)
 emit ready-to-use crontab lines and CronJob manifests pointing at this endpoint.
 
 ---

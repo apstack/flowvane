@@ -3,7 +3,7 @@
 import sys
 from types import ModuleType
 
-from apflow.core.storage.dialects import registry
+from flowvane.core.storage.dialects import registry
 
 
 class TestPostgresDriverAvailabilityCheck:

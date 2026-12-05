@@ -6,12 +6,12 @@ from apcore.errors import ModuleError
 from sqlalchemy import create_engine, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from apflow.core.storage.sqlalchemy.models import Base, TaskDispatch, TaskModel, WorkflowRun
+from flowvane.core.storage.sqlalchemy.models import Base, TaskDispatch, TaskModel, WorkflowRun
 
 
 @pytest.mark.asyncio
 async def test_run_snapshots_definition_and_binds_every_node() -> None:
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.runs import RunService
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -25,7 +25,7 @@ async def test_run_snapshots_definition_and_binds_every_node() -> None:
         assert root.run_id == child.run_id == run.id
         assert len(run.definition_snapshot["tasks"]) == 2
         root.name = "changed"
-        from apflow.core.execution.errors import ValidationError
+        from flowvane.core.execution.errors import ValidationError
 
         with pytest.raises(ValidationError, match="immutable"):
             session.commit()
@@ -36,7 +36,7 @@ async def test_run_snapshots_definition_and_binds_every_node() -> None:
 
 @pytest.mark.asyncio
 async def test_run_enrollment_preserves_archived_dependency_history() -> None:
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.runs import RunService
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -63,8 +63,8 @@ async def test_run_enrollment_preserves_archived_dependency_history() -> None:
 @pytest.mark.asyncio
 async def test_expired_owner_cannot_finalize_run() -> None:
     from apcore import Context
-    from apflow.core.execution.context import execution_context
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.context import execution_context
+    from flowvane.core.execution.runs import RunService
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -96,8 +96,8 @@ async def test_expired_owner_cannot_finalize_run() -> None:
 
 @pytest.mark.asyncio
 async def test_dispatch_recovery_preserves_unknown_budget_liability() -> None:
-    from apflow.core.execution.dispatch import TaskDispatcher
-    from apflow.core.storage.sqlalchemy.models import (
+    from flowvane.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.storage.sqlalchemy.models import (
         BudgetAccount,
         BudgetReservation,
         ExecutionAttempt,
@@ -151,7 +151,7 @@ async def test_dispatch_recovery_preserves_unknown_budget_liability() -> None:
 
 @pytest.mark.asyncio
 async def test_accepted_run_rejects_modified_executor_definition() -> None:
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.runs import RunService
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -173,8 +173,8 @@ async def test_accepted_run_rejects_modified_executor_definition() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("started", [False, True])
 async def test_dispatch_requeues_only_when_no_invocation_started(started: bool) -> None:
-    from apflow.core.execution.dispatch import TaskDispatcher
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.execution.runs import RunService
     from sqlalchemy_session_proxy import SqlalchemySessionProxy
 
     engine = create_engine("sqlite://")
@@ -212,7 +212,7 @@ async def test_dispatch_requeues_only_when_no_invocation_started(started: bool) 
 
 @pytest.mark.asyncio
 async def test_terminal_run_rejects_another_start_without_resetting_tasks() -> None:
-    from apflow.core.execution.runs import RunService
+    from flowvane.core.execution.runs import RunService
 
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -234,13 +234,13 @@ async def test_retry_dispatch_executes_children_below_frozen_completed_root(
     sync_db_session: Session,
 ) -> None:
     from apcore import Context, Identity
-    from apflow.bridge.execution_modules import RunRetryModule
-    from apflow.core.base import BaseTask
-    from apflow.core.execution.dispatch import TaskDispatcher, accept_task
-    from apflow.core.execution.runs import RunService
-    from apflow.core.extensions import get_registry
-    from apflow.core.storage.session import session_factory_for
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.execution_modules import RunRetryModule
+    from flowvane.core.base import BaseTask
+    from flowvane.core.execution.dispatch import TaskDispatcher, accept_task
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.storage.session import session_factory_for
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     calls: list[str] = []
 
@@ -295,9 +295,9 @@ async def test_pending_tree_with_prior_invocation_cannot_start(
     sync_db_session: Session, enrolled: bool
 ) -> None:
     from datetime import datetime, timezone
-    from apflow.core.execution.runs import RunService
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="Legacy pending")

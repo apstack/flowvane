@@ -1,7 +1,7 @@
 """Tests for SQLite dialect"""
 
 import pytest
-from apflow.core.storage.dialects.sqlite import SQLiteDialect
+from flowvane.core.storage.dialects.sqlite import SQLiteDialect
 
 
 class TestGetConnectionString:

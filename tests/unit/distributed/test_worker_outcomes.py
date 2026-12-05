@@ -8,13 +8,13 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from apflow.core.distributed.config import DistributedConfig
-from apflow.core.distributed.idempotency import IdempotencyManager
-from apflow.core.distributed.lease_manager import LeaseManager
-from apflow.core.distributed.node_registry import NodeRegistry
-from apflow.core.distributed.types import TaskExecutorFn
-from apflow.core.distributed.worker import WorkerRuntime
-from apflow.core.storage.sqlalchemy.models import Base, ExecutionIdempotency, TaskModel
+from flowvane.core.distributed.config import DistributedConfig
+from flowvane.core.distributed.idempotency import IdempotencyManager
+from flowvane.core.distributed.lease_manager import LeaseManager
+from flowvane.core.distributed.node_registry import NodeRegistry
+from flowvane.core.distributed.types import TaskExecutorFn
+from flowvane.core.distributed.worker import WorkerRuntime
+from flowvane.core.storage.sqlalchemy.models import Base, ExecutionIdempotency, TaskModel
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ async def test_failed_outcome_is_not_completed_or_cached_as_success(
 def test_worker_selects_only_unowned_runnable_roots(
     worker_sessions: sessionmaker[Session],
 ) -> None:
-    from apflow.core.storage.sqlalchemy.models import TaskDispatch
+    from flowvane.core.storage.sqlalchemy.models import TaskDispatch
 
     async def execute(task: TaskModel) -> dict[str, Any]:
         return {"status": "completed"}
@@ -119,10 +119,10 @@ async def test_worker_fence_rejects_inner_write_after_lease_reassignment(
     worker_sessions: sessionmaker[Session],
     lost_ownership: str,
 ) -> None:
-    from apflow.core.execution.context import execution_context
+    from flowvane.core.execution.context import execution_context
     from datetime import datetime, timedelta, timezone
-    from apflow.core.storage.sqlalchemy.models import TaskLease, TaskDispatch
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.storage.sqlalchemy.models import TaskLease, TaskDispatch
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     observed: list[bool] = []
 
@@ -198,7 +198,7 @@ async def test_worker_does_not_complete_cancelled_outcome(
 async def test_worker_uses_persisted_identity_not_task_inputs(
     worker_sessions: sessionmaker[Session],
 ) -> None:
-    from apflow.core.execution.context import execution_context
+    from flowvane.core.execution.context import execution_context
 
     seen: list[tuple[str, list[str]]] = []
 
@@ -227,10 +227,10 @@ async def test_worker_uses_persisted_identity_not_task_inputs(
 async def test_worker_shutdown_preserves_real_run_for_reconciliation(
     worker_sessions: sessionmaker[Session],
 ) -> None:
-    from apflow.core.base import BaseTask
-    from apflow.core.execution.task_executor import TaskExecutor
-    from apflow.core.extensions import get_registry
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt, TaskLease, WorkflowRun
+    from flowvane.core.base import BaseTask
+    from flowvane.core.execution.task_executor import TaskExecutor
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt, TaskLease, WorkflowRun
 
     started = asyncio.Event()
     calls: list[str] = []
@@ -294,8 +294,8 @@ async def test_recover_lease_preserves_progress_and_fences_stale_owners(
     matching_token: bool,
 ) -> None:
     from datetime import datetime, timezone
-    from apflow.core.execution.runs import RunService
-    from apflow.core.storage.sqlalchemy.models import (
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.sqlalchemy.models import (
         BudgetAccount,
         BudgetReservation,
         ExecutionAttempt,
@@ -364,7 +364,7 @@ def test_recover_lease_rolls_back_ownership_when_reconciliation_fails(
     worker_sessions: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from apflow.core.storage.sqlalchemy.models import TaskLease, WorkflowRun
+    from flowvane.core.storage.sqlalchemy.models import TaskLease, WorkflowRun
 
     manager = LeaseManager(worker_sessions, DistributedConfig(node_id="local"))
     with worker_sessions() as session:
@@ -387,8 +387,8 @@ def test_recover_lease_rolls_back_ownership_when_reconciliation_fails(
 
 async def _record_running_invocation(sessions: sessionmaker[Session], task_id: str) -> None:
     from datetime import datetime, timezone
-    from apflow.core.execution.runs import RunService
-    from apflow.core.storage.sqlalchemy.models import (
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.sqlalchemy.models import (
         BudgetAccount,
         BudgetReservation,
         ExecutionAttempt,
@@ -434,7 +434,7 @@ async def test_worker_recovery_failure_preserves_lease_until_janitor_reconciles(
     outcome: str,
 ) -> None:
     from datetime import datetime, timedelta, timezone
-    from apflow.core.storage.sqlalchemy.models import (
+    from flowvane.core.storage.sqlalchemy.models import (
         BudgetAccount,
         ExecutionAttempt,
         TaskLease,
@@ -508,8 +508,8 @@ async def test_worker_observes_background_recovery_error_with_redacted_diagnosti
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     import gc
-    from apflow.core.config_manager import get_config_manager
-    from apflow.core.storage.sqlalchemy.models import TaskLease
+    from flowvane.core.config_manager import get_config_manager
+    from flowvane.core.storage.sqlalchemy.models import TaskLease
 
     secret = "synthetic\\pass'word"
     monkeypatch.setenv("APFLOW_TEST_BACKGROUND_SECRET", secret)
@@ -562,8 +562,8 @@ async def test_worker_failure_redacts_cached_error_and_events(
     worker_sessions: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from apflow.core.config_manager import get_config_manager
-    from apflow.core.storage.sqlalchemy.models import TaskEvent
+    from flowvane.core.config_manager import get_config_manager
+    from flowvane.core.storage.sqlalchemy.models import TaskEvent
 
     secret = "synthetic-worker-failure-secret"
     monkeypatch.setenv("APFLOW_TEST_WORKER_SECRET", secret)

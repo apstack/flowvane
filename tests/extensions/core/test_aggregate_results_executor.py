@@ -5,8 +5,8 @@ Tests the aggregate_results_executor functionality in isolation and with real ex
 """
 
 import pytest
-from apflow.adapters.function_executor import function_executor
-from apflow.extensions.core.aggregate_results_executor import AggregateResultsExecutor
+from flowvane.adapters.function_executor import function_executor
+from flowvane.extensions.core.aggregate_results_executor import AggregateResultsExecutor
 
 
 class TestAggregateResultsExecutor:

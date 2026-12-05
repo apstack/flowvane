@@ -6,16 +6,16 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.base import BaseTask
-from apflow.core.execution.result_protocol import normalize_executor_result
-from apflow.core.execution.task_creator import TaskCreator
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.result_protocol import normalize_executor_result
+from flowvane.core.execution.task_creator import TaskCreator
 from apcore.errors import ModuleError
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.durability.checkpoint import CheckpointManager
-from apflow.durability.retry import RetryManager
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.durability.checkpoint import CheckpointManager
+from flowvane.durability.retry import RetryManager
 
 
 @pytest.mark.asyncio
@@ -99,7 +99,7 @@ async def test_task_manager_retries_with_latest_checkpoint(
             observed.append(("execute", self.step))
             self.step += 1
             if (checkpointing and self.step == 1) or (not checkpointing and attempts == 1):
-                from apflow.core.execution.errors import NetworkError
+                from flowvane.core.execution.errors import NetworkError
 
                 raise NetworkError(
                     "Connection failed after the first step",
@@ -337,7 +337,7 @@ async def test_child_execution_preserves_rejection_status(
 async def test_child_execution_completion_hooks_and_stream_ignore_pending_parent(
     sync_db_session: Session, monkeypatch: pytest.MonkeyPatch, streaming: bool
 ) -> None:
-    from apflow.core.execution.streaming_callbacks import StreamingCallbacks
+    from flowvane.core.execution.streaming_callbacks import StreamingCallbacks
 
     class ChildProbe(BaseTask):
         id = "review_child_completion_probe"

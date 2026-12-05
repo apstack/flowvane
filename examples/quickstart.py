@@ -11,8 +11,8 @@ Run: python examples/quickstart.py
 """
 
 import asyncio
-from apflow.adapters.function_executor import function_executor
-from apflow.app import create_app
+from flowvane.adapters.function_executor import function_executor
+from flowvane.app import create_app
 
 
 # Step 1: Register custom executors using @function_executor

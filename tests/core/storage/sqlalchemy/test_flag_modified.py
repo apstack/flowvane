@@ -8,7 +8,7 @@ These tests verify that:
 """
 
 import pytest
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 class TestFlagModifiedJsonFields:

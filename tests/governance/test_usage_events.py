@@ -13,20 +13,20 @@ from sqlalchemy import Column, MetaData, Table, create_engine, inspect, select
 from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from apflow.core.storage.sqlalchemy.models import (
+from flowvane.core.storage.sqlalchemy.models import (
     Base,
     TaskModel,
     UsageEvent,
     WorkflowRun,
     ExecutionAttempt,
 )
-from apflow.durability.attempts import AttemptRecorder
-from apflow.governance.usage import UsageRecorder
-from apflow.governance.ledger import BudgetLedger
-from apflow.governance.reporter import UsageReporter
-from apflow.governance.budget import BudgetManager
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.core.execution.errors import ValidationError
+from flowvane.durability.attempts import AttemptRecorder
+from flowvane.governance.usage import UsageRecorder
+from flowvane.governance.ledger import BudgetLedger
+from flowvane.governance.reporter import UsageReporter
+from flowvane.governance.budget import BudgetManager
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.execution.errors import ValidationError
 
 
 @pytest.fixture
@@ -272,7 +272,7 @@ async def test_repeated_corrections_refresh_cached_reservation(usage_session: Se
     await ledger.configure_scope("scope", 100)
     await ledger.reserve("scope", "task", invocation, 20)
     await recorder.finish(invocation, "completed", token_usage={"total": 7})
-    from apflow.core.storage.sqlalchemy.models import BudgetReservation
+    from flowvane.core.storage.sqlalchemy.models import BudgetReservation
 
     cached = usage_session.get(BudgetReservation, invocation)
     assert cached is not None and cached.actual_tokens == 7
@@ -446,7 +446,7 @@ def test_migration_preserves_006_usage_and_repeated_upgrade_is_idempotent() -> N
                 )
             )
     migration = import_module(
-        "apflow.core.storage.migrations.007_add_workflow_runs_usage_events"
+        "flowvane.core.storage.migrations.007_add_workflow_runs_usage_events"
     ).AddWorkflowRunsUsageEvents()
     migration.upgrade(engine)
     migration.upgrade(engine)
@@ -604,7 +604,7 @@ async def test_period_uses_consumption_event_time_not_task_creation(usage_sessio
 
 def test_concurrent_distinct_corrections_keep_usage_and_budget_aligned(tmp_path: Path) -> None:
     from threading import Barrier
-    from apflow.core.storage.sqlalchemy.models import BudgetReservation
+    from flowvane.core.storage.sqlalchemy.models import BudgetReservation
 
     engine = create_engine(
         f"sqlite:///{tmp_path / 'distinct-corrections.db'}", connect_args={"timeout": 10}

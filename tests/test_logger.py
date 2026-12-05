@@ -1,4 +1,4 @@
-"""Tests for apflow.logger.setup_logging level normalization."""
+"""Tests for flowvane.logger.setup_logging level normalization."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from apflow.logger import setup_logging
+from flowvane.logger import setup_logging
 
 
 @pytest.mark.parametrize("level", ["debug", "info", "warning", "error", "critical"])

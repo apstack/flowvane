@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from starlette.testclient import TestClient
 
-from apflow.cli import mcp, rest, serve, worker
+from flowvane.cli import mcp, rest, serve, worker
 
 
 @pytest.mark.parametrize(("entry", "mode"), [(rest, []), (serve, ["--all"])])
@@ -34,7 +34,7 @@ def test_server_cli_loads_only_an_explicit_approval_factory(monkeypatch, entry, 
             annotations=ModuleAnnotations(requires_approval=True),
         ),
     )
-    monkeypatch.setattr("apflow.app.create_app", lambda **_: SimpleNamespace(registry=registry))
+    monkeypatch.setattr("flowvane.app.create_app", lambda **_: SimpleNamespace(registry=registry))
 
     responses = []
 
@@ -79,7 +79,7 @@ def test_standalone_a2a_advertises_flowvane(monkeypatch: pytest.MonkeyPatch) -> 
     def capture(_executor: object, **options: object) -> None:
         advertised.update(options)
 
-    monkeypatch.setattr("apflow.app.create_app", lambda **_: SimpleNamespace(registry=Registry()))
+    monkeypatch.setattr("flowvane.app.create_app", lambda **_: SimpleNamespace(registry=Registry()))
     monkeypatch.setattr("apcore_surfaces.a2a.serve", capture)
 
     result = CliRunner().invoke(serve)
@@ -96,7 +96,7 @@ def test_worker_rejects_non_postgres_db(monkeypatch) -> None:
     fake_app = SimpleNamespace(session=session)
 
     # Avoid the heavy full-stack bootstrap; isolate the backend guard.
-    monkeypatch.setattr("apflow.app.create_app", lambda **_kwargs: fake_app)
+    monkeypatch.setattr("flowvane.app.create_app", lambda **_kwargs: fake_app)
 
     try:
         result = CliRunner().invoke(worker, ["--db", "sqlite:///:memory:"])
@@ -125,7 +125,7 @@ def test_serve_webhook_requires_all() -> None:
 def test_rest_auth_requires_jwt_secret(monkeypatch) -> None:
     """`rest --auth` must fail early when no JWT secret is configured."""
     monkeypatch.setattr(
-        "apflow.core.config_manager.get_config_manager",
+        "flowvane.core.config_manager.get_config_manager",
         lambda: SimpleNamespace(
             jwt_secret=None,
             jwt_algorithm="HS256",
@@ -141,7 +141,7 @@ def test_rest_auth_requires_jwt_secret(monkeypatch) -> None:
 def test_serve_auth_requires_jwt_secret(monkeypatch) -> None:
     """`serve --auth` must fail early when no JWT secret is configured."""
     monkeypatch.setattr(
-        "apflow.core.config_manager.get_config_manager",
+        "flowvane.core.config_manager.get_config_manager",
         lambda: SimpleNamespace(
             jwt_secret=None,
             jwt_algorithm="HS256",
@@ -157,7 +157,7 @@ def test_serve_auth_requires_jwt_secret(monkeypatch) -> None:
 def test_mcp_auth_requires_jwt_secret(monkeypatch) -> None:
     """`mcp --auth` must fail early when no JWT secret is configured."""
     monkeypatch.setattr(
-        "apflow.core.config_manager.get_config_manager",
+        "flowvane.core.config_manager.get_config_manager",
         lambda: SimpleNamespace(
             jwt_secret=None,
             jwt_algorithm="HS256",
@@ -182,7 +182,9 @@ def _configured_jwt():
 
 def test_rest_webhook_under_auth_requires_secret(monkeypatch) -> None:
     """`rest --webhook --auth` without --webhook-secret must fail (else open endpoint)."""
-    monkeypatch.setattr("apflow.core.config_manager.get_config_manager", lambda: _configured_jwt())
+    monkeypatch.setattr(
+        "flowvane.core.config_manager.get_config_manager", lambda: _configured_jwt()
+    )
     result = CliRunner().invoke(rest, ["--auth", "--webhook"])
     assert result.exit_code != 0
     assert "webhook-secret" in result.output
@@ -190,7 +192,9 @@ def test_rest_webhook_under_auth_requires_secret(monkeypatch) -> None:
 
 def test_serve_all_webhook_under_auth_requires_secret(monkeypatch) -> None:
     """`serve --all --webhook --auth` without --webhook-secret must fail too."""
-    monkeypatch.setattr("apflow.core.config_manager.get_config_manager", lambda: _configured_jwt())
+    monkeypatch.setattr(
+        "flowvane.core.config_manager.get_config_manager", lambda: _configured_jwt()
+    )
     result = CliRunner().invoke(serve, ["--all", "--auth", "--webhook"])
     assert result.exit_code != 0
     assert "webhook-secret" in result.output
@@ -198,10 +202,12 @@ def test_serve_all_webhook_under_auth_requires_secret(monkeypatch) -> None:
 
 def test_rest_webhook_with_secret_under_auth_is_allowed(monkeypatch) -> None:
     """--webhook + --auth + --webhook-secret passes the guard (reaches create_app)."""
-    monkeypatch.setattr("apflow.core.config_manager.get_config_manager", lambda: _configured_jwt())
+    monkeypatch.setattr(
+        "flowvane.core.config_manager.get_config_manager", lambda: _configured_jwt()
+    )
     # create_app would start a server; stub it so the guard is what we exercise.
-    monkeypatch.setattr("apflow.app.create_app", lambda **_kw: _FakeApp())
-    monkeypatch.setattr("apflow.api.serve_rest", lambda *_a, **_k: None)
+    monkeypatch.setattr("flowvane.app.create_app", lambda **_kw: _FakeApp())
+    monkeypatch.setattr("flowvane.api.serve_rest", lambda *_a, **_k: None)
     result = CliRunner().invoke(rest, ["--auth", "--webhook", "--webhook-secret", "s3cret"])
     assert result.exit_code == 0, result.output
 
@@ -212,7 +218,7 @@ class _FakeApp:
 
 def test_task_group_registered_at_top_level() -> None:
     """apflow task <subcmd> must be reachable without going through `apflow apflow`."""
-    from apflow.cli import _build_cli
+    from flowvane.cli import _build_cli
 
     cli = _build_cli()
     assert "task" in cli.commands, "task group missing from top-level CLI"
@@ -225,7 +231,7 @@ def test_task_group_registered_at_top_level() -> None:
 
 def test_schedule_group_registered_at_top_level() -> None:
     """apflow schedule <subcmd> must be reachable without going through `apflow apflow`."""
-    from apflow.cli import _build_cli
+    from flowvane.cli import _build_cli
 
     cli = _build_cli()
     assert "schedule" in cli.commands, "schedule group missing from top-level CLI"
@@ -240,7 +246,7 @@ def test_apflow_module_group_hidden_from_top_level_help() -> None:
     """The 'apflow' module group must not appear in top-level help once task/schedule are promoted."""
     from click.testing import CliRunner
 
-    from apflow.cli import _build_cli
+    from flowvane.cli import _build_cli
 
     cli = _build_cli()
     result = CliRunner().invoke(cli, ["--help"])
@@ -263,7 +269,7 @@ def test_apflow_module_group_hidden_from_top_level_help() -> None:
 def test_management_groups_expose_commands_and_preserve_generic_entry(
     group: str, subcommands: dict[str, str]
 ) -> None:
-    from apflow.cli import _build_cli
+    from flowvane.cli import _build_cli
 
     cli = _build_cli()
     runner = CliRunner()

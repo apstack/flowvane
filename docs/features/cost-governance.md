@@ -113,15 +113,15 @@ changing the actual amount conflicts instead of rewriting the old charge.
 
 ### New Files
 
-**`src/apflow/governance/__init__.py`**
+**`src/flowvane/governance/__init__.py`**
 
 ```python
 """Cost governance: budget tracking, policy enforcement, provider routing, usage reporting."""
 
-from apflow.governance.budget import TokenBudget, BudgetManager, BudgetScope, BudgetCheckResult
-from apflow.governance.policy import CostPolicy, PolicyEngine, PolicyAction, PolicyEvaluation
-from apflow.governance.provider_router import ProviderRouter, ModelSelection
-from apflow.governance.reporter import UsageReporter, UsageSummary
+from flowvane.governance.budget import TokenBudget, BudgetManager, BudgetScope, BudgetCheckResult
+from flowvane.governance.policy import CostPolicy, PolicyEngine, PolicyAction, PolicyEvaluation
+from flowvane.governance.provider_router import ProviderRouter, ModelSelection
+from flowvane.governance.reporter import UsageReporter, UsageSummary
 
 __all__ = [
     "TokenBudget", "BudgetManager", "BudgetScope", "BudgetCheckResult",
@@ -131,14 +131,14 @@ __all__ = [
 ]
 ```
 
-**`src/apflow/governance/budget.py`** -- BudgetScope enum, TokenBudget dataclass, BudgetCheckResult dataclass, BudgetManager class.
-**`src/apflow/governance/policy.py`** -- PolicyAction enum, CostPolicy dataclass, PolicyEvaluation dataclass, PolicyEngine class.
-**`src/apflow/governance/provider_router.py`** -- ModelSelection dataclass, ProviderRouter class.
-**`src/apflow/governance/reporter.py`** -- UsageSummary dataclass, UsageReporter class.
+**`src/flowvane/governance/budget.py`** -- BudgetScope enum, TokenBudget dataclass, BudgetCheckResult dataclass, BudgetManager class.
+**`src/flowvane/governance/policy.py`** -- PolicyAction enum, CostPolicy dataclass, PolicyEvaluation dataclass, PolicyEngine class.
+**`src/flowvane/governance/provider_router.py`** -- ModelSelection dataclass, ProviderRouter class.
+**`src/flowvane/governance/reporter.py`** -- UsageSummary dataclass, UsageReporter class.
 
 ### Modified Files
 
-**`src/apflow/core/storage/sqlalchemy/models.py`**
+**`src/flowvane/core/storage/sqlalchemy/models.py`**
 
 Add to `TaskModel` (shares migration 004 with F-003):
 
@@ -153,7 +153,7 @@ cost_policy = Column(String(100), nullable=True)
 
 Update `to_dict()` to include: `token_usage`, `token_budget`, `estimated_cost_usd`, `actual_cost_usd`, `cost_policy`.
 
-**`src/apflow/core/execution/task_manager.py`**
+**`src/flowvane/core/execution/task_manager.py`**
 
 1. Add `__init__()` parameters: `budget_manager: Optional[BudgetManager] = None`, `policy_engine: Optional[PolicyEngine] = None`.
 2. Before executor creation, `_apply_budget_policy(task, inputs)` checks

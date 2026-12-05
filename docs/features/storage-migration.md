@@ -31,8 +31,8 @@ command. Initializing storage can perform DDL, so use the following upgrade orde
 
 ```python
 import os
-from apflow.app import create_app
-from apflow.core.storage.migrate import MigrationManager
+from flowvane.app import create_app
+from flowvane.core.storage.migrate import MigrationManager
 
 app = create_app(connection_string=os.environ["APFLOW_DATABASE_URL"])
 try:
@@ -83,7 +83,7 @@ Replace DuckDB with SQLite as the default embedded storage engine. This eliminat
 
 ### New Files
 
-**`src/apflow/core/storage/dialects/sqlite.py`**
+**`src/flowvane/core/storage/dialects/sqlite.py`**
 
 SQLite dialect implementing the `DialectConfig` protocol.
 
@@ -130,15 +130,15 @@ class SQLiteDialect:
 
 ### Modified Files
 
-**`src/apflow/core/storage/dialects/registry.py`**
+**`src/flowvane/core/storage/dialects/registry.py`**
 
 | Line | Before | After |
 |---|---|---|
-| 6 | `from apflow.core.storage.dialects.duckdb import DuckDBDialect` | `from apflow.core.storage.dialects.sqlite import SQLiteDialect` |
+| 6 | `from apflow.core.storage.dialects.duckdb import DuckDBDialect` | `from flowvane.core.storage.dialects.sqlite import SQLiteDialect` |
 | 45 | `register_dialect("duckdb", DuckDBDialect)` | `register_dialect("sqlite", SQLiteDialect)` |
 | 46 | `register_dialect("duckdb", DuckDBDialect)  # Alias` | Delete this line |
 
-**`src/apflow/core/storage/factory.py`**
+**`src/flowvane/core/storage/factory.py`**
 
 Changes:
 1. Replace default dialect from `"duckdb"` to `"sqlite"` in `SessionPoolManager.__init__()` and `create_session()`.
@@ -151,7 +151,7 @@ from sqlalchemy import event
 def _apply_sqlite_pragmas(engine: Engine) -> None:
     """Apply PRAGMA statements for WAL mode on SQLite connections."""
     if "sqlite" in str(engine.url):
-        from apflow.core.storage.dialects.sqlite import SQLiteDialect
+        from flowvane.core.storage.dialects.sqlite import SQLiteDialect
 
         @event.listens_for(engine, "connect")
         def set_sqlite_pragma(dbapi_conn, connection_record):
@@ -163,7 +163,7 @@ def _apply_sqlite_pragmas(engine: Engine) -> None:
 
 4. Call `_apply_sqlite_pragmas(engine)` after every `create_engine()` or `create_async_engine()` call.
 
-**`src/apflow/core/storage/migrations/001_add_task_tree_fields.py`**
+**`src/flowvane/core/storage/migrations/001_add_task_tree_fields.py`**
 
 Replace `information_schema` queries with `sqlalchemy.inspect()`:
 
@@ -192,11 +192,11 @@ if "task_tree_id" not in existing_columns:
     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN task_tree_id VARCHAR(255)"))
 ```
 
-**`src/apflow/core/storage/migrations/002_add_scheduling_fields.py`**
+**`src/flowvane/core/storage/migrations/002_add_scheduling_fields.py`**
 
 Same pattern: replace `information_schema` with `inspect()`.
 
-**`src/apflow/core/storage/migrations/003_add_distributed_support.py`**
+**`src/flowvane/core/storage/migrations/003_add_distributed_support.py`**
 
 Same pattern: replace `information_schema` with `inspect()`.
 

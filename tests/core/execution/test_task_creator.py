@@ -2,12 +2,12 @@
 from unittest.mock import AsyncMock
 
 import pytest
-from apflow.core.storage.sqlalchemy.models import TaskOriginType
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.types import TaskTreeNode
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.storage.sqlalchemy.models import TaskOriginType
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.types import TaskTreeNode
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
-from apflow.logger import get_logger
+from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -771,8 +771,8 @@ class TestTaskCreator:
         creator = TaskCreator(sync_db_session)
 
         # First, create a task with a specific ID
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-        from apflow.core.config import get_task_model_class
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.config import get_task_model_class
 
         repo = TaskRepository(sync_db_session, task_model_class=get_task_model_class())
         existing_task = await repo.create_task(
@@ -1560,7 +1560,7 @@ class TestInstantiateScheduledRun:
         the orchestration layer)."""
         from datetime import datetime, timezone
 
-        from apflow.scheduler.internal import scheduled_dispatch_key
+        from flowvane.scheduler.internal import scheduled_dispatch_key
 
         repo = TaskRepository(sync_db_session)
         creator = TaskCreator(sync_db_session)

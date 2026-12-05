@@ -9,18 +9,18 @@ import pytest
 from jsonschema import validate
 from sqlalchemy.orm import Session
 
-from apflow.adapters.function_executor import function_executor, get_function_executor_classes
-from apflow.bridge.scanner_bridge import _create_adapter_from_class
-from apflow.bridge.task_modules import TaskExecuteModule
-from apflow.core.base import BaseTask
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.execution.errors import ValidationError
-from apflow.core.execution.result_protocol import normalize_executor_result
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.extensions.http.rest_executor import RestExecutor
+from flowvane.adapters.function_executor import function_executor, get_function_executor_classes
+from flowvane.bridge.scanner_bridge import _create_adapter_from_class
+from flowvane.bridge.task_modules import TaskExecuteModule
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.execution.result_protocol import normalize_executor_result
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.extensions.http.rest_executor import RestExecutor
 
 
 class EnvelopeProbe(BaseTask):
@@ -209,7 +209,7 @@ async def test_function_bridge_schema_matches_envelope_and_nested_result() -> No
         assert await business({}) == {"result": 42}
     finally:
         get_registry().unregister(executor_id)
-        from apflow.adapters.function_executor import _function_executor_classes
+        from flowvane.adapters.function_executor import _function_executor_classes
 
         _function_executor_classes.pop(executor_id, None)
 
@@ -387,7 +387,7 @@ async def test_function_bridge_resolves_nested_business_schema_references() -> N
         validate(await adapter.execute({}), adapter.output_schema)
     finally:
         get_registry().unregister(executor_id)
-        from apflow.adapters.function_executor import _function_executor_classes
+        from flowvane.adapters.function_executor import _function_executor_classes
 
         _function_executor_classes.pop(executor_id, None)
 
@@ -659,7 +659,7 @@ async def test_envelope_function_preserves_its_declared_failure_schema(
         assert task.token_usage["total"] == 5
     finally:
         get_registry().unregister(executor_id)
-        from apflow.adapters.function_executor import _function_executor_classes
+        from flowvane.adapters.function_executor import _function_executor_classes
 
         _function_executor_classes.pop(executor_id, None)
 
@@ -669,7 +669,7 @@ async def test_envelope_function_without_schema_accepts_error_only_through_apcor
     sync_db_session: Session,
 ) -> None:
     from apcore import Executor, Registry
-    from apflow.adapters.function_executor import _function_executor_classes
+    from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_default_failure"
 
@@ -709,7 +709,7 @@ async def test_envelope_function_without_schema_accepts_error_only_through_apcor
 async def test_function_business_schema_rejects_successful_null_through_apcore() -> None:
     from apcore import Executor, Registry
     from apcore.errors import SchemaValidationError
-    from apflow.adapters.function_executor import _function_executor_classes
+    from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_nonnullable"
 
@@ -738,7 +738,7 @@ async def test_legacy_function_keeps_provider_usage_in_business_output(
     sync_db_session: Session,
 ) -> None:
     from apcore import Executor, Registry
-    from apflow.adapters.function_executor import _function_executor_classes
+    from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_legacy_usage"
     payload = {"result": 42, "token_usage": {"input": 3, "output": 2, "provider_request": 1}}

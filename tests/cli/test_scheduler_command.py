@@ -1,4 +1,4 @@
-"""Tests for the `apflow scheduler` command (apflow.cli.scheduler).
+"""Tests for the `apflow scheduler` command (flowvane.cli.scheduler).
 
 The command wraps the internal scheduler's run loop. These cover that CLI
 options map onto SchedulerConfig and that --db binds the global session pool
@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 from click.testing import CliRunner
 
-from apflow.cli import scheduler
+from flowvane.cli import scheduler
 
 
 def test_scheduler_maps_options_to_config(monkeypatch) -> None:
@@ -22,7 +22,7 @@ def test_scheduler_maps_options_to_config(monkeypatch) -> None:
         captured["config"] = config
         captured["verbose"] = verbose
 
-    monkeypatch.setattr("apflow.scheduler.internal.run_scheduler", fake_run_scheduler)
+    monkeypatch.setattr("flowvane.scheduler.internal.run_scheduler", fake_run_scheduler)
 
     result = CliRunner().invoke(
         scheduler,
@@ -43,10 +43,10 @@ def test_scheduler_db_binds_pool_before_running(monkeypatch) -> None:
     async def fake_run_scheduler(config: object, verbose: bool = False) -> None:  # noqa: ARG001
         return None
 
-    monkeypatch.setattr("apflow.scheduler.internal.run_scheduler", fake_run_scheduler)
+    monkeypatch.setattr("flowvane.scheduler.internal.run_scheduler", fake_run_scheduler)
 
     pool = MagicMock()
-    monkeypatch.setattr("apflow.core.storage.factory.get_session_pool_manager", lambda: pool)
+    monkeypatch.setattr("flowvane.core.storage.factory.get_session_pool_manager", lambda: pool)
 
     result = CliRunner().invoke(scheduler, ["--db", "sqlite:///:memory:"])
 
@@ -57,7 +57,7 @@ def test_scheduler_db_binds_pool_before_running(monkeypatch) -> None:
 def test_scheduler_log_level_calls_setup_logging(monkeypatch) -> None:
     """Regression: --log-level only called
     logging.getLogger("apflow").setLevel(...) with no handler ever attached,
-    so DEBUG/INFO messages were silently dropped — apflow.logger.setup_logging()
+    so DEBUG/INFO messages were silently dropped — flowvane.logger.setup_logging()
     (which correctly wires logging.basicConfig()) was never invoked, making
     it dead code. (Review CRITICAL #16)
     """
@@ -65,10 +65,10 @@ def test_scheduler_log_level_calls_setup_logging(monkeypatch) -> None:
     async def fake_run_scheduler(config: object, verbose: bool = False) -> None:  # noqa: ARG001
         return None
 
-    monkeypatch.setattr("apflow.scheduler.internal.run_scheduler", fake_run_scheduler)
+    monkeypatch.setattr("flowvane.scheduler.internal.run_scheduler", fake_run_scheduler)
 
     calls: list[object] = []
-    monkeypatch.setattr("apflow.logger.setup_logging", lambda level=None: calls.append(level))
+    monkeypatch.setattr("flowvane.logger.setup_logging", lambda level=None: calls.append(level))
 
     result = CliRunner().invoke(scheduler, ["--log-level", "DEBUG"])
 

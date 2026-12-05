@@ -104,7 +104,7 @@ import os
 os.environ["APFLOW_TASK_TABLE_NAME"] = "my_custom_tasks"
 
 # Import after setting environment variable
-from apflow.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.storage.sqlalchemy.models import TaskModel
 
 # TaskModel will use "my_custom_tasks" as table name
 print(TaskModel.__tablename__)  # Output: "my_custom_tasks"

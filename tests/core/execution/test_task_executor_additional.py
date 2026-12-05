@@ -5,9 +5,9 @@ Additional tests for TaskExecutor to increase coverage
 import threading
 
 import pytest
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.core.types import TaskTreeNode
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.types import TaskTreeNode
 
 
 class TestTaskExecutorAdditional:

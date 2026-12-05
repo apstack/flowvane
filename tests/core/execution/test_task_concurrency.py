@@ -9,7 +9,7 @@ Covers:
 import pytest
 from unittest.mock import patch
 
-from apflow.core.execution.task_manager import TaskManager
+from flowvane.core.execution.task_manager import TaskManager
 
 
 class TestTryClaimForExecution:

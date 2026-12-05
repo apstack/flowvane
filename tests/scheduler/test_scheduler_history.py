@@ -12,12 +12,12 @@ from typing import Any, Dict, Optional
 import pytest
 from unittest.mock import patch
 
-from apflow.core.config import get_task_model_class
-from apflow.core.extensions.decorators import executor_register
-from apflow.core.storage.sqlalchemy.models import TaskOriginType
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.extensions.core.aggregate_results_executor import AggregateResultsExecutor
-from apflow.scheduler.internal import InternalScheduler
+from flowvane.core.config import get_task_model_class
+from flowvane.core.extensions.decorators import executor_register
+from flowvane.core.storage.sqlalchemy.models import TaskOriginType
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.extensions.core.aggregate_results_executor import AggregateResultsExecutor
+from flowvane.scheduler.internal import InternalScheduler
 
 
 @executor_register(override=True)
@@ -59,7 +59,7 @@ async def _make_scheduled_definition(repo: TaskRepository):
 
 @pytest.mark.asyncio
 async def test_webhook_creation_failure_preserves_run_allowance(use_test_db_session) -> None:
-    from apflow.scheduler.gateway.webhook import WebhookGateway
+    from flowvane.scheduler.gateway.webhook import WebhookGateway
 
     repository = TaskRepository(use_test_db_session)
     definition = await repository.create_task(
@@ -71,7 +71,7 @@ async def test_webhook_creation_failure_preserves_run_allowance(use_test_db_sess
         run_count=0,
     )
     with patch(
-        "apflow.core.execution.task_creator.TaskCreator.instantiate_scheduled_run",
+        "flowvane.core.execution.task_creator.TaskCreator.instantiate_scheduled_run",
         side_effect=RuntimeError("Cannot persist run"),
     ):
         result = await WebhookGateway()._execute_task(str(definition.id))
@@ -145,7 +145,7 @@ class TestSchedulerHistoryWebhookPath:
 
     @pytest.mark.asyncio
     async def test_webhook_trigger_creates_executed_run(self, use_test_db_session):
-        from apflow.scheduler.gateway.webhook import WebhookGateway
+        from flowvane.scheduler.gateway.webhook import WebhookGateway
 
         repo = TaskRepository(use_test_db_session, task_model_class=get_task_model_class())
         definition = await _make_scheduled_definition(repo)
@@ -345,7 +345,7 @@ class TestScheduledDispatchKey:
     def test_key_is_deterministic_and_slot_sensitive(self) -> None:
         from datetime import datetime, timezone
 
-        from apflow.scheduler.internal import scheduled_dispatch_key
+        from flowvane.scheduler.internal import scheduled_dispatch_key
 
         class _Defn:
             def __init__(self, id_, nr):
@@ -374,7 +374,7 @@ class TestScheduledDispatchKey:
     async def test_fire_stamps_occurrence_key_on_run(self, use_test_db_session):
         from datetime import datetime, timezone
 
-        from apflow.scheduler.internal import scheduled_dispatch_key
+        from flowvane.scheduler.internal import scheduled_dispatch_key
 
         repo = TaskRepository(use_test_db_session, task_model_class=get_task_model_class())
         definition = await repo.create_task(
@@ -433,8 +433,8 @@ class TestDuplicateDispatchAccounting:
     async def test_rejected_duplicate_advances_but_does_not_count(self, use_test_db_session):
         from datetime import datetime, timezone
 
-        from apflow.core.execution.task_creator import TaskCreator
-        from apflow.scheduler.internal import scheduled_dispatch_key
+        from flowvane.core.execution.task_creator import TaskCreator
+        from flowvane.scheduler.internal import scheduled_dispatch_key
 
         repo = TaskRepository(use_test_db_session, task_model_class=get_task_model_class())
         definition = await repo.create_task(
@@ -497,7 +497,7 @@ class TestDuplicateDispatchAccounting:
         )
 
         with patch(
-            "apflow.core.execution.task_creator.TaskCreator.instantiate_scheduled_run",
+            "flowvane.core.execution.task_creator.TaskCreator.instantiate_scheduled_run",
             side_effect=RuntimeError("simulated DB failure"),
         ):
             await InternalScheduler()._execute_task_via_db(definition.id)

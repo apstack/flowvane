@@ -68,19 +68,19 @@ exactly-once execution.
 
 ### New Files
 
-**`src/apflow/durability/__init__.py`**
+**`src/flowvane/durability/__init__.py`**
 
 ```python
 """Durable execution: checkpoint, retry, circuit breaker."""
 
-from apflow.durability.checkpoint import CheckpointManager
-from apflow.durability.circuit_breaker import (
+from flowvane.durability.checkpoint import CheckpointManager
+from flowvane.durability.circuit_breaker import (
     CircuitBreaker,
     CircuitBreakerConfig,
     CircuitBreakerRegistry,
     CircuitState,
 )
-from apflow.durability.retry import BackoffStrategy, RetryManager, RetryPolicy
+from flowvane.durability.retry import BackoffStrategy, RetryManager, RetryPolicy
 
 __all__ = [
     "CheckpointManager",
@@ -94,14 +94,14 @@ __all__ = [
 ]
 ```
 
-**`src/apflow/durability/checkpoint.py`** -- CheckpointManager class.
-**`src/apflow/durability/retry.py`** -- BackoffStrategy enum, RetryPolicy dataclass, RetryManager class.
-**`src/apflow/durability/circuit_breaker.py`** -- CircuitState enum, CircuitBreakerConfig dataclass, CircuitBreaker class, CircuitBreakerRegistry class.
-**`src/apflow/core/storage/migrations/004_add_durability_and_governance.py`** -- Migration for new table and columns.
+**`src/flowvane/durability/checkpoint.py`** -- CheckpointManager class.
+**`src/flowvane/durability/retry.py`** -- BackoffStrategy enum, RetryPolicy dataclass, RetryManager class.
+**`src/flowvane/durability/circuit_breaker.py`** -- CircuitState enum, CircuitBreakerConfig dataclass, CircuitBreaker class, CircuitBreakerRegistry class.
+**`src/flowvane/core/storage/migrations/004_add_durability_and_governance.py`** -- Migration for new table and columns.
 
 ### Modified Files
 
-**`src/apflow/core/interfaces/executable_task.py`**
+**`src/flowvane/core/interfaces/executable_task.py`**
 
 Add three optional methods after `cancel()`:
 
@@ -121,7 +121,7 @@ async def resume_from_checkpoint(self, checkpoint: Dict[str, Any]) -> None:
 
 These are concrete methods (not abstract), so existing executors are not affected.
 
-**`src/apflow/core/storage/sqlalchemy/models.py`**
+**`src/flowvane/core/storage/sqlalchemy/models.py`**
 
 Add to `TaskModel` class after the distributed execution fields:
 
@@ -151,7 +151,7 @@ class TaskCheckpointModel(Base):
 
 Update `to_dict()` to include new fields.
 
-**`src/apflow/core/execution/task_manager.py`**
+**`src/flowvane/core/execution/task_manager.py`**
 
 Add integration points:
 

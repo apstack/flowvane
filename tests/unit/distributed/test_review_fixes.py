@@ -10,10 +10,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apflow.core.distributed.config import DistributedConfig
-from apflow.core.distributed.runtime import DistributedRuntime
-from apflow.core.distributed.worker import WorkerRuntime
-from apflow.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.distributed.config import DistributedConfig
+from flowvane.core.distributed.runtime import DistributedRuntime
+from flowvane.core.distributed.worker import WorkerRuntime
+from flowvane.core.storage.sqlalchemy.models import TaskModel
 
 
 def _worker(

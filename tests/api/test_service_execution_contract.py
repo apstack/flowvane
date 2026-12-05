@@ -13,9 +13,9 @@ from starlette.testclient import TestClient
 def test_public_run_recovery_routes_create_new_run_and_reject_in_place_reset(
     tmp_path: Path,
 ) -> None:
-    from apflow.api.rest import build_rest_app
-    from apflow.app import create_app
-    from apflow.core.execution.runs import RunService
+    from flowvane.api.rest import build_rest_app
+    from flowvane.app import create_app
+    from flowvane.core.execution.runs import RunService
 
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'recovery.db'}")
     try:
@@ -61,12 +61,12 @@ def test_rest_background_tree_survives_submit_and_receives_independent_cancel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reset_storage_singleton: None
 ) -> None:
     from apcore.approval import AutoApproveHandler
-    from apflow.api.auth import apply_rest_auth, build_mcp_authenticator
-    from apflow.api.rest import build_rest_app
-    from apflow.app import create_app
-    from apflow.core.base import BaseTask
-    from apflow.core.config_manager import get_config_manager
-    from apflow.core.extensions import get_registry
+    from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
+    from flowvane.api.rest import build_rest_app
+    from flowvane.app import create_app
+    from flowvane.core.base import BaseTask
+    from flowvane.core.config_manager import get_config_manager
+    from flowvane.core.extensions import get_registry
 
     started, notified = Event(), Event()
     release = asyncio.Event()

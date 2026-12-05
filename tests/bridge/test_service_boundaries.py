@@ -10,12 +10,12 @@ from apcore import Context, Identity, Registry
 from apcore.errors import ModuleError
 from starlette.testclient import TestClient
 
-from apflow.api.auth import apply_rest_auth, build_mcp_authenticator
-from apflow.api.rest import build_rest_app
-from apflow.bridge.task_modules import TaskCreateModule, TaskGetModule, TaskListModule
-from apflow.core.config_manager import ConfigManager
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
+from flowvane.api.rest import build_rest_app
+from flowvane.bridge.task_modules import TaskCreateModule, TaskGetModule, TaskListModule
+from flowvane.core.config_manager import ConfigManager
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @pytest.mark.asyncio
@@ -88,9 +88,9 @@ def test_rest_forwards_verified_identity_to_module() -> None:
 
 @pytest.mark.asyncio
 async def test_cancel_module_notifies_runtime_executor(sync_db_session: Session) -> None:
-    from apflow.bridge.task_modules import TaskCancelModule
-    from apflow.core.execution.task_executor import TaskExecutor
-    from apflow.core.execution.task_manager import TaskManager
+    from flowvane.bridge.task_modules import TaskCancelModule
+    from flowvane.core.execution.task_executor import TaskExecutor
+    from flowvane.core.execution.task_manager import TaskManager
 
     class RunningExecutor:
         called = False
@@ -129,8 +129,8 @@ def test_yaml_preserves_security_policy_maps(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_authenticated_cancel_preserves_invalid_array_error(sync_db_session: Session) -> None:
-    from apflow.bridge.task_modules import TaskCancelModule
-    from apflow.core.execution.task_manager import TaskManager
+    from flowvane.bridge.task_modules import TaskCancelModule
+    from flowvane.core.execution.task_manager import TaskManager
 
     context = Context.create(identity=Identity(id="alice"))
     with pytest.raises(ModuleError) as invalid:

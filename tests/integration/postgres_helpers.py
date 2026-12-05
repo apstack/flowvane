@@ -8,7 +8,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from apflow.core.storage.factory import create_session, normalize_postgresql_url
+from flowvane.core.storage.factory import create_session, normalize_postgresql_url
 
 
 @contextmanager

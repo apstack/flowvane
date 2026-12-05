@@ -4,7 +4,7 @@ import os
 import tempfile
 
 
-from apflow.core.config_manager import ConfigManager, _flatten_dict, _key_to_env
+from flowvane.core.config_manager import ConfigManager, _flatten_dict, _key_to_env
 
 
 class TestFlattenDict:

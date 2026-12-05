@@ -8,7 +8,7 @@ class TestDistributedNodeModel:
 
     def test_distributed_node_model_fields(self) -> None:
         """DistributedNode has required columns."""
-        from apflow.core.storage.sqlalchemy.models import DistributedNode
+        from flowvane.core.storage.sqlalchemy.models import DistributedNode
 
         columns = {c.name for c in DistributedNode.__table__.columns}
         expected = {
@@ -23,14 +23,14 @@ class TestDistributedNodeModel:
 
     def test_distributed_node_primary_key(self) -> None:
         """DistributedNode has node_id as primary key."""
-        from apflow.core.storage.sqlalchemy.models import DistributedNode
+        from flowvane.core.storage.sqlalchemy.models import DistributedNode
 
         pk_cols = [c.name for c in inspect(DistributedNode).primary_key]
         assert pk_cols == ["node_id"]
 
     def test_distributed_node_tablename(self) -> None:
         """DistributedNode uses correct table name."""
-        from apflow.core.storage.sqlalchemy.models import DistributedNode
+        from flowvane.core.storage.sqlalchemy.models import DistributedNode
 
         assert DistributedNode.__tablename__ == "apflow_distributed_nodes"
 
@@ -40,7 +40,7 @@ class TestTaskLeaseModel:
 
     def test_task_lease_model_fields(self) -> None:
         """TaskLease has required columns."""
-        from apflow.core.storage.sqlalchemy.models import TaskLease
+        from flowvane.core.storage.sqlalchemy.models import TaskLease
 
         columns = {c.name for c in TaskLease.__table__.columns}
         expected = {
@@ -55,7 +55,7 @@ class TestTaskLeaseModel:
 
     def test_task_lease_primary_key(self) -> None:
         """TaskLease has task_id as primary key."""
-        from apflow.core.storage.sqlalchemy.models import TaskLease
+        from flowvane.core.storage.sqlalchemy.models import TaskLease
 
         pk_cols = [c.name for c in inspect(TaskLease).primary_key]
         assert pk_cols == ["task_id"]
@@ -66,7 +66,7 @@ class TestExecutionIdempotencyModel:
 
     def test_execution_idempotency_model_fields(self) -> None:
         """ExecutionIdempotency has required columns."""
-        from apflow.core.storage.sqlalchemy.models import ExecutionIdempotency
+        from flowvane.core.storage.sqlalchemy.models import ExecutionIdempotency
 
         columns = {c.name for c in ExecutionIdempotency.__table__.columns}
         expected = {
@@ -81,7 +81,7 @@ class TestExecutionIdempotencyModel:
 
     def test_execution_idempotency_composite_pk(self) -> None:
         """ExecutionIdempotency has composite PK (task_id, attempt_id)."""
-        from apflow.core.storage.sqlalchemy.models import ExecutionIdempotency
+        from flowvane.core.storage.sqlalchemy.models import ExecutionIdempotency
 
         pk_cols = [c.name for c in inspect(ExecutionIdempotency).primary_key]
         assert set(pk_cols) == {"task_id", "attempt_id"}
@@ -92,7 +92,7 @@ class TestClusterLeaderModel:
 
     def test_cluster_leader_model_fields(self) -> None:
         """ClusterLeader has required columns."""
-        from apflow.core.storage.sqlalchemy.models import ClusterLeader
+        from flowvane.core.storage.sqlalchemy.models import ClusterLeader
 
         columns = {c.name for c in ClusterLeader.__table__.columns}
         expected = {
@@ -106,7 +106,7 @@ class TestClusterLeaderModel:
 
     def test_cluster_leader_primary_key(self) -> None:
         """ClusterLeader has leader_id as primary key."""
-        from apflow.core.storage.sqlalchemy.models import ClusterLeader
+        from flowvane.core.storage.sqlalchemy.models import ClusterLeader
 
         pk_cols = [c.name for c in inspect(ClusterLeader).primary_key]
         assert pk_cols == ["leader_id"]
@@ -117,7 +117,7 @@ class TestTaskEventModel:
 
     def test_task_event_model_fields(self) -> None:
         """TaskEvent has required columns."""
-        from apflow.core.storage.sqlalchemy.models import TaskEvent
+        from flowvane.core.storage.sqlalchemy.models import TaskEvent
 
         columns = {c.name for c in TaskEvent.__table__.columns}
         expected = {
@@ -132,14 +132,14 @@ class TestTaskEventModel:
 
     def test_task_event_primary_key(self) -> None:
         """TaskEvent has event_id as primary key."""
-        from apflow.core.storage.sqlalchemy.models import TaskEvent
+        from flowvane.core.storage.sqlalchemy.models import TaskEvent
 
         pk_cols = [c.name for c in inspect(TaskEvent).primary_key]
         assert pk_cols == ["event_id"]
 
     def test_task_event_tablename(self) -> None:
         """TaskEvent uses correct table name."""
-        from apflow.core.storage.sqlalchemy.models import TaskEvent
+        from flowvane.core.storage.sqlalchemy.models import TaskEvent
 
         assert TaskEvent.__tablename__ == "apflow_task_events"
 
@@ -149,7 +149,7 @@ class TestTaskModelDistributedFields:
 
     def test_task_model_distributed_fields_exist(self) -> None:
         """TaskModel has all 6 distributed fields."""
-        from apflow.core.storage.sqlalchemy.models import TaskModel
+        from flowvane.core.storage.sqlalchemy.models import TaskModel
 
         columns = {c.name for c in TaskModel.__table__.columns}
         distributed_fields = {
@@ -164,7 +164,7 @@ class TestTaskModelDistributedFields:
 
     def test_task_model_distributed_fields_nullable(self) -> None:
         """TaskModel distributed fields are nullable (backward compatible)."""
-        from apflow.core.storage.sqlalchemy.models import TaskModel
+        from flowvane.core.storage.sqlalchemy.models import TaskModel
 
         nullable_fields = [
             "lease_id",
@@ -179,7 +179,7 @@ class TestTaskModelDistributedFields:
 
     def test_task_model_to_dict_includes_distributed_fields(self) -> None:
         """TaskModel.to_dict() includes distributed fields."""
-        from apflow.core.storage.sqlalchemy.models import TaskModel
+        from flowvane.core.storage.sqlalchemy.models import TaskModel
 
         task = TaskModel(id="test-1", name="test")
         data = task.to_dict()
@@ -192,7 +192,7 @@ class TestTaskModelDistributedFields:
 
     def test_task_model_default_values_includes_distributed_fields(self) -> None:
         """TaskModel.default_values() includes distributed fields."""
-        from apflow.core.storage.sqlalchemy.models import TaskModel
+        from flowvane.core.storage.sqlalchemy.models import TaskModel
 
         defaults = TaskModel().default_values()
         assert "lease_id" in defaults

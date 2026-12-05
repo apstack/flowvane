@@ -6,9 +6,9 @@ import asyncio
 import pytest
 from unittest.mock import AsyncMock, patch
 
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.types import TaskTreeNode
-from apflow.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.types import TaskTreeNode
+from flowvane.core.storage.sqlalchemy.models import TaskModel
 
 
 class TestTaskManager:
@@ -584,7 +584,7 @@ class TestResultErrorClassification:
 
     @pytest.mark.asyncio
     async def test_error_none_is_treated_as_success(self, sync_db_session):
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         task = await repo.create_task(name="t", user_id="u", status="in_progress")
@@ -602,7 +602,7 @@ class TestResultErrorClassification:
 
     @pytest.mark.asyncio
     async def test_truthy_error_is_treated_as_failure(self, sync_db_session):
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         task = await repo.create_task(name="t", user_id="u", status="in_progress")
@@ -639,8 +639,8 @@ class TestCircuitBreakerKeying:
 
     @pytest.mark.asyncio
     async def test_success_records_circuit_breaker_by_executor_id(self, sync_db_session):
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-        from apflow.durability.circuit_breaker import CircuitBreakerRegistry
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.durability.circuit_breaker import CircuitBreakerRegistry
 
         repo = TaskRepository(sync_db_session)
         task = await repo.create_task(
@@ -676,9 +676,9 @@ class TestCheckpointAndRetryDurability:
         get_checkpoint() — making checkpoint-on-retry permanently
         unreachable. (Review CRITICAL #30)
         """
-        from apflow.core.base import BaseTask
-        from apflow.core.extensions.decorators import executor_register
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.base import BaseTask
+        from flowvane.core.extensions.decorators import executor_register
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         @executor_register()
         class AlwaysFailsExecutor30(BaseTask):
@@ -717,9 +717,9 @@ class TestCheckpointAndRetryDurability:
         them — checkpoint data was only ever stuffed into an ad-hoc
         inputs["_checkpoint"] key. (Review CRITICAL #36)
         """
-        from apflow.core.base import BaseTask
-        from apflow.core.extensions.decorators import executor_register
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.base import BaseTask
+        from flowvane.core.extensions.decorators import executor_register
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         restored = {}
 
@@ -761,9 +761,9 @@ class TestCheckpointAndRetryDurability:
         """The default supports_checkpoint()=False must still gate the call —
         no regression for the (still far more common) non-checkpointing
         executors."""
-        from apflow.core.base import BaseTask
-        from apflow.core.extensions.decorators import executor_register
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.base import BaseTask
+        from flowvane.core.extensions.decorators import executor_register
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         calls = []
 

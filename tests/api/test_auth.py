@@ -1,4 +1,4 @@
-"""Tests for shared JWT auth on the REST face (apflow.api.auth).
+"""Tests for shared JWT auth on the REST face (flowvane.api.auth).
 
 Verifies the apcore-mcp AuthMiddleware wrapper gates module calls, accepts a
 valid Bearer token, and exempts public metadata paths and the HMAC webhook.
@@ -14,10 +14,10 @@ import jwt
 from apcore.registry.registry import Registry
 from starlette.testclient import TestClient
 
-from apflow.api.auth import apply_rest_auth, build_mcp_authenticator, resolve_verification_key
-from apflow.api.rest import build_rest_app
-from apflow.api.webhook import build_webhook_routes
-from apflow.core.config_manager import ConfigManager
+from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator, resolve_verification_key
+from flowvane.api.rest import build_rest_app
+from flowvane.api.webhook import build_webhook_routes
+from flowvane.core.config_manager import ConfigManager
 
 SECRET = "rest-auth-secret"
 
@@ -62,7 +62,7 @@ def test_webhook_is_exempt_from_jwt() -> None:
     # The webhook carries its own HMAC auth, so the JWT layer must let it through
     # untouched (no 401). Gateway execution is mocked to avoid DB access.
     with patch(
-        "apflow.scheduler.gateway.webhook.WebhookGateway.trigger_task",
+        "flowvane.scheduler.gateway.webhook.WebhookGateway.trigger_task",
         new=AsyncMock(return_value={"success": True, "status": "triggered"}),
     ):
         resp = _client().post("/webhook/trigger/t1")

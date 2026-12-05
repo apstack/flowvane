@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from apflow.core.utils.project_detection import (
+from flowvane.core.utils.project_detection import (
     get_project_data_dir,
     get_project_root,
     is_in_project_context,

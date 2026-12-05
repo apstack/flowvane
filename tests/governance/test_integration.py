@@ -12,15 +12,15 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.config import (
+from flowvane.core.config import (
     clear_config,
     set_governance_enabled,
     set_policy_engine,
 )
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.governance.budget import BudgetManager
-from apflow.governance.policy import CostPolicy, PolicyAction, PolicyEngine
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.governance.budget import BudgetManager
+from flowvane.governance.policy import CostPolicy, PolicyAction, PolicyEngine
 
 # --- Wiring: TaskExecutor builds governance components only when enabled ---
 
@@ -92,10 +92,10 @@ async def test_update_usage_accumulates_and_persists(sync_db_session):
 async def test_projection_only_usage_rejects_managed_accounting(
     sync_db_session: Session, managed: str
 ) -> None:
-    from apflow.durability.attempts import AttemptRecorder
-    from apflow.governance.usage import UsageRecorder
-    from apflow.governance.reporter import UsageReporter
-    from apflow.core.storage.sqlalchemy.models import UsageEvent
+    from flowvane.durability.attempts import AttemptRecorder
+    from flowvane.governance.usage import UsageRecorder
+    from flowvane.governance.reporter import UsageReporter
+    from flowvane.core.storage.sqlalchemy.models import UsageEvent
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="Managed usage", user_id="owner")
@@ -194,8 +194,8 @@ async def test_budget_exhausted_task_blocked_end_to_end(sync_db_session):
     between 'BudgetManager.check_budget returns not-allowed' and 'the execution
     path actually enforces it'.
     """
-    from apflow.core.execution.task_manager import TaskManager
-    from apflow.core.types import TaskTreeNode
+    from flowvane.core.execution.task_manager import TaskManager
+    from flowvane.core.types import TaskTreeNode
 
     repo = TaskRepository(sync_db_session)
     task_manager = TaskManager(

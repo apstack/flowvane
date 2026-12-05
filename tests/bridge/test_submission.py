@@ -3,15 +3,15 @@
 from typing import Any
 from pathlib import Path
 from sqlalchemy.orm import Session
-from apflow.core.types import TaskTreeNode
+from flowvane.core.types import TaskTreeNode
 
 import pytest
 from apcore import Context, Identity
 from apcore.errors import ModuleError
 
-from apflow.bridge.task_modules import TaskCreateModule, TaskCreateTreeModule
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.bridge.task_modules import TaskCreateModule, TaskCreateTreeModule
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @pytest.mark.asyncio
@@ -75,8 +75,8 @@ def test_concurrent_create_commits_one_tree_and_one_receipt(tmp_path: Path) -> N
     from threading import Barrier
     from sqlalchemy import create_engine, select, func
     from sqlalchemy.orm import sessionmaker
-    from apflow.core.execution.submission import create_with_receipt
-    from apflow.core.storage.sqlalchemy.models import Base, SubmissionReceipt, TaskModel
+    from flowvane.core.execution.submission import create_with_receipt
+    from flowvane.core.storage.sqlalchemy.models import Base, SubmissionReceipt, TaskModel
 
     engine = create_engine(f"sqlite:///{tmp_path / 'concurrent-create.db'}")
     Base.metadata.create_all(engine)

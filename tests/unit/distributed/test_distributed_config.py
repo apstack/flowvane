@@ -11,7 +11,7 @@ class TestDistributedConfigDefaults:
 
     def test_defaults(self) -> None:
         """DistributedConfig has correct defaults."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig()
         assert config.enabled is False
@@ -29,7 +29,7 @@ class TestDistributedConfigDefaults:
 
     def test_custom_values(self) -> None:
         """DistributedConfig accepts custom values."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(
             enabled=True,
@@ -48,7 +48,7 @@ class TestDistributedConfigFromEnv:
 
     def test_from_env_disabled_by_default(self) -> None:
         """from_env() returns disabled config when env vars not set."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         with patch.dict(os.environ, {}, clear=True):
             config = DistributedConfig.from_env()
@@ -56,7 +56,7 @@ class TestDistributedConfigFromEnv:
 
     def test_from_env_enabled(self) -> None:
         """from_env() reads APFLOW_CLUSTER_ENABLED."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         env = {
             "APFLOW_CLUSTER_ENABLED": "true",
@@ -71,7 +71,7 @@ class TestDistributedConfigFromEnv:
 
     def test_scheduling_disabled_by_default(self) -> None:
         """Leader-side scheduling is off unless explicitly enabled."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         assert DistributedConfig().scheduling_enabled is False
         with patch.dict(os.environ, {}, clear=True):
@@ -79,7 +79,7 @@ class TestDistributedConfigFromEnv:
 
     def test_from_env_scheduling_enabled(self) -> None:
         """from_env() reads APFLOW_CLUSTER_SCHEDULING and the scheduler poll interval."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         env = {
             "APFLOW_CLUSTER_SCHEDULING": "true",
@@ -92,7 +92,7 @@ class TestDistributedConfigFromEnv:
 
     def test_from_env_numeric_values(self) -> None:
         """from_env() reads numeric configuration."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         env = {
             "APFLOW_CLUSTER_ENABLED": "true",
@@ -110,7 +110,7 @@ class TestDistributedConfigValidation:
 
     def test_valid_roles(self) -> None:
         """validate_and_initialize() accepts valid node roles."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         for role in ("auto", "leader", "worker", "observer"):
             config = DistributedConfig(node_role=role)
@@ -118,7 +118,7 @@ class TestDistributedConfigValidation:
 
     def test_rejects_invalid_role(self) -> None:
         """validate_and_initialize() raises ValueError for invalid node_role."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(node_role="invalid_role")
         with pytest.raises(ValueError, match="node_role"):
@@ -126,7 +126,7 @@ class TestDistributedConfigValidation:
 
     def test_rejects_negative_intervals(self) -> None:
         """validate_and_initialize() raises ValueError for non-positive intervals."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(heartbeat_interval_seconds=-1)
         with pytest.raises(ValueError, match="heartbeat_interval_seconds"):
@@ -134,7 +134,7 @@ class TestDistributedConfigValidation:
 
     def test_rejects_zero_lease_duration(self) -> None:
         """validate_and_initialize() raises ValueError for zero lease duration."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(lease_duration_seconds=0)
         with pytest.raises(ValueError, match="lease_duration_seconds"):
@@ -142,7 +142,7 @@ class TestDistributedConfigValidation:
 
     def test_enabled_requires_node_id_generated(self) -> None:
         """validate_and_initialize() auto-generates node_id if enabled and node_id is None."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(enabled=True, node_id=None)
         config.validate_and_initialize()
@@ -155,11 +155,11 @@ class TestDistributedConfigRegistry:
 
     def test_get_set_distributed_config(self) -> None:
         """get_distributed_config / set_distributed_config round-trip works."""
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(enabled=True, node_id="test-node")
 
-        from apflow.core.config.registry import (
+        from flowvane.core.config.registry import (
             get_distributed_config,
             set_distributed_config,
         )
@@ -171,7 +171,7 @@ class TestDistributedConfigRegistry:
 
     def test_get_distributed_config_returns_default(self) -> None:
         """get_distributed_config() returns disabled config when not set."""
-        from apflow.core.config.registry import (
+        from flowvane.core.config.registry import (
             _get_registry,
             get_distributed_config,
         )
@@ -189,7 +189,7 @@ class TestIsPostgresql:
 
     def test_postgresql_dialect_returns_true(self) -> None:
         """is_postgresql returns True for postgresql dialect."""
-        from apflow.core.distributed.config import is_postgresql
+        from flowvane.core.distributed.config import is_postgresql
 
         session = MagicMock()
         session.get_bind.return_value.dialect.name = "postgresql"
@@ -197,7 +197,7 @@ class TestIsPostgresql:
 
     def test_sqlite_dialect_returns_false(self) -> None:
         """is_postgresql returns False for sqlite dialect."""
-        from apflow.core.distributed.config import is_postgresql
+        from flowvane.core.distributed.config import is_postgresql
 
         session = MagicMock()
         session.get_bind.return_value.dialect.name = "sqlite"
@@ -210,7 +210,7 @@ class TestLeaderTimingValidation:
     """
 
     def test_renew_not_less_than_lease_raises(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(
             enabled=True,
@@ -222,7 +222,7 @@ class TestLeaderTimingValidation:
             config.validate_and_initialize()
 
     def test_renew_equal_to_lease_raises(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(
             enabled=True,
@@ -234,7 +234,7 @@ class TestLeaderTimingValidation:
             config.validate_and_initialize()
 
     def test_renew_less_than_lease_ok(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(
             enabled=True,
@@ -253,14 +253,14 @@ class TestSchedulerPollIntervalValidation:
     """
 
     def test_rejects_zero_scheduler_poll_interval(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(scheduler_poll_interval_seconds=0)
         with pytest.raises(ValueError, match="scheduler_poll_interval_seconds"):
             config.validate_and_initialize()
 
     def test_rejects_negative_scheduler_poll_interval(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(scheduler_poll_interval_seconds=-5)
         with pytest.raises(ValueError, match="scheduler_poll_interval_seconds"):
@@ -276,7 +276,7 @@ class TestNodeHealthThresholdValidation:
     """
 
     def test_dead_threshold_not_greater_than_stale_raises(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(
             node_stale_threshold_seconds=120,
@@ -286,7 +286,7 @@ class TestNodeHealthThresholdValidation:
             config.validate_and_initialize()
 
     def test_dead_threshold_equal_to_stale_raises(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(
             node_stale_threshold_seconds=30,
@@ -296,7 +296,7 @@ class TestNodeHealthThresholdValidation:
             config.validate_and_initialize()
 
     def test_dead_threshold_greater_than_stale_ok(self) -> None:
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         config = DistributedConfig(
             node_stale_threshold_seconds=30,

@@ -8,10 +8,10 @@ from typing import Any, cast
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.core.execution.runs import RunService
-from apflow.bridge.execution_modules import RunRetryModule, RunGetModule
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.execution.runs import RunService
+from flowvane.bridge.execution_modules import RunRetryModule, RunGetModule
 from apcore import Context, Identity
 from apcore.errors import ModuleError
 
@@ -108,7 +108,7 @@ async def test_retry_and_read_deny_another_owner(sync_db_session: Session) -> No
 
 @pytest.mark.asyncio
 async def test_terminal_run_and_reused_snapshot_are_immutable(sync_db_session: Session) -> None:
-    from apflow.core.execution.errors import ValidationError
+    from flowvane.core.execution.errors import ValidationError
 
     repository, identifiers = await _failed_run(sync_db_session)
     with pytest.raises(ValidationError, match="Historical"):
@@ -129,7 +129,7 @@ async def test_frozen_result_is_independent_of_later_source_changes(
     sync_db_session: Session,
 ) -> None:
     from sqlalchemy import update
-    from apflow.core.storage.sqlalchemy.models import TaskModel
+    from flowvane.core.storage.sqlalchemy.models import TaskModel
 
     repository, identifiers = await _failed_run(sync_db_session)
     receipt = await RunRetryModule(repository).execute(
@@ -148,7 +148,7 @@ async def test_frozen_result_is_independent_of_later_source_changes(
 @pytest.mark.asyncio
 async def test_unknown_outcome_requires_admin_replay_evidence(sync_db_session: Session) -> None:
     from sqlalchemy import update
-    from apflow.core.storage.sqlalchemy.models import WorkflowRun
+    from flowvane.core.storage.sqlalchemy.models import WorkflowRun
 
     repository, identifiers = await _failed_run(sync_db_session)
     sync_db_session.execute(
@@ -203,7 +203,7 @@ async def test_targeted_retry_excludes_unrelated_work(sync_db_session: Session) 
 @pytest.mark.asyncio
 async def test_retry_uses_accepted_input_snapshot(sync_db_session: Session) -> None:
     from sqlalchemy import update
-    from apflow.core.storage.sqlalchemy.models import TaskModel
+    from flowvane.core.storage.sqlalchemy.models import TaskModel
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="Root", inputs={"input": "original"})
@@ -254,7 +254,7 @@ async def test_retry_rolls_back_new_nodes_when_run_creation_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from sqlalchemy import select, func
-    from apflow.core.storage.sqlalchemy.models import TaskModel, WorkflowRun, SubmissionReceipt
+    from flowvane.core.storage.sqlalchemy.models import TaskModel, WorkflowRun, SubmissionReceipt
 
     repository, identifiers = await _failed_run(sync_db_session)
 
@@ -275,7 +275,7 @@ async def test_retry_rolls_back_new_nodes_when_run_creation_fails(
 async def test_accepted_run_definition_is_immutable_and_late_billing_allowed(
     sync_db_session: Session,
 ) -> None:
-    from apflow.core.execution.errors import ValidationError
+    from flowvane.core.execution.errors import ValidationError
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="Accepted")
@@ -301,8 +301,8 @@ async def test_accepted_run_definition_is_immutable_and_late_billing_allowed(
     "field", ["definition_snapshot", "definition_hash", "status", "retry_of_run_id"]
 )
 async def test_run_history_cannot_be_rewritten(sync_db_session: Session, field: str) -> None:
-    from apflow.core.execution.errors import ValidationError
-    from apflow.core.storage.sqlalchemy.models import WorkflowRun
+    from flowvane.core.execution.errors import ValidationError
+    from flowvane.core.storage.sqlalchemy.models import WorkflowRun
 
     _, identifiers = await _failed_run(sync_db_session)
     run = sync_db_session.get(WorkflowRun, identifiers[0])
@@ -318,7 +318,7 @@ def test_concurrent_retry_commits_one_new_run(tmp_path: "Path") -> None:
     from concurrent.futures import ThreadPoolExecutor
     from sqlalchemy import create_engine, select, func
     from sqlalchemy.orm import sessionmaker
-    from apflow.core.storage.sqlalchemy.models import Base, TaskModel, WorkflowRun
+    from flowvane.core.storage.sqlalchemy.models import Base, TaskModel, WorkflowRun
 
     engine = create_engine(f"sqlite:///{tmp_path / 'retry-race.db'}")
     Base.metadata.create_all(engine)
@@ -426,7 +426,7 @@ async def test_accepted_run_protects_node_identity_and_execution_policy(
     field: str,
     value: Any,
 ) -> None:
-    from apflow.core.execution.errors import ValidationError
+    from flowvane.core.execution.errors import ValidationError
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="Accepted policy")
@@ -465,8 +465,8 @@ async def test_retry_enrolls_legacy_failed_tree_without_resetting_history(
 async def test_core_retry_requires_administrator_for_uncertain_replay(
     sync_db_session: Session,
 ) -> None:
-    from apflow.core.execution.run_retry import retry_run
-    from apflow.core.storage.sqlalchemy.models import WorkflowRun
+    from flowvane.core.execution.run_retry import retry_run
+    from flowvane.core.storage.sqlalchemy.models import WorkflowRun
     from sqlalchemy import update
 
     repository, identifiers = await _failed_run(sync_db_session)
@@ -528,7 +528,7 @@ async def test_targeted_retry_includes_dependencies_of_structural_ancestors(
 async def test_managed_run_cannot_gain_existing_unmanaged_child(
     sync_db_session: Session, terminal: bool
 ) -> None:
-    from apflow.core.execution.errors import ValidationError
+    from flowvane.core.execution.errors import ValidationError
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="Managed", status="failed" if terminal else "pending")
@@ -566,7 +566,7 @@ async def test_retry_checks_unknown_physical_invocation_without_task_error_proje
     sync_db_session: Session, invocation_status: str
 ) -> None:
     from datetime import datetime, timezone
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="Legacy failure", user_id="alice", status="failed")
@@ -607,8 +607,8 @@ async def test_retry_checks_unknown_physical_invocation_without_task_error_proje
 async def test_run_admission_between_read_and_update_preserves_definition(
     sync_db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apflow.core.execution.errors import ValidationError
-    from apflow.core.storage.sqlalchemy.models import WorkflowRun
+    from flowvane.core.execution.errors import ValidationError
+    from flowvane.core.storage.sqlalchemy.models import WorkflowRun
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="Accepted definition", inputs={"value": "original"})

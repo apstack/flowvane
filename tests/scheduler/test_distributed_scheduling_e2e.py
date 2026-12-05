@@ -15,11 +15,11 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from apflow.core.config import get_task_model_class
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.storage.sqlalchemy.models import TaskOriginType
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.scheduler.internal import InternalScheduler
+from flowvane.core.config import get_task_model_class
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.storage.sqlalchemy.models import TaskOriginType
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.scheduler.internal import InternalScheduler
 
 
 def _test_db_url() -> str | None:
@@ -45,11 +45,11 @@ def _make_worker(node_id: str, task_executor=None):
     against Postgres. task_executor defaults to the real single-task executor;
     pass a stub to observe whether execution was actually reached.
     """
-    from apflow.core.distributed.config import DistributedConfig
-    from apflow.core.distributed.idempotency import IdempotencyManager
-    from apflow.core.distributed.lease_manager import LeaseManager
-    from apflow.core.distributed.node_registry import NodeRegistry
-    from apflow.core.distributed.worker import WorkerRuntime
+    from flowvane.core.distributed.config import DistributedConfig
+    from flowvane.core.distributed.idempotency import IdempotencyManager
+    from flowvane.core.distributed.lease_manager import LeaseManager
+    from flowvane.core.distributed.node_registry import NodeRegistry
+    from flowvane.core.distributed.worker import WorkerRuntime
 
     url = _test_db_url()
     assert url is not None  # guarded by pytestmark skipif

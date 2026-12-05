@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.base import BaseTask
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.core.types import TaskTreeNode
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.types import TaskTreeNode
 
 
 class PayloadExecutor(BaseTask):

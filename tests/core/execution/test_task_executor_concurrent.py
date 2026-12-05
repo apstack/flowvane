@@ -8,9 +8,9 @@ These tests verify that:
 
 import pytest
 
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.types import TaskTreeNode
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.types import TaskTreeNode
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 class TestTaskExecutorConcurrentProtection:

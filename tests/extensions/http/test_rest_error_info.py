@@ -5,8 +5,8 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from apflow.core.execution.errors import NetworkError
-from apflow.extensions.http.rest_executor import RestExecutor
+from flowvane.core.execution.errors import NetworkError
+from flowvane.extensions.http.rest_executor import RestExecutor
 
 
 @pytest.mark.asyncio
@@ -56,7 +56,7 @@ async def test_read_timeout_keeps_unknown_delivery(
 
 @pytest.mark.asyncio
 async def test_api_failure_preserves_http_error_info(monkeypatch: pytest.MonkeyPatch) -> None:
-    from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
 
     monkeypatch.setenv("APFLOW_REST_ALLOW_PRIVATE_URLS", "1")
     client = httpx.AsyncClient(

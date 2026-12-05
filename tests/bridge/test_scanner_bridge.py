@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from apflow.bridge.scanner_bridge import _create_adapter_from_metadata, discover_executor_modules
+from flowvane.bridge.scanner_bridge import _create_adapter_from_metadata, discover_executor_modules
 
 
 class TestDiscoverExecutorModules:

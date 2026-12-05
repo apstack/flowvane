@@ -1,7 +1,7 @@
 """Tests for retry module"""
 
 import pytest
-from apflow.durability.retry import BackoffStrategy, RetryManager, RetryPolicy
+from flowvane.durability.retry import BackoffStrategy, RetryManager, RetryPolicy
 
 
 class TestRetryPolicyDefaults:

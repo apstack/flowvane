@@ -13,15 +13,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from apflow.core.storage.factory import (
+from flowvane.core.storage.factory import (
     SessionPoolManager,
     create_task_tree_session,
     get_session_pool_manager,
     reset_session_pool_manager,
     SessionLimitExceeded,
 )
-from apflow.core.storage.sqlalchemy.models import Base, TaskModel
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.storage.sqlalchemy.models import Base, TaskModel
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 class TestSessionPoolManager:
@@ -320,9 +320,9 @@ class TestSessionPoolWithTaskExecutor:
     async def test_task_executor_with_task_tree_session(self, tmp_path):
         """Test TaskExecutor.execute_task_tree() with TaskTreeSession"""
         import uuid
-        from apflow.core.execution.task_executor import TaskExecutor
-        from apflow.core.types import TaskTreeNode
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.execution.task_executor import TaskExecutor
+        from flowvane.core.types import TaskTreeNode
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         db_path = tmp_path / "test.db"
         connection_string = f"sqlite:///{db_path}"
@@ -330,7 +330,7 @@ class TestSessionPoolWithTaskExecutor:
 
         # Create tables and a task in the database
         # Re-import TaskModel to ensure we use the latest clean version
-        from apflow.core.storage.sqlalchemy.models import TaskModel as CleanTaskModel
+        from flowvane.core.storage.sqlalchemy.models import TaskModel as CleanTaskModel
 
         async with create_task_tree_session(connection_string=connection_string) as session:
             assert isinstance(session, Session)
@@ -369,8 +369,8 @@ class TestSessionPoolWithTaskExecutor:
     async def test_concurrent_task_tree_execution(self, tmp_path):
         """Test concurrent execution of multiple task trees"""
         import uuid
-        from apflow.core.execution.task_executor import TaskExecutor
-        from apflow.core.types import TaskTreeNode
+        from flowvane.core.execution.task_executor import TaskExecutor
+        from flowvane.core.types import TaskTreeNode
 
         db_path = tmp_path / "test.db"
         connection_string = f"sqlite:///{db_path}"
@@ -430,7 +430,7 @@ class TestSessionPoolWithTaskExecutor:
     async def test_session_isolation_between_task_trees(self, tmp_path):
         """Test that different task trees use isolated sessions"""
         import uuid
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         db_path = tmp_path / "test.db"
         connection_string = f"sqlite:///{db_path}"
@@ -471,8 +471,8 @@ class TestSessionPoolWithTaskExecutor:
     async def test_concurrent_execution_with_session_limit(self, tmp_path, monkeypatch):
         """Test concurrent execution respects session limit"""
         import uuid
-        from apflow.core.execution.task_executor import TaskExecutor
-        from apflow.core.types import TaskTreeNode
+        from flowvane.core.execution.task_executor import TaskExecutor
+        from flowvane.core.types import TaskTreeNode
 
         # Set a low session limit
         monkeypatch.setenv("APFLOW_MAX_SESSIONS", "2")
@@ -539,12 +539,12 @@ class TestSessionPoolWithTaskExecutor:
     async def test_concurrent_execution_no_data_conflicts(self, tmp_path):
         """Test that concurrent executions don't cause data conflicts"""
         import uuid
-        from apflow.core.execution.task_executor import TaskExecutor
-        from apflow.core.types import TaskTreeNode
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.execution.task_executor import TaskExecutor
+        from flowvane.core.types import TaskTreeNode
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         # Use default TaskModel - setup_method already ensures clean metadata
-        from apflow.core.storage.sqlalchemy.models import (
+        from flowvane.core.storage.sqlalchemy.models import (
             TaskModel as CleanTaskModel,
         )
 
@@ -606,8 +606,8 @@ class TestSessionPoolWithTaskExecutor:
     async def test_session_cleanup_after_execution(self, tmp_path):
         """Test that sessions are properly cleaned up after execution"""
         import uuid
-        from apflow.core.execution.task_executor import TaskExecutor
-        from apflow.core.types import TaskTreeNode
+        from flowvane.core.execution.task_executor import TaskExecutor
+        from flowvane.core.types import TaskTreeNode
 
         db_path = tmp_path / "test.db"
         connection_string = f"sqlite:///{db_path}"
@@ -618,7 +618,7 @@ class TestSessionPoolWithTaskExecutor:
 
         # Create tables and a task in the database
         # Re-import TaskModel to ensure we use the latest clean version
-        from apflow.core.storage.sqlalchemy.models import TaskModel as CleanTaskModel
+        from flowvane.core.storage.sqlalchemy.models import TaskModel as CleanTaskModel
 
         async with create_task_tree_session(connection_string=connection_string) as session:
             assert isinstance(session, Session)

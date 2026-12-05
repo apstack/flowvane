@@ -10,9 +10,9 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.storage.sqlalchemy.models import TaskOriginType
-from apflow.core.types import TaskTreeNode
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.storage.sqlalchemy.models import TaskOriginType
+from flowvane.core.types import TaskTreeNode
 
 
 def _creator() -> TaskCreator:

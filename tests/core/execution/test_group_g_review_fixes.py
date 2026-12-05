@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from apflow.core.execution.streaming_callbacks import StreamingCallbacks
+from flowvane.core.execution.streaming_callbacks import StreamingCallbacks
 
 
 class TestStreamingTaskRetention:
@@ -32,10 +32,10 @@ class TestExecutorRegistryRemoved:
 
     def test_module_import_fails(self) -> None:
         with pytest.raises(ModuleNotFoundError):
-            __import__("apflow.core.execution.executor_registry")
+            __import__("flowvane.core.execution.executor_registry")
 
     def test_attribute_removed_from_package(self) -> None:
-        import apflow.core.execution as execution_pkg
+        import flowvane.core.execution as execution_pkg
 
         with pytest.raises(AttributeError):
             _ = execution_pkg.ExecutorRegistry

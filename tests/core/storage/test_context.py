@@ -11,19 +11,19 @@ from unittest.mock import patch, MagicMock
 from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apflow.core.storage.context import (
+from flowvane.core.storage.context import (
     with_db_session_context,
     get_request_session,
     set_request_session,
     clear_request_session,
 )
-from apflow.core.storage.factory import (
+from flowvane.core.storage.factory import (
     get_default_session,
     reset_default_session,
     reset_session_pool_manager,
 )
-from apflow.core.storage.sqlalchemy.models import Base, TaskModel
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.storage.sqlalchemy.models import Base, TaskModel
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 class TestWithDbSessionContext:
@@ -45,7 +45,7 @@ class TestWithDbSessionContext:
 
     def _ensure_clean_metadata(self):
         """Ensure Base.metadata is clean"""
-        from apflow.core.storage.sqlalchemy.models import TASK_TABLE_NAME
+        from flowvane.core.storage.sqlalchemy.models import TASK_TABLE_NAME
 
         if TASK_TABLE_NAME in Base.metadata.tables:
             table = Base.metadata.tables[TASK_TABLE_NAME]
@@ -62,7 +62,7 @@ class TestWithDbSessionContext:
         connection_string = f"sqlite:///{db_path}"
 
         # Create tables first
-        from apflow.core.storage.factory import create_session
+        from flowvane.core.storage.factory import create_session
 
         test_session = create_session(connection_string=connection_string)
         assert isinstance(test_session, Session)
@@ -73,7 +73,7 @@ class TestWithDbSessionContext:
         # Use AsyncMock for proper async context manager support
         from unittest.mock import AsyncMock
 
-        with patch("apflow.core.storage.context.create_pooled_session") as mock_create_pooled:
+        with patch("flowvane.core.storage.context.create_pooled_session") as mock_create_pooled:
             mock_session = MagicMock(spec=Session)
             mock_context = AsyncMock()
             mock_context.__aenter__.return_value = mock_session
@@ -96,7 +96,7 @@ class TestWithDbSessionContext:
         default_session = get_default_session()
 
         # Verify that get_default_session is used when use_pool=False
-        with patch("apflow.core.storage.context.get_default_session") as mock_get_default:
+        with patch("flowvane.core.storage.context.get_default_session") as mock_get_default:
             mock_get_default.return_value = default_session
 
             async with with_db_session_context(use_pool=False) as session:
@@ -138,7 +138,7 @@ class TestWithDbSessionContext:
         connection_string = f"sqlite:///{db_path}"
 
         # Create tables first
-        from apflow.core.storage.factory import create_session
+        from flowvane.core.storage.factory import create_session
 
         test_session = create_session(connection_string=connection_string)
         assert isinstance(test_session, Session)
@@ -193,7 +193,7 @@ class TestWithDbSessionContext:
         connection_string = f"sqlite:///{db_path}"
 
         # Create tables first
-        from apflow.core.storage.factory import create_session
+        from flowvane.core.storage.factory import create_session
 
         test_session = create_session(connection_string=connection_string)
         assert isinstance(test_session, Session)
@@ -239,7 +239,7 @@ class TestWithDbSessionContext:
         task_id = f"test-task-loop-{uuid.uuid4().hex[:8]}"
 
         # Create tables first
-        from apflow.core.storage.factory import create_session
+        from flowvane.core.storage.factory import create_session
 
         test_session = create_session(connection_string=connection_string)
         assert isinstance(test_session, Session)
@@ -277,7 +277,7 @@ class TestWithDbSessionContext:
         connection_string = f"sqlite:///{db_path}"
 
         # Create tables first
-        from apflow.core.storage.factory import create_session
+        from flowvane.core.storage.factory import create_session
 
         test_session = create_session(connection_string=connection_string)
         assert isinstance(test_session, Session)

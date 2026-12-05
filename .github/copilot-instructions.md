@@ -1,7 +1,7 @@
 # High-Quality Code Specification – Simplicity, Readability, and Maintainability First
 
 ## Project Overview
-The core of `apflow` is **task orchestration and execution specifications**. It provides a unified task orchestration framework that supports execution of multiple task types.
+FlowVane provides a unified framework for **task orchestration and execution**. The Python package is `flowvane`.
 
 ## Core Principles
 - Prioritize **simplicity, readability, and maintainability** above all.

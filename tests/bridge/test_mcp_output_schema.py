@@ -7,8 +7,8 @@ import pytest
 from apcore import Context, Registry
 from jsonschema.validators import validator_for
 
-from apflow.bridge.protocol import ApflowMCP
-from apflow.core.config_manager import get_config_manager
+from flowvane.bridge.protocol import ApflowMCP
+from flowvane.core.config_manager import get_config_manager
 
 
 def _public_contract(
@@ -232,7 +232,7 @@ def test_mcp_public_schema_resolves_embedded_resources_in_their_own_scope() -> N
 
 
 def test_mcp_public_schema_rejects_unresolved_references_without_retrieving_them() -> None:
-    from apflow.bridge.output_schema import public_output_schema
+    from flowvane.bridge.output_schema import public_output_schema
 
     with pytest.raises(ValueError, match="unresolved reference"):
         public_output_schema({"type": "object", "properties": {"value": {"$ref": "#/missing"}}})

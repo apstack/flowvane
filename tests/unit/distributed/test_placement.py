@@ -2,8 +2,8 @@
 
 from datetime import datetime, timezone
 
-from apflow.core.distributed.placement import PlacementEngine, PlacementResult
-from apflow.core.storage.sqlalchemy.models import DistributedNode
+from flowvane.core.distributed.placement import PlacementEngine, PlacementResult
+from flowvane.core.storage.sqlalchemy.models import DistributedNode
 
 
 def _make_node(

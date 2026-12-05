@@ -1,11 +1,11 @@
 """Tests for core/extensions/executor_metadata.py"""
 
-from apflow.core.extensions import get_registry
-from apflow.core.extensions.executor_metadata import (
+from flowvane.core.extensions import get_registry
+from flowvane.core.extensions.executor_metadata import (
     get_all_executor_metadata,
     get_executor_metadata,
 )
-from apflow.core.extensions.types import ExtensionCategory
+from flowvane.core.extensions.types import ExtensionCategory
 
 
 def setup_function():

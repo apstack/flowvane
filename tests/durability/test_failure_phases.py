@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.execution.errors import ValidationError
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.core.types import TaskTreeNode
-from apflow.durability.circuit_breaker import CircuitBreakerConfig, CircuitBreakerRegistry
-from apflow.governance.budget import BudgetManager
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.types import TaskTreeNode
+from flowvane.durability.circuit_breaker import CircuitBreakerConfig, CircuitBreakerRegistry
+from flowvane.governance.budget import BudgetManager
 
 
 @pytest.mark.asyncio
@@ -55,7 +55,7 @@ async def test_tree_dependency_check_failure_has_safe_structured_metadata(
     manager = TaskManager(sync_db_session, pre_hooks=[], post_hooks=[])
     task = await manager.task_repository.create_task(name="Dependency check")
     with patch(
-        "apflow.core.execution.task_manager.are_dependencies_satisfied", new_callable=AsyncMock
+        "flowvane.core.execution.task_manager.are_dependencies_satisfied", new_callable=AsyncMock
     ) as check:
         check.side_effect = ValidationError("SYNTHETIC_SECRET")
         with pytest.raises(ValidationError):
@@ -74,7 +74,7 @@ async def test_dependent_trigger_fallback_retains_failure_origin(sync_db_session
     source = await manager.task_repository.create_task(name="Source", status="completed")
     consumer = await manager.task_repository.create_task(name="Consumer", parent_id=source.id)
     with patch(
-        "apflow.core.execution.task_manager.are_dependencies_satisfied",
+        "flowvane.core.execution.task_manager.are_dependencies_satisfied",
         new_callable=AsyncMock,
         return_value=True,
     ):

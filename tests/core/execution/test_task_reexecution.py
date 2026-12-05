@@ -7,10 +7,10 @@ from apcore.errors import ModuleError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from apflow.core.execution.run_retry import retry_run
-from apflow.core.execution.runs import RunService
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.execution.run_retry import retry_run
+from flowvane.core.execution.runs import RunService
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @pytest.mark.asyncio

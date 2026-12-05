@@ -13,13 +13,13 @@ from typing import Any, cast
 
 from sqlalchemy import String, Integer
 from sqlalchemy.orm import Mapped, mapped_column
-from apflow import (
+from flowvane import (
     set_task_model_class,
     get_task_model_class,
     task_model_register,
     clear_config,
 )
-from apflow.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.storage.sqlalchemy.models import TaskModel
 
 
 class TestTaskModelCustomization:
@@ -156,8 +156,8 @@ class TestCustomTaskModelWithRepository:
         Since SQLAlchemy's metadata.tables is immutable, we use a new Base instance
         for the custom model to avoid conflicts.
         """
-        from apflow.core.storage.sqlalchemy.models import TASK_TABLE_NAME
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.models import TASK_TABLE_NAME
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
         from sqlalchemy import String
         from sqlalchemy import text
 

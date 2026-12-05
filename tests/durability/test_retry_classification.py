@@ -5,14 +5,14 @@ import asyncio
 
 import pytest
 
-from apflow.core.execution.errors import (
+from flowvane.core.execution.errors import (
     AuthenticationError,
     ConfigurationError,
     ValidationError,
     execution_error_info,
     http_error_info,
 )
-from apflow.durability.retry import RetryManager, RetryPolicy
+from flowvane.durability.retry import RetryManager, RetryPolicy
 from apcore.errors import ModuleError
 
 
@@ -42,7 +42,7 @@ async def test_transient_http_envelope_retries_and_honors_retry_after() -> None:
         "error_info": http_error_info(503, "GET", retry_after="2"),
     }
     execute = AsyncMock(side_effect=[failure, {"result": "ok"}])
-    with patch("apflow.durability.retry.asyncio.sleep", new_callable=AsyncMock) as sleep:
+    with patch("flowvane.durability.retry.asyncio.sleep", new_callable=AsyncMock) as sleep:
         result = await RetryManager().execute_with_retry(
             "task", RetryPolicy(max_attempts=3, jitter=False), execute
         )
@@ -80,7 +80,7 @@ async def test_exhausted_envelope_preserves_final_error_and_partial_result() -> 
         "error_info": http_error_info(503, "GET"),
     }
     execute = AsyncMock(return_value=result)
-    with patch("apflow.durability.retry.asyncio.sleep", new_callable=AsyncMock):
+    with patch("flowvane.durability.retry.asyncio.sleep", new_callable=AsyncMock):
         assert (
             await RetryManager().execute_with_retry("task", RetryPolicy(max_attempts=2), execute)
             == result

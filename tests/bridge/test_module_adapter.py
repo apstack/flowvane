@@ -3,7 +3,7 @@
 from typing import Any, cast
 
 import pytest
-from apflow.bridge.module_adapter import ExecutableTaskModuleAdapter
+from flowvane.bridge.module_adapter import ExecutableTaskModuleAdapter
 
 
 class MockExecutor:

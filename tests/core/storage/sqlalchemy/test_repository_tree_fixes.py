@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from apflow.core.execution.errors import ValidationError
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 def _repo() -> TaskRepository:

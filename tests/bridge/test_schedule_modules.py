@@ -1,4 +1,4 @@
-"""Tests for the schedule.* apcore modules (apflow.bridge.schedule_modules)."""
+"""Tests for the schedule.* apcore modules (flowvane.bridge.schedule_modules)."""
 
 from types import SimpleNamespace
 from typing import Any
@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from apcore.errors import ModuleError
 
-from apflow.bridge.schedule_modules import (
+from flowvane.bridge.schedule_modules import (
     ScheduleCompleteModule,
     ScheduleDueModule,
     ScheduleExportICalModule,
@@ -18,7 +18,7 @@ from apflow.bridge.schedule_modules import (
 
 # ScheduleSetModule validates the schedule via ScheduleCalculator before writing;
 # patch it so tests don't depend on real cron/interval parsing.
-_CALC = "apflow.core.storage.sqlalchemy.schedule_calculator.ScheduleCalculator.calculate_next_run"
+_CALC = "flowvane.core.storage.sqlalchemy.schedule_calculator.ScheduleCalculator.calculate_next_run"
 
 
 def _task(**overrides: Any) -> SimpleNamespace:
@@ -212,7 +212,7 @@ async def test_schedule_trigger_executes_via_gateway() -> None:
     repo = AsyncMock()
     repo.get_task_by_id.return_value = _task()
     gateway_result = {"success": True, "status": "completed", "task_id": "t1"}
-    with patch("apflow.scheduler.gateway.webhook.WebhookGateway") as gateway_cls:
+    with patch("flowvane.scheduler.gateway.webhook.WebhookGateway") as gateway_cls:
         gateway_cls.return_value.trigger_task = AsyncMock(return_value=gateway_result)
         out = await ScheduleTriggerModule(repo).execute(
             {"task_id": "t1", "user_id": "u1", "async_execution": True}
@@ -231,7 +231,7 @@ async def test_schedule_trigger_missing_task_raises_keyerror() -> None:
     # execution fails (which is a valid success=False gateway result).
     repo = AsyncMock()
     repo.get_task_by_id.return_value = None
-    with patch("apflow.scheduler.gateway.webhook.WebhookGateway") as gateway_cls:
+    with patch("flowvane.scheduler.gateway.webhook.WebhookGateway") as gateway_cls:
         with pytest.raises(ModuleError):
             await ScheduleTriggerModule(repo).execute({"task_id": "x"})
     gateway_cls.return_value.trigger_task.assert_not_called()
@@ -245,7 +245,7 @@ async def test_schedule_trigger_requires_task_id() -> None:
 
 @pytest.mark.asyncio
 async def test_schedule_export_ical_returns_feed() -> None:
-    with patch("apflow.scheduler.gateway.ical.ICalExporter") as exporter_cls:
+    with patch("flowvane.scheduler.gateway.ical.ICalExporter") as exporter_cls:
         exporter_cls.return_value.export_tasks = AsyncMock(
             return_value="BEGIN:VCALENDAR\nEND:VCALENDAR"
         )

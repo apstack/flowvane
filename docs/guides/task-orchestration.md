@@ -113,7 +113,7 @@ mixed = await task_creator.from_mixed(
 ## Custom Executors
 
 ```python
-from apflow.adapters.function_executor import function_executor
+from flowvane.adapters.function_executor import function_executor
 
 @function_executor(
     id="call_api",

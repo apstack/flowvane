@@ -13,8 +13,8 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from apflow.core.storage.sqlalchemy.models import TaskModel, ScheduleType
-from apflow.core.storage.sqlalchemy.schedule_calculator import ScheduleCalculator
+from flowvane.core.storage.sqlalchemy.models import TaskModel, ScheduleType
+from flowvane.core.storage.sqlalchemy.schedule_calculator import ScheduleCalculator
 
 
 class TestScheduleType:
@@ -202,7 +202,7 @@ class TestScheduleCalculatorCron:
 
         with patch.dict("sys.modules", {"croniter": None}):
             # Force reimport to trigger ImportError
-            import apflow.core.storage.sqlalchemy.schedule_calculator as calc_module
+            import flowvane.core.storage.sqlalchemy.schedule_calculator as calc_module
 
             # Save original function
             original_func = calc_module.ScheduleCalculator._calculate_cron
@@ -563,7 +563,7 @@ class TestTaskModelSchedulingFields:
     @pytest.mark.asyncio
     async def test_task_model_scheduling_defaults(self, sync_db_session):
         """Test that scheduling fields have correct defaults"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         task = await repo.create_task(name="Test Task", user_id="test-user")
@@ -581,7 +581,7 @@ class TestTaskModelSchedulingFields:
     @pytest.mark.asyncio
     async def test_task_model_with_scheduling(self, sync_db_session):
         """Test creating a task with scheduling fields"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -620,7 +620,7 @@ class TestTaskModelSchedulingFields:
     @pytest.mark.asyncio
     async def test_task_model_update_scheduling(self, sync_db_session):
         """Test updating scheduling fields"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         task = await repo.create_task(name="Test Task", user_id="test-user")
@@ -711,7 +711,7 @@ class TestSchedulingAPISupport:
     @pytest.mark.asyncio
     async def test_create_task_with_scheduling_via_repository(self, sync_db_session):
         """Test creating a task with scheduling fields via repository"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -733,7 +733,7 @@ class TestSchedulingAPISupport:
     @pytest.mark.asyncio
     async def test_update_task_scheduling_via_repository(self, sync_db_session):
         """Test updating task scheduling fields via repository"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
         from datetime import datetime, timezone
 
         repo = TaskRepository(sync_db_session)
@@ -767,7 +767,7 @@ class TestSchedulingAPISupport:
     @pytest.mark.asyncio
     async def test_disable_scheduling_via_repository(self, sync_db_session):
         """Test disabling scheduling via repository update"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -799,7 +799,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_get_due_scheduled_tasks(self, sync_db_session):
         """Test getting tasks that are due for execution"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
         from datetime import datetime, timezone
 
         repo = TaskRepository(sync_db_session)
@@ -848,7 +848,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_get_due_scheduled_tasks_max_runs_check(self, sync_db_session):
         """Test that max_runs limit is respected"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
         from datetime import datetime, timezone
 
         repo = TaskRepository(sync_db_session)
@@ -889,7 +889,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_get_due_scheduled_tasks_completed_status(self, sync_db_session):
         """Test that completed tasks with active schedule are picked up for next run."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -917,7 +917,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_get_due_scheduled_tasks_failed_status(self, sync_db_session):
         """Test that failed tasks with active schedule are picked up for retry."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -944,7 +944,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_get_due_scheduled_tasks_excludes_running(self, sync_db_session):
         """Test that running/in_progress tasks are NOT picked up (avoid double-execution)."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -969,7 +969,7 @@ class TestSchedulingRepositoryMethods:
         self, sync_db_session
     ):
         """Test that mark_scheduled_task_running resets a completed parent and its children."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1009,7 +1009,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_mark_scheduled_task_running_always_resets_children(self, sync_db_session):
         """Test that mark_scheduled_task_running always resets children for clean re-execution."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1050,7 +1050,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_mark_scheduled_task_running_skips_in_progress(self, sync_db_session):
         """Test that mark_scheduled_task_running returns None for in_progress tasks."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1076,7 +1076,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_get_scheduled_tasks(self, sync_db_session):
         """Test listing all scheduled tasks"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1127,7 +1127,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_initialize_schedule(self, sync_db_session):
         """Test initializing next_run_at for a task"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1151,7 +1151,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_complete_scheduled_run(self, sync_db_session):
         """Test completing a scheduled run preserves execution state"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
         from datetime import datetime, timezone
 
         repo = TaskRepository(sync_db_session)
@@ -1191,7 +1191,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_complete_scheduled_run_max_runs_reached(self, sync_db_session):
         """Test that schedule is disabled when max_runs is reached"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
         from datetime import datetime, timezone
 
         repo = TaskRepository(sync_db_session)
@@ -1225,7 +1225,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_complete_scheduled_run_once_type(self, sync_db_session):
         """Test that 'once' schedule type is disabled after first run"""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
         from datetime import datetime, timezone
 
         repo = TaskRepository(sync_db_session)
@@ -1257,7 +1257,7 @@ class TestSchedulingRepositoryMethods:
         tasks.execute output). The reset happens later in mark_scheduled_task_running
         when the next run starts.
         """
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1335,7 +1335,7 @@ class TestSchedulingRepositoryMethods:
         be marked completed and schedule_enabled=False. Children are NOT reset
         because there will be no next run.
         """
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1391,7 +1391,7 @@ class TestSchedulingRepositoryMethods:
     @pytest.mark.asyncio
     async def test_complete_scheduled_run_preserves_result_for_solo_task(self, sync_db_session):
         """Test that execution state is preserved for tasks without children."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1431,7 +1431,7 @@ class TestSchedulingRepositoryMethods:
         If the task never reached the executor (e.g., exception before execute_task_tree),
         complete_scheduled_run should set status=failed as a fallback.
         """
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
 
@@ -1474,7 +1474,7 @@ class TestSchedulingMigration:
         # Import module with numeric prefix using spec
         migration_path = os.path.join(
             os.path.dirname(__file__),
-            "../../../../src/apflow/core/storage/migrations/002_add_scheduling_fields.py",
+            "../../../../src/flowvane/core/storage/migrations/002_add_scheduling_fields.py",
         )
         migration_path = os.path.abspath(migration_path)
 
@@ -1499,7 +1499,7 @@ class TestSchedulingMigration:
 
         migration_path = os.path.join(
             os.path.dirname(__file__),
-            "../../../../src/apflow/core/storage/migrations/002_add_scheduling_fields.py",
+            "../../../../src/flowvane/core/storage/migrations/002_add_scheduling_fields.py",
         )
         migration_path = os.path.abspath(migration_path)
 
@@ -1521,7 +1521,7 @@ class TestSchedulingMigration:
 
         migration_path = os.path.join(
             os.path.dirname(__file__),
-            "../../../../src/apflow/core/storage/migrations/002_add_scheduling_fields.py",
+            "../../../../src/flowvane/core/storage/migrations/002_add_scheduling_fields.py",
         )
         migration_path = os.path.abspath(migration_path)
 
@@ -1563,7 +1563,7 @@ class TestScheduledTaskStatusPersistence:
     @pytest.mark.asyncio
     async def test_complete_scheduled_run_preserves_execution_state(self, sync_db_session):
         """Verify that complete_scheduled_run does not mutate execution state."""
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         now = datetime.now(timezone.utc)
@@ -1625,7 +1625,7 @@ class TestScheduledTaskStatusPersistence:
         Previously (Bug 1), complete_scheduled_run would reset status to 'pending',
         causing identity map to return wrong status. Now it preserves execution state.
         """
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         now = datetime.now(timezone.utc)
@@ -1666,7 +1666,7 @@ class TestScheduledTaskStatusPersistence:
           4. Parent status reverts to 'in_progress' from DB
           5. _check_task_execution_preconditions skips 'in_progress' tasks
         """
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         now = datetime.now(timezone.utc)
@@ -1719,7 +1719,7 @@ class TestScheduledTaskStatusPersistence:
 
         This commits to DB, so expire_all() cannot discard it.
         """
-        from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
         repo = TaskRepository(sync_db_session)
         now = datetime.now(timezone.utc)

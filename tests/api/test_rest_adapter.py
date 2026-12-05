@@ -1,4 +1,4 @@
-"""Tests for the registry-driven REST adapter (apflow.api.rest)."""
+"""Tests for the registry-driven REST adapter (flowvane.api.rest)."""
 
 from datetime import datetime, timezone
 from collections.abc import AsyncIterator
@@ -10,7 +10,7 @@ from apcore import ModuleAnnotations
 from apcore.registry.registry import Registry
 from starlette.testclient import TestClient
 
-from apflow.api.rest import build_openapi, build_rest_app
+from flowvane.api.rest import build_openapi, build_rest_app
 
 
 class EchoModule:

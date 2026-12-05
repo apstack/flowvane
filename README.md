@@ -46,13 +46,13 @@ FlowVane gives AI agents an orchestration engine they can discover and invoke.
 python -m pip install .
 ```
 
-The distribution and primary command are named `flowvane`. Existing Python code continues to import `apflow`, and existing command lines can use the `apflow` alias. Upgrade from the legacy distribution in a fresh environment so the installed project owns the `apflow` import.
+Use `flowvane` for Python imports and the CLI. The legacy `apflow` command and top-level imports such as `from apflow import TaskManager` still work. Update submodule imports such as `apflow.app` to `flowvane.app`. Use a fresh environment when upgrading from the legacy `apflow` distribution so the new distribution owns both imports.
 
 ## Quick Start
 
 ```python
-from apflow import TaskManager, create_session
-from apflow.app import create_app
+from flowvane import TaskManager, create_session
+from flowvane.app import create_app
 
 # One line to bootstrap the full stack
 app = create_app()
@@ -60,7 +60,7 @@ app = create_app()
 # Start A2A server — AI agents can now discover and invoke orchestration
 from apcore_surfaces.a2a import serve
 from apcore import Executor
-from apflow.bridge.protocol import PublicExecutor
+from flowvane.bridge.protocol import PublicExecutor
 
 serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
 ```

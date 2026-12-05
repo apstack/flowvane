@@ -47,7 +47,7 @@ except ImportError:
 # NOTE: CrewAI and LLM extensions are NOT imported here to prevent background threads
 # They will be imported lazily when needed by specific tests
 try:
-    from apflow.extensions.http import RestExecutor  # noqa: F401
+    from flowvane.extensions.http import RestExecutor  # noqa: F401
 except ImportError:
     pass  # Extension not available, tests will handle this
 
@@ -58,7 +58,7 @@ except ImportError:
 #     pass  # Extension not available, tests will handle this
 
 try:
-    from apflow.extensions.core import AggregateResultsExecutor  # noqa: F401
+    from flowvane.extensions.core import AggregateResultsExecutor  # noqa: F401
 except ImportError:
     pass  # Extension not available, tests will handle this
 
@@ -71,14 +71,14 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
     create_async_engine,
     async_sessionmaker,
 )
-from apflow.core.storage.sqlalchemy.models import Base, TASK_TABLE_NAME  # noqa: E402
-from apflow.core.storage.factory import (  # noqa: E402
+from flowvane.core.storage.sqlalchemy.models import Base, TASK_TABLE_NAME  # noqa: E402
+from flowvane.core.storage.factory import (  # noqa: E402
     reset_default_session,
     set_default_session,
     is_postgresql_url,
     normalize_postgresql_url,
 )
-from apflow.logger import get_logger  # noqa: E402
+from flowvane.logger import get_logger  # noqa: E402
 
 logger = get_logger(__name__)
 
@@ -496,7 +496,7 @@ async def task_manager_with_session(async_db_session):
             task_manager, session = task_manager_with_session
             # Use both task_manager and session
     """
-    from apflow.core.execution.task_manager import TaskManager
+    from flowvane.core.execution.task_manager import TaskManager
 
     # Create TaskManager with async session
     task_manager = TaskManager(db=async_db_session, executor_instances={})
@@ -559,8 +559,8 @@ def ensure_executors_registered():
     The fixture explicitly re-registers executors using override=True to ensure
     they are available even if registry was cleared by previous tests.
     """
-    from apflow.core.extensions import get_registry
-    from apflow.core.extensions.types import ExtensionCategory
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.extensions.types import ExtensionCategory
 
     registry = get_registry()
 
@@ -599,7 +599,7 @@ def ensure_executors_registered():
     #     pass
 
     try:
-        from apflow.extensions.core import AggregateResultsExecutor
+        from flowvane.extensions.core import AggregateResultsExecutor
 
         ensure_registered(AggregateResultsExecutor, "aggregate_results_executor")
     except ImportError:
@@ -611,7 +611,7 @@ def ensure_executors_registered():
     # LLM will be imported lazily when needed by specific tests
     # This prevents background threads from running in all tests
     # try:
-    #     from apflow.extensions.llm import LLMExecutor
+    #     from flowvane.extensions.llm import LLMExecutor
     #     ensure_registered(LLMExecutor, "llm_executor")
     # except ImportError:
     #     pass
@@ -679,15 +679,15 @@ def use_test_db_session(sync_db_session, temp_db_path):
     # so that lazy imports (webhook.py, internal.py, ical.py) also resolve to the test session
     with (
         patch(
-            "apflow.core.storage.factory.create_pooled_session",
+            "flowvane.core.storage.factory.create_pooled_session",
             side_effect=mock_create_pooled_session,
         ),
         patch(
-            "apflow.core.execution.task_executor.create_pooled_session",
+            "flowvane.core.execution.task_executor.create_pooled_session",
             side_effect=mock_create_pooled_session,
         ),
         patch(
-            "apflow.core.storage.create_pooled_session",
+            "flowvane.core.storage.create_pooled_session",
             side_effect=mock_create_pooled_session,
         ),
     ):
@@ -823,7 +823,7 @@ def fresh_db_session(temp_db_path):
 @pytest.fixture(autouse=True)
 def mock_logger():
     """Mock logger for testing"""
-    with patch("apflow.logger.get_logger") as mock_logger:
+    with patch("flowvane.logger.get_logger") as mock_logger:
         logger = Mock()
         logger.info = Mock()
         logger.debug = Mock()
@@ -1084,7 +1084,7 @@ def _cleanup_all_global_state():
 
     # 2. Clean up Config registry
     try:
-        from apflow.core.config.registry import get_config
+        from flowvane.core.config.registry import get_config
 
         cm = get_config()
         cm.clear()
@@ -1093,7 +1093,7 @@ def _cleanup_all_global_state():
 
     # 3. Clean up Extension registry (both singleton and global instance)
     try:
-        from apflow.core.extensions.registry import ExtensionRegistry, _registry
+        from flowvane.core.extensions.registry import ExtensionRegistry, _registry
 
         # Reset singleton
         ExtensionRegistry._instance = None
@@ -1107,7 +1107,7 @@ def _cleanup_all_global_state():
         if hasattr(_registry, "_executor_classes"):
             _registry._executor_classes.clear()
         # Reset extensions loaded flag (imported as module-level, need to handle carefully)
-        import apflow.core.extensions.registry as registry_module
+        import flowvane.core.extensions.registry as registry_module
 
         registry_module._extensions_loaded = False
     except (ImportError, AttributeError):
@@ -1115,7 +1115,7 @@ def _cleanup_all_global_state():
 
     # 3a. Clean up extension manager's loaded extensions tracking
     try:
-        from apflow.core.extensions.manager import _loaded_extensions
+        from flowvane.core.extensions.manager import _loaded_extensions
 
         _loaded_extensions.clear()
     except (ImportError, AttributeError):
@@ -1123,7 +1123,7 @@ def _cleanup_all_global_state():
 
     # 4. Clean up TaskExecutor singleton
     try:
-        from apflow.core.execution.task_executor import TaskExecutor
+        from flowvane.core.execution.task_executor import TaskExecutor
 
         TaskExecutor._instance = None
         TaskExecutor._initialized = False
@@ -1132,7 +1132,7 @@ def _cleanup_all_global_state():
 
     # 6. Clean up Session registry state
     try:
-        from apflow.core.storage.factory import SessionRegistry
+        from flowvane.core.storage.factory import SessionRegistry
 
         SessionRegistry.reset_session_pool_manager()
         SessionRegistry.reset_default_session()
@@ -1141,7 +1141,7 @@ def _cleanup_all_global_state():
 
     # 7. Clean up any thread-local state
     try:
-        from apflow.core.config.registry import _thread_local
+        from flowvane.core.config.registry import _thread_local
 
         # Clear thread-local storage
         for key in list(_thread_local.__dict__.keys()):
@@ -1154,7 +1154,7 @@ def _cleanup_all_global_state():
 
     # 8. Clean up TaskTracker state (if exists)
     try:
-        from apflow.core.execution.task_tracker import TaskTracker
+        from flowvane.core.execution.task_tracker import TaskTracker
 
         # Reset singleton
         TaskTracker._instance = None
@@ -1241,9 +1241,9 @@ def disable_api_for_tests():
 
     # Mock both should_use_api and run_async_safe
     with (
-        patch("apflow.cli.api_gateway_helper.should_use_api", return_value=False),
-        patch("apflow.cli.api_gateway_helper.run_async_safe", side_effect=patched_run_async_safe),
-        patch("apflow.cli.commands.tasks.run_async_safe", side_effect=patched_run_async_safe),
+        patch("flowvane.cli.api_gateway_helper.should_use_api", return_value=False),
+        patch("flowvane.cli.api_gateway_helper.run_async_safe", side_effect=patched_run_async_safe),
+        patch("flowvane.cli.commands.tasks.run_async_safe", side_effect=patched_run_async_safe),
     ):
         try:
             yield

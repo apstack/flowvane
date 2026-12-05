@@ -42,8 +42,8 @@ For distributed execution, start worker nodes separately with
 
 ```python
 import asyncio
-from apflow.app import create_app
-from apflow.adapters.function_executor import function_executor
+from flowvane.app import create_app
+from flowvane.adapters.function_executor import function_executor
 
 # Register a custom executor
 @function_executor(id="greet", description="Greet someone")

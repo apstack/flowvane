@@ -8,15 +8,15 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from apflow.core.base import BaseTask
-from apflow.core.config_manager import get_config_manager
-from apflow.core.execution.errors import ValidationError
-from apflow.core.execution.error_info import execution_error_info, http_error_info
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.models import TASK_TABLE_NAME, ExecutionAttempt
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.durability.retry import RetryManager
+from flowvane.core.base import BaseTask
+from flowvane.core.config_manager import get_config_manager
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.execution.error_info import execution_error_info, http_error_info
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.models import TASK_TABLE_NAME, ExecutionAttempt
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.durability.retry import RetryManager
 
 
 @pytest.mark.asyncio

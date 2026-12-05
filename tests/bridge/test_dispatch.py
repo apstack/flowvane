@@ -10,21 +10,21 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from apflow.core.storage.sqlalchemy.models import Base, TaskDispatch, TaskModel
+from flowvane.core.storage.sqlalchemy.models import Base, TaskDispatch, TaskModel
 
 
 @pytest.mark.asyncio
 async def test_retry_and_late_receipt_keep_original_run_accounting_separate(
     sync_db_session: Session,
 ) -> None:
-    from apflow.bridge.execution_modules import RunRetryModule
-    from apflow.core.execution.dispatch import TaskDispatcher
-    from apflow.core.execution.runs import RunService
-    from apflow.core.storage.sqlalchemy.models import WorkflowRun
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-    from apflow.durability.attempts import AttemptRecorder
-    from apflow.governance.ledger import BudgetLedger
-    from apflow.governance.usage import UsageRecorder
+    from flowvane.bridge.execution_modules import RunRetryModule
+    from flowvane.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.sqlalchemy.models import WorkflowRun
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.durability.attempts import AttemptRecorder
+    from flowvane.governance.ledger import BudgetLedger
+    from flowvane.governance.usage import UsageRecorder
     from sqlalchemy_session_proxy import SqlalchemySessionProxy
 
     repository = TaskRepository(sync_db_session)
@@ -108,7 +108,7 @@ async def test_retry_and_late_receipt_keep_original_run_accounting_separate(
 
 @pytest.mark.asyncio
 async def test_dispatch_executes_only_accepted_root_and_complete_tree(tmp_path: Path) -> None:
-    from apflow.core.execution.dispatch import TaskDispatcher, accept_task
+    from flowvane.core.execution.dispatch import TaskDispatcher, accept_task
 
     engine = create_engine(f"sqlite:///{tmp_path / 'dispatch.db'}")
     Base.metadata.create_all(engine)
@@ -150,7 +150,7 @@ async def test_dispatch_executes_only_accepted_root_and_complete_tree(tmp_path: 
 
 @pytest.mark.asyncio
 async def test_dispatch_recovery_preserves_unknown_remote_outcome(tmp_path: Path) -> None:
-    from apflow.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.execution.dispatch import TaskDispatcher
 
     engine = create_engine(f"sqlite:///{tmp_path / 'recovery.db'}")
     Base.metadata.create_all(engine)
@@ -178,11 +178,11 @@ async def test_dispatch_recovery_preserves_unknown_remote_outcome(tmp_path: Path
 
 @pytest.mark.asyncio
 async def test_real_dispatcher_executes_persisted_tree_after_reconstruction(tmp_path: Path) -> None:
-    from apflow.app import create_app
-    from apflow.core.base import BaseTask
-    from apflow.core.execution.dispatch import TaskDispatcher, accept_task
-    from apflow.core.execution.task_creator import TaskCreator
-    from apflow.core.extensions import get_registry
+    from flowvane.app import create_app
+    from flowvane.core.base import BaseTask
+    from flowvane.core.execution.dispatch import TaskDispatcher, accept_task
+    from flowvane.core.execution.task_creator import TaskCreator
+    from flowvane.core.extensions import get_registry
 
     calls: list[str] = []
 
@@ -241,7 +241,7 @@ async def test_real_dispatcher_executes_persisted_tree_after_reconstruction(tmp_
 
 @pytest.mark.asyncio
 async def test_recovery_does_not_replay_pending_parent_with_started_child(tmp_path: Path) -> None:
-    from apflow.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.execution.dispatch import TaskDispatcher
 
     engine = create_engine(f"sqlite:///{tmp_path / 'interrupted-child.db'}")
     Base.metadata.create_all(engine)
@@ -274,9 +274,9 @@ async def test_recovery_does_not_replay_pending_parent_with_started_child(tmp_pa
 @pytest.mark.asyncio
 async def test_dispatch_and_legacy_worker_cannot_both_own_root(tmp_path: Path) -> None:
     from apcore.errors import ModuleError
-    from apflow.core.distributed.config import DistributedConfig
-    from apflow.core.distributed.lease_manager import LeaseManager
-    from apflow.core.execution.dispatch import accept_task
+    from flowvane.core.distributed.config import DistributedConfig
+    from flowvane.core.distributed.lease_manager import LeaseManager
+    from flowvane.core.execution.dispatch import accept_task
 
     engine = create_engine(f"sqlite:///{tmp_path / 'owners.db'}")
     Base.metadata.create_all(engine)
@@ -302,8 +302,8 @@ async def test_dispatch_and_legacy_worker_cannot_both_own_root(tmp_path: Path) -
 
 @pytest.mark.asyncio
 async def test_expired_dispatch_closes_running_attempt_as_unknown(tmp_path: Path) -> None:
-    from apflow.core.execution.dispatch import TaskDispatcher
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt
+    from flowvane.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
 
     engine = create_engine(f"sqlite:///{tmp_path / 'attempt-recovery.db'}")
     Base.metadata.create_all(engine)
@@ -340,8 +340,8 @@ async def test_expired_dispatch_closes_running_attempt_as_unknown(tmp_path: Path
 @pytest.mark.asyncio
 async def test_submit_rejects_tree_with_running_child(sync_db_session: Session) -> None:
     from apcore.errors import ModuleError
-    from apflow.core.execution.dispatch import accept_task
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.execution.dispatch import accept_task
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="root")
@@ -352,9 +352,9 @@ async def test_submit_rejects_tree_with_running_child(sync_db_session: Session) 
 
 @pytest.mark.asyncio
 async def test_scheduler_cannot_clone_an_accepted_execution(sync_db_session: Session) -> None:
-    from apflow.core.execution.dispatch import accept_task
-    from apflow.core.execution.task_creator import TaskCreator
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.execution.dispatch import accept_task
+    from flowvane.core.execution.task_creator import TaskCreator
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="root")
@@ -364,8 +364,8 @@ async def test_scheduler_cannot_clone_an_accepted_execution(sync_db_session: Ses
 
 
 def test_worker_does_not_lease_deleted_task(tmp_path: Path) -> None:
-    from apflow.core.distributed.config import DistributedConfig
-    from apflow.core.distributed.lease_manager import LeaseManager
+    from flowvane.core.distributed.config import DistributedConfig
+    from flowvane.core.distributed.lease_manager import LeaseManager
 
     engine = create_engine(f"sqlite:///{tmp_path / 'deleted-root.db'}")
     Base.metadata.create_all(engine)
@@ -379,7 +379,7 @@ def test_worker_does_not_lease_deleted_task(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_dispatch_capacity_leaves_excess_work_durably_queued(tmp_path: Path) -> None:
     import asyncio
-    from apflow.core.execution.dispatch import TaskDispatcher, accept_task
+    from flowvane.core.execution.dispatch import TaskDispatcher, accept_task
 
     engine = create_engine(f"sqlite:///{tmp_path / 'capacity.db'}")
     Base.metadata.create_all(engine)

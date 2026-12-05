@@ -2,8 +2,8 @@
 
 import pytest
 
-from apflow.core.distributed.events import emit_task_event, VALID_EVENT_TYPES
-from apflow.core.storage.sqlalchemy.models import TaskEvent
+from flowvane.core.distributed.events import emit_task_event, VALID_EVENT_TYPES
+from flowvane.core.storage.sqlalchemy.models import TaskEvent
 
 
 class TestEmitTaskEvent:

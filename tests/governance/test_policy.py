@@ -1,7 +1,7 @@
 """Tests for policy module"""
 
 import pytest
-from apflow.governance.policy import CostPolicy, PolicyAction, PolicyEngine
+from flowvane.governance.policy import CostPolicy, PolicyAction, PolicyEngine
 
 
 class TestCostPolicy:

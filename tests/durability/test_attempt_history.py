@@ -6,9 +6,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 import pytest
 
-from apflow.core.execution.errors import http_error_info
-from apflow.core.storage.sqlalchemy.models import Base
-from apflow.durability.attempts import AttemptRecorder, list_execution_attempts
+from flowvane.core.execution.errors import http_error_info
+from flowvane.core.storage.sqlalchemy.models import Base
+from flowvane.durability.attempts import AttemptRecorder, list_execution_attempts
 
 
 @pytest.mark.asyncio
@@ -45,8 +45,8 @@ async def test_missing_terminal_usage_accepts_late_receipt_once(
     sync_db_session: Session, terminal_status: str
 ) -> None:
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt, TaskModel, UsageEvent
-    from apflow.governance.ledger import BudgetLedger
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt, TaskModel, UsageEvent
+    from flowvane.governance.ledger import BudgetLedger
 
     sync_db_session.add(TaskModel(id="late", name="Late", status="cancelled", result="old"))
     sync_db_session.commit()
@@ -76,9 +76,9 @@ async def test_late_executor_receipt_does_not_replace_operator_reconciliation(
     sync_db_session: Session, late_total: int
 ) -> None:
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import TaskModel, UsageEvent
-    from apflow.governance.ledger import BudgetLedger
-    from apflow.governance.usage import UsageRecorder
+    from flowvane.core.storage.sqlalchemy.models import TaskModel, UsageEvent
+    from flowvane.governance.ledger import BudgetLedger
+    from flowvane.governance.usage import UsageRecorder
 
     sync_db_session.add(TaskModel(id="late", name="Late"))
     sync_db_session.commit()
@@ -107,8 +107,8 @@ async def test_late_executor_receipt_does_not_replace_operator_reconciliation(
 
 @pytest.mark.asyncio
 async def test_unknown_partial_usage_accepts_larger_late_total(sync_db_session: Session) -> None:
-    from apflow.core.storage.sqlalchemy.models import TaskModel
-    from apflow.governance.ledger import BudgetLedger
+    from flowvane.core.storage.sqlalchemy.models import TaskModel
+    from flowvane.governance.ledger import BudgetLedger
 
     sync_db_session.add(TaskModel(id="late", name="Late"))
     sync_db_session.commit()
@@ -126,8 +126,8 @@ async def test_unknown_partial_usage_accepts_larger_late_total(sync_db_session: 
 @pytest.mark.asyncio
 async def test_partial_receipts_cannot_change_finalized_usage(sync_db_session: Session) -> None:
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import TaskModel, UsageEvent
-    from apflow.governance.ledger import BudgetLedger
+    from flowvane.core.storage.sqlalchemy.models import TaskModel, UsageEvent
+    from flowvane.governance.ledger import BudgetLedger
 
     sync_db_session.add(TaskModel(id="late", name="Late"))
     sync_db_session.commit()
@@ -154,9 +154,9 @@ async def test_original_final_duplicate_preserves_later_correction(
     sync_db_session: Session, late_receipt: bool
 ) -> None:
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import TaskModel, UsageEvent
-    from apflow.governance.ledger import BudgetLedger
-    from apflow.governance.usage import UsageRecorder
+    from flowvane.core.storage.sqlalchemy.models import TaskModel, UsageEvent
+    from flowvane.governance.ledger import BudgetLedger
+    from flowvane.governance.usage import UsageRecorder
 
     sync_db_session.add(TaskModel(id="late", name="Late"))
     sync_db_session.commit()
@@ -192,8 +192,8 @@ async def test_late_worker_refreshes_invocation_recovered_in_another_session(
     sync_db_session: Session,
 ) -> None:
     from sqlalchemy import select, update
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt, TaskModel, UsageEvent
-    from apflow.governance.ledger import BudgetLedger
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt, TaskModel, UsageEvent
+    from flowvane.governance.ledger import BudgetLedger
 
     sync_db_session.add(TaskModel(id="late", name="Late"))
     sync_db_session.commit()
@@ -226,7 +226,7 @@ async def test_start_preserves_latest_legacy_usage_from_another_session(
     sync_db_session: Session,
 ) -> None:
     from sqlalchemy import select, update
-    from apflow.core.storage.sqlalchemy.models import TaskModel, UsageEvent
+    from flowvane.core.storage.sqlalchemy.models import TaskModel, UsageEvent
 
     sync_db_session.add(TaskModel(id="legacy", name="Legacy", token_usage={"total": 1}))
     sync_db_session.commit()
@@ -251,11 +251,11 @@ async def test_start_preserves_latest_legacy_usage_from_another_session(
 async def test_attempt_redaction_preserves_bounded_metadata_and_settlement(
     sync_db_session: Session, monkeypatch: pytest.MonkeyPatch, field: str
 ) -> None:
-    from apflow.core.config_manager import get_config_manager
-    from apflow.core.execution.error_info import validate_error_info
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-    from apflow.governance.ledger import BudgetLedger
+    from flowvane.core.config_manager import get_config_manager
+    from flowvane.core.execution.error_info import validate_error_info
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.governance.ledger import BudgetLedger
 
     secret = "test-key"
     monkeypatch.setenv("APFLOW_TEST_ERROR_SECRET", secret)
@@ -298,8 +298,8 @@ async def test_attempt_redaction_preserves_bounded_metadata_and_settlement(
 async def test_attempt_redaction_preserves_protocol_classification(
     sync_db_session: Session, monkeypatch: pytest.MonkeyPatch, secret: str
 ) -> None:
-    from apflow.core.config_manager import get_config_manager
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt
+    from flowvane.core.config_manager import get_config_manager
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
 
     monkeypatch.setenv("APFLOW_TEST_ERROR_SECRET", secret)
     configuration = get_config_manager()

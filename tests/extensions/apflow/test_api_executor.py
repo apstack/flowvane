@@ -7,7 +7,7 @@ Tests for apflow API executor functionality.
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
-from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
+from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
 
 
 class TestApFlowApiExecutor:
@@ -251,7 +251,7 @@ class TestApFlowApiExecutor:
             with (
                 patch.object(loop, "time", side_effect=mock_time),
                 patch(
-                    "apflow.extensions.apflow.api_executor.validate_url_not_private",
+                    "flowvane.extensions.apflow.api_executor.validate_url_not_private",
                     side_effect=skip_url_validation,
                 ),
             ):

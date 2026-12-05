@@ -7,7 +7,7 @@ import pytest
 from apcore import Context, Identity
 from apcore.errors import ModuleError
 
-from apflow.core.config_manager import get_config_manager
+from flowvane.core.config_manager import get_config_manager
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def policy_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_native_acl_uses_actual_executor_arguments(
     tmp_path: Path, policy_configuration: None
 ) -> None:
-    from apflow.bridge.access import authorize_capability
+    from flowvane.bridge.access import authorize_capability
 
     policy = tmp_path / "acl.yaml"
     policy.write_text(
@@ -35,7 +35,7 @@ def test_native_acl_uses_actual_executor_arguments(
 def test_native_acl_approval_does_not_silently_allow(
     tmp_path: Path, policy_configuration: None
 ) -> None:
-    from apflow.bridge.access import authorize_capability
+    from flowvane.bridge.access import authorize_capability
 
     policy = tmp_path / "acl.yaml"
     policy.write_text(
@@ -51,10 +51,10 @@ def test_native_acl_approval_does_not_silently_allow(
 async def test_custom_namespace_authorization_and_receipts_are_consistent(
     sync_db_session: Any, policy_configuration: None
 ) -> None:
-    from apflow.bridge.registry_setup import create_apflow_registry
-    from apflow.core.execution.task_creator import TaskCreator
-    from apflow.core.execution.task_manager import TaskManager
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.registry_setup import create_apflow_registry
+    from flowvane.core.execution.task_creator import TaskCreator
+    from flowvane.core.execution.task_manager import TaskManager
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     arguments = (TaskManager(sync_db_session), TaskCreator(sync_db_session), repository)
@@ -80,10 +80,10 @@ async def test_custom_namespace_authorization_and_receipts_are_consistent(
 async def test_active_dispatch_freezes_public_definition_mutations(
     sync_db_session: Any, state: str, operation: str
 ) -> None:
-    from apflow.bridge.schedule_modules import ScheduleSetModule
-    from apflow.bridge.task_modules import TaskDeleteModule, TaskExecuteModule, TaskUpdateModule
-    from apflow.core.storage.sqlalchemy.models import TaskDispatch
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.schedule_modules import ScheduleSetModule
+    from flowvane.bridge.task_modules import TaskDeleteModule, TaskExecuteModule, TaskUpdateModule
+    from flowvane.core.storage.sqlalchemy.models import TaskDispatch
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="accepted-definition", user_id="alice")
@@ -100,7 +100,7 @@ async def test_active_dispatch_freezes_public_definition_mutations(
         module = ScheduleSetModule(repository)
         inputs = {"task_id": task.id, "schedule_type": "interval", "schedule_expression": "1h"}
     else:
-        from apflow.core.execution.task_manager import TaskManager
+        from flowvane.core.execution.task_manager import TaskManager
 
         module = TaskExecuteModule(TaskManager(sync_db_session))
         inputs = {"task_id": task.id}
@@ -111,10 +111,10 @@ async def test_active_dispatch_freezes_public_definition_mutations(
 
 @pytest.mark.asyncio
 async def test_active_dispatch_still_allows_read_and_cancel(sync_db_session: Any) -> None:
-    from apflow.bridge.task_modules import TaskCancelModule, TaskGetModule
-    from apflow.core.execution.task_manager import TaskManager
-    from apflow.core.storage.sqlalchemy.models import TaskDispatch
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.task_modules import TaskCancelModule, TaskGetModule
+    from flowvane.core.execution.task_manager import TaskManager
+    from flowvane.core.storage.sqlalchemy.models import TaskDispatch
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="accepted-definition", user_id="alice")
@@ -132,11 +132,11 @@ async def test_active_dispatch_still_allows_read_and_cancel(sync_db_session: Any
 async def test_native_acl_receives_inner_arguments_at_real_execution_boundary(
     sync_db_session: Any, tmp_path: Path, policy_configuration: None
 ) -> None:
-    from apflow.bridge.access import execution_context
-    from apflow.core.base import BaseTask
-    from apflow.core.execution.task_manager import TaskManager
-    from apflow.core.extensions import get_registry
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.access import execution_context
+    from flowvane.core.base import BaseTask
+    from flowvane.core.execution.task_manager import TaskManager
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     class PolicyProbe(BaseTask):
         id = "policy_probe_executor"
@@ -176,9 +176,9 @@ async def test_native_acl_receives_inner_arguments_at_real_execution_boundary(
 async def test_reconciliation_rejects_invalid_evidence_before_changing_dispatch(
     sync_db_session: Any, evidence: str
 ) -> None:
-    from apflow.bridge.execution_modules import TaskReconcileModule
-    from apflow.core.storage.sqlalchemy.models import TaskDispatch
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.execution_modules import TaskReconcileModule
+    from flowvane.core.storage.sqlalchemy.models import TaskDispatch
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="unknown", user_id="alice", status="failed")
@@ -196,10 +196,10 @@ async def test_reconciliation_rejects_invalid_evidence_before_changing_dispatch(
 @pytest.mark.asyncio
 async def test_budget_admin_reconciliation_is_scoped_and_audited(sync_db_session: Any) -> None:
     from sqlalchemy import select
-    from apflow.bridge.governance_modules import BudgetReconcileModule, BudgetScopeModule
-    from apflow.core.storage.sqlalchemy.models import SubmissionReceipt
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-    from apflow.governance.ledger import BudgetLedger, scope_budget_key
+    from flowvane.bridge.governance_modules import BudgetReconcileModule, BudgetScopeModule
+    from flowvane.core.storage.sqlalchemy.models import SubmissionReceipt
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.governance.ledger import BudgetLedger, scope_budget_key
 
     repository = TaskRepository(sync_db_session)
     alice = Context.create(identity=Identity(id="alice"))
@@ -242,8 +242,8 @@ async def test_budget_admin_reconciliation_is_scoped_and_audited(sync_db_session
 async def test_native_acl_budget_policy_sees_public_arguments(
     sync_db_session: Any, tmp_path: Path, policy_configuration: None
 ) -> None:
-    from apflow.bridge.governance_modules import BudgetScopeModule
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.governance_modules import BudgetScopeModule
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     policy = tmp_path / "budget-acl.yaml"
     policy.write_text(
@@ -260,9 +260,9 @@ async def test_native_acl_budget_policy_sees_public_arguments(
 async def test_dispatch_definition_guard_covers_children_and_administrators(
     sync_db_session: Any,
 ) -> None:
-    from apflow.bridge.task_modules import TaskUpdateModule
-    from apflow.core.storage.sqlalchemy.models import TaskDispatch
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.task_modules import TaskUpdateModule
+    from flowvane.core.storage.sqlalchemy.models import TaskDispatch
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="root", user_id="alice")
@@ -279,9 +279,9 @@ async def test_dispatch_definition_guard_covers_children_and_administrators(
 
 @pytest.mark.asyncio
 async def test_finished_dispatch_definition_can_be_edited(sync_db_session: Any) -> None:
-    from apflow.bridge.task_modules import TaskUpdateModule
-    from apflow.core.storage.sqlalchemy.models import TaskDispatch
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.task_modules import TaskUpdateModule
+    from flowvane.core.storage.sqlalchemy.models import TaskDispatch
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="root", user_id="alice")
@@ -298,9 +298,9 @@ async def test_finished_dispatch_definition_can_be_edited(sync_db_session: Any) 
 async def test_reconciliation_missing_root_does_not_accept_orphan_dispatch(
     sync_db_session: Any,
 ) -> None:
-    from apflow.bridge.execution_modules import TaskReconcileModule
-    from apflow.core.storage.sqlalchemy.models import TaskDispatch
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.bridge.execution_modules import TaskReconcileModule
+    from flowvane.core.storage.sqlalchemy.models import TaskDispatch
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     sync_db_session.add(TaskDispatch(task_id="missing-root", state="reconciliation_required"))
     sync_db_session.commit()
@@ -316,9 +316,9 @@ async def test_reconciliation_missing_root_does_not_accept_orphan_dispatch(
 @pytest.mark.asyncio
 async def test_budget_scope_public_errors_are_client_errors(sync_db_session: Any) -> None:
     from apcore import Executor, Registry
-    from apflow.api.rest import _execute
-    from apflow.bridge.governance_modules import BudgetScopeModule
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.api.rest import _execute
+    from flowvane.bridge.governance_modules import BudgetScopeModule
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     registry = Registry()
     registry.register("apflow.budget.scope", BudgetScopeModule(TaskRepository(sync_db_session)))

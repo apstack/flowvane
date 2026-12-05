@@ -4,9 +4,11 @@
 
 ### Changed
 
-- Use FlowVane as the product name and `flowvane` as the distribution and
-  primary command. Keep `import apflow`, the `apflow` command alias,
-  `APFLOW_*` settings, module IDs, and stored database identifiers.
+- Use FlowVane as the product name and `flowvane` as the Python package,
+  distribution, and primary command. The legacy `apflow` package delegates its
+  top-level exports to `flowvane`, and the `apflow` command remains as an alias.
+  Existing Python submodule imports should use `flowvane.*`. The `APFLOW_*`
+  settings, module IDs, and stored database identifiers remain compatible.
 - Use APCore Surfaces for MCP, A2A, and CLI integration. The lockfile pins
   APCore `0.34.1` and APCore Surfaces `0.1.0`.
 - Show the FlowVane name in service metadata, executor discovery, the default

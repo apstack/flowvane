@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-from apflow.core.distributed.lease_manager import LeaseManager
-from apflow.core.storage.sqlalchemy.models import (
+from flowvane.core.distributed.lease_manager import LeaseManager
+from flowvane.core.storage.sqlalchemy.models import (
     TaskLease,
     TaskModel,
     WorkflowRun,
@@ -142,7 +142,7 @@ class TestLeaseManager:
         self, session_factory, config, session, sample_task
     ):
         from sqlalchemy import update
-        from apflow.core.storage.sqlalchemy.models import ExecutionAttempt
+        from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
 
         manager = LeaseManager(session_factory, config)
         sample_task.status = "in_progress"
@@ -196,7 +196,7 @@ class TestLeaseManager:
         db_lease.expires_at = datetime.now(timezone.utc) - timedelta(seconds=10)
         session.commit()
 
-        with patch("apflow.core.distributed.lease_manager.emit_task_event") as mock_emit:
+        with patch("flowvane.core.distributed.lease_manager.emit_task_event") as mock_emit:
             cleaned = manager.cleanup_expired_leases()
 
         # The stale lease row is still removed...
@@ -260,7 +260,7 @@ class TestLeaseManagerORMFallback:
         """ORM path acquires lease when is_postgresql returns False."""
         manager = LeaseManager(session_factory, config)
         with patch(
-            "apflow.core.distributed.lease_manager.is_postgresql",
+            "flowvane.core.distributed.lease_manager.is_postgresql",
             return_value=False,
         ):
             lease = manager.acquire_lease("task-1", "worker-1")
@@ -275,7 +275,7 @@ class TestLeaseManagerORMFallback:
         """ORM path returns None when active lease exists."""
         manager = LeaseManager(session_factory, config)
         with patch(
-            "apflow.core.distributed.lease_manager.is_postgresql",
+            "flowvane.core.distributed.lease_manager.is_postgresql",
             return_value=False,
         ):
             lease1 = manager.acquire_lease("task-1", "worker-1")
@@ -289,7 +289,7 @@ class TestLeaseManagerORMFallback:
         """ORM path replaces expired lease."""
         manager = LeaseManager(session_factory, config)
         with patch(
-            "apflow.core.distributed.lease_manager.is_postgresql",
+            "flowvane.core.distributed.lease_manager.is_postgresql",
             return_value=False,
         ):
             lease1 = manager.acquire_lease("task-1", "worker-1")
@@ -300,7 +300,7 @@ class TestLeaseManagerORMFallback:
                 seconds=config.lease_duration_seconds + 10
             )
             with patch(
-                "apflow.core.distributed.lease_manager._utcnow",
+                "flowvane.core.distributed.lease_manager._utcnow",
                 return_value=future,
             ):
                 lease2 = manager.acquire_lease("task-1", "worker-1")
@@ -381,7 +381,7 @@ class TestCleanupPreservesExecutionHistory:
     def test_expired_invocation_moves_reserved_budget_to_unknown_once(
         self, session_factory, config, session, sample_node, sample_task
     ):
-        from apflow.core.storage.sqlalchemy.models import (
+        from flowvane.core.storage.sqlalchemy.models import (
             BudgetAccount,
             BudgetReservation,
             ExecutionAttempt,

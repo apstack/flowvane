@@ -21,28 +21,28 @@ FlowVane registers its capabilities as APCore modules and exposes them through t
 
 ### New Files
 
-**`src/apflow/bridge/__init__.py`**
+**`src/flowvane/bridge/__init__.py`**
 
 ```python
 """apcore Module Bridge -- registers FlowVane capabilities as apcore Modules."""
 
-from apflow.bridge.registry_setup import create_apflow_registry
+from flowvane.bridge.registry_setup import create_apflow_registry
 
 __all__ = ["create_apflow_registry"]
 ```
 
-**`src/apflow/bridge/module_adapter.py`**
+**`src/flowvane/bridge/module_adapter.py`**
 
 Contains `ExecutableTaskModuleAdapter` class and `ModuleAnnotations` dataclass.
 
-**`src/apflow/bridge/scanner_bridge.py`**
+**`src/flowvane/bridge/scanner_bridge.py`**
 
 Contains `discover_executor_modules()` function and `_create_adapter_from_metadata()` helper.
 
-**`src/apflow/bridge/task_modules.py`**
+**`src/flowvane/bridge/task_modules.py`**
 
 Exports the original 16 task management classes below. The complete built-in
-module list is maintained in `src/apflow/bridge/registry_setup.py` (the
+module list is maintained in `src/flowvane/bridge/registry_setup.py` (the
 `task_modules` dict); execution and governance modules live in separate files.
 
 - Lifecycle: `TaskCreateModule`, `TaskCreateTreeModule`, `TaskExecuteModule`, `TaskCancelModule`
@@ -51,7 +51,7 @@ module list is maintained in `src/apflow/bridge/registry_setup.py` (the
 - Composition: `TaskLinkModule`, `TaskCopyModule`, `TaskArchiveModule`, `TaskCloneMixedModule`
 - Queries: `TaskRunningListModule`, `TaskScheduledListModule`
 
-**`src/apflow/bridge/schedule_modules.py`**
+**`src/flowvane/bridge/schedule_modules.py`**
 
 Contains 6 scheduling modules:
 
@@ -62,7 +62,7 @@ Contains 6 scheduling modules:
 - `ScheduleHistoryModule` → `schedule.history` — list a scheduled definition's run instances
 - `ScheduleExportICalModule` → `schedule.export_ical` — export scheduled tasks as an iCalendar feed
 
-**`src/apflow/bridge/execution_modules.py`**
+**`src/flowvane/bridge/execution_modules.py`**
 
 - `task.submit` — durably accept a root for background execution.
 - `task.receipt` — retrieve a caller-scoped idempotent creation receipt.
@@ -71,7 +71,7 @@ Contains 6 scheduling modules:
 - `run.get` — inspect an accepted definition, lifecycle, and retry lineage.
 - `run.retry` — derive a new Run with new task IDs and frozen completed results.
 
-**`src/apflow/bridge/governance_modules.py`**
+**`src/flowvane/bridge/governance_modules.py`**
 
 - `budget.scope` — configure or inspect a shared token budget.
 - `budget.reconcile` — reconcile an invocation reservation using provider evidence.
@@ -97,11 +97,11 @@ not HTTP clients. See [REST recovery](rest-api.md#durable-submission-and-recover
 and [budget and usage operations](cost-governance.md#public-budget-and-usage-operations)
 for the lifecycle and consumer contracts.
 
-**`src/apflow/bridge/registry_setup.py`**
+**`src/flowvane/bridge/registry_setup.py`**
 
 Contains `create_apflow_registry()` function.
 
-**`src/apflow/bridge/protocol.py`**
+**`src/flowvane/bridge/protocol.py`**
 
 `PublicExecutor` delegates execution, identity, ACL, and approval to apcore and
 sanitizes returned objects and stream chunks using the declared output schema
@@ -111,7 +111,7 @@ accounting counters that have already passed schema and credential redaction.
 Declared sensitive fields and credentials remain redacted. The standalone and
 unified server entry points both use these adapters.
 
-**`src/apflow/bridge/output_schema.py`**
+**`src/flowvane/bridge/output_schema.py`**
 
 `public_output_schema()` derives the MCP public output contract from a module's
 native schema. `ApflowMCP` installs this contract on the SDK's tool definitions
@@ -237,8 +237,8 @@ Use the same public output adapters as the CLI servers when embedding either
 protocol. For MCP:
 
 ```python
-from apflow.app import create_app
-from apflow.bridge.protocol import ApflowMCP
+from flowvane.app import create_app
+from flowvane.bridge.protocol import ApflowMCP
 
 app = create_app()
 ApflowMCP(app.registry, name="FlowVane").serve(
@@ -251,8 +251,8 @@ For A2A, in a separate server process:
 ```python
 from apcore import Executor
 from apcore_surfaces.a2a import serve
-from apflow.app import create_app
-from apflow.bridge.protocol import PublicExecutor
+from flowvane.app import create_app
+from flowvane.bridge.protocol import PublicExecutor
 
 app = create_app()
 serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")

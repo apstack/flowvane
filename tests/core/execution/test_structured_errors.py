@@ -5,7 +5,7 @@ Verifies that error classes support the what/why/how_to_fix/context format
 and generate properly formatted messages.
 """
 
-from apflow.core.execution.errors import (
+from flowvane.core.execution.errors import (
     ApflowError,
     BusinessError,
     ValidationError,

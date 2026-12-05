@@ -5,7 +5,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from apflow.core.config_manager import get_config_manager
+from flowvane.core.config_manager import get_config_manager
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +67,7 @@ def test_clear_resets_demo_sleep_scale(monkeypatch: pytest.MonkeyPatch):
 
 def test_get_use_task_creator_defaults_to_task_creator_class():
     """Default (never configured) resolves to the built-in TaskCreator."""
-    from apflow.core.execution.task_creator import TaskCreator
+    from flowvane.core.execution.task_creator import TaskCreator
 
     cm = get_config_manager()
     assert cm.get_use_task_creator() is TaskCreator
@@ -79,7 +79,7 @@ def test_set_use_task_creator_true_resolves_to_default():
     returned True instead of the TaskCreator class, crashing every caller that
     tries to instantiate it (TypeError: 'bool' object is not callable).
     (Review BLOCKER #1)"""
-    from apflow.core.execution.task_creator import TaskCreator
+    from flowvane.core.execution.task_creator import TaskCreator
 
     cm = get_config_manager()
     cm.set_use_task_creator(True)

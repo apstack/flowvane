@@ -10,9 +10,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apflow.core.distributed.worker import WorkerRuntime
-from apflow.core.distributed.config import DistributedConfig
-from apflow.core.distributed.idempotency import IdempotencyManager
+from flowvane.core.distributed.worker import WorkerRuntime
+from flowvane.core.distributed.config import DistributedConfig
+from flowvane.core.distributed.idempotency import IdempotencyManager
 
 
 def _make_config(**overrides: Any) -> DistributedConfig:
@@ -677,7 +677,7 @@ class TestExecutableTaskFiltering:
         from sqlalchemy.orm import sessionmaker
         from sqlalchemy.pool import StaticPool
 
-        from apflow.core.storage.sqlalchemy.models import Base, TaskModel
+        from flowvane.core.storage.sqlalchemy.models import Base, TaskModel
 
         engine = create_engine(
             "sqlite://",

@@ -8,9 +8,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apflow.core.execution.errors import ValidationError
-from apflow.core.storage.factory import _redact_connection_string
-from apflow.core.utils.network_security import validate_url_not_private
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.storage.factory import _redact_connection_string
+from flowvane.core.utils.network_security import validate_url_not_private
 
 
 def test_redact_connection_string_hides_password() -> None:
@@ -26,7 +26,7 @@ def test_redact_connection_string_handles_empty() -> None:
 
 @pytest.mark.asyncio
 async def test_rest_execute_does_not_leak_exception_text() -> None:
-    from apflow.api.rest import _execute
+    from flowvane.api.rest import _execute
 
     executor = MagicMock()
     executor.call_async = AsyncMock(

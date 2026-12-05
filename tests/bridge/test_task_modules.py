@@ -7,7 +7,7 @@ import pytest
 from apcore.errors import ModuleError
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from apflow.bridge.task_modules import (
+from flowvane.bridge.task_modules import (
     TaskArchiveModule,
     TaskCancelModule,
     TaskChildrenModule,
@@ -147,7 +147,7 @@ class TestTaskExecuteModule:
     @pytest.mark.asyncio
     async def test_execute_runs_via_task_executor(self):
         fake = _FakeTaskExecutor(result={"task_id": "abc", "status": "completed"})
-        with patch("apflow.core.execution.task_executor.TaskExecutor", return_value=fake):
+        with patch("flowvane.core.execution.task_executor.TaskExecutor", return_value=fake):
             module = TaskExecuteModule(MagicMock())
             result = await module.execute({"task_id": "abc"})
         assert result["status"] == "completed"
@@ -167,7 +167,7 @@ class TestTaskExecuteModule:
         fake = _FakeTaskExecutor(
             events=events, result={"status": "completed", "root_task_id": "abc"}
         )
-        with patch("apflow.core.execution.task_executor.TaskExecutor", return_value=fake):
+        with patch("flowvane.core.execution.task_executor.TaskExecutor", return_value=fake):
             module = TaskExecuteModule(MagicMock())
             collected = [event async for event in module.stream({"task_id": "abc"}, None)]
 
@@ -196,7 +196,7 @@ class TestTaskExecuteModule:
             {"type": "task_completed", "task_id": "abc"},
         ]
         fake = _DetachedTaskExecutor(events)
-        with patch("apflow.core.execution.task_executor.TaskExecutor", return_value=fake):
+        with patch("flowvane.core.execution.task_executor.TaskExecutor", return_value=fake):
             module = TaskExecuteModule(MagicMock())
             collected = [event async for event in module.stream({"task_id": "abc"}, None)]
 
@@ -227,7 +227,7 @@ class TestTaskExecuteModule:
                 return {"status": "completed"}
 
         with patch(
-            "apflow.core.execution.task_executor.TaskExecutor",
+            "flowvane.core.execution.task_executor.TaskExecutor",
             return_value=_OneEventThenHang(),
         ):
             gen = TaskExecuteModule(MagicMock()).stream({"task_id": "abc"}, None)

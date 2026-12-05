@@ -7,8 +7,8 @@ Tests for email sending via Resend API and SMTP providers.
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from apflow.core.execution.errors import ConfigurationError, ValidationError
-from apflow.extensions.email.send_email_executor import SendEmailExecutor
+from flowvane.core.execution.errors import ConfigurationError, ValidationError
+from flowvane.extensions.email.send_email_executor import SendEmailExecutor
 
 
 class TestSendEmailExecutorValidation:
@@ -271,8 +271,8 @@ class TestSmtpProvider:
         executor = SendEmailExecutor()
 
         with (
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 
@@ -290,8 +290,8 @@ class TestSmtpProvider:
         executor = SendEmailExecutor()
 
         with (
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 
@@ -308,8 +308,8 @@ class TestSmtpProvider:
         executor = SendEmailExecutor()
 
         with (
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 
@@ -327,8 +327,8 @@ class TestSmtpProvider:
         executor = SendEmailExecutor()
 
         with (
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 
@@ -354,7 +354,7 @@ class TestSmtpProvider:
         """Test error when smtp_host is missing"""
         executor = SendEmailExecutor()
 
-        with patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True):
+        with patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True):
             with pytest.raises(ValidationError, match="smtp_host is required"):
                 await executor.execute(self._base_inputs(smtp_host=None))
 
@@ -363,7 +363,7 @@ class TestSmtpProvider:
         """Test error when aiosmtplib is not installed"""
         executor = SendEmailExecutor()
 
-        with patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", False):
+        with patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", False):
             with pytest.raises(ConfigurationError, match="aiosmtplib is not installed"):
                 await executor.execute(self._base_inputs())
 
@@ -373,8 +373,8 @@ class TestSmtpProvider:
         executor = SendEmailExecutor()
 
         with (
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 
@@ -611,8 +611,8 @@ class TestEnvVarDefaults:
 
         with (
             patch.dict("os.environ", {"SMTP_HOST": "smtp.example.com"}),
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 
@@ -644,8 +644,8 @@ class TestEnvVarDefaults:
 
         with (
             patch.dict("os.environ", env_vars),
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 
@@ -680,8 +680,8 @@ class TestEnvVarDefaults:
 
         with (
             patch.dict("os.environ", env_vars),
-            patch("apflow.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
-            patch("apflow.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
+            patch("flowvane.extensions.email.send_email_executor.AIOSMTPLIB_AVAILABLE", True),
+            patch("flowvane.extensions.email.send_email_executor.aiosmtplib") as mock_aiosmtplib,
         ):
             mock_aiosmtplib.send = AsyncMock(return_value=({}, "Message accepted"))
 

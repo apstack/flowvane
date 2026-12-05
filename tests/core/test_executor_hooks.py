@@ -3,13 +3,13 @@ Test executor-specific pre/post hooks functionality
 """
 
 import pytest
-from apflow import (
+from flowvane import (
     executor_register,
     clear_config,
 )
-from apflow.core.base import BaseTask
-from apflow.core.extensions.registry import add_executor_hook
-from apflow.core.extensions import get_registry
+from flowvane.core.base import BaseTask
+from flowvane.core.extensions.registry import add_executor_hook
+from flowvane.core.extensions import get_registry
 
 
 class TestExecutorHooks:
@@ -17,7 +17,7 @@ class TestExecutorHooks:
 
     def setup_method(self):
         """Clear extension registry before each test"""
-        from apflow.core.extensions import get_registry
+        from flowvane.core.extensions import get_registry
 
         registry = get_registry()
         registry._executor_classes.clear()

@@ -6,7 +6,7 @@ from typing import List
 import pytest
 from pydantic import BaseModel
 
-from apflow.core.utils.helpers import (
+from flowvane.core.utils.helpers import (
     check_input_schema,
     resolve_schema_refs,
     validate_input_schema,

@@ -1,10 +1,10 @@
 """
-Unit tests for apflow.core.dependency.validator
+Unit tests for flowvane.core.dependency.validator
 """
 
 import pytest
 import asyncio
-from apflow.core.validator import dependency_validator
+from flowvane.core.validator import dependency_validator
 
 
 def make_task(id: int, dependencies=None):

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from apflow.core.execution.task_executor import TaskExecutor
+from flowvane.core.execution.task_executor import TaskExecutor
 
 
 @pytest.fixture(autouse=True)

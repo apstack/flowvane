@@ -6,14 +6,14 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
-from apflow import clear_config, executor_register
-from apflow.core.base import BaseTask
-from apflow.core.config_manager import get_config_manager
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.core.types import TaskTreeNode
+from flowvane import clear_config, executor_register
+from flowvane.core.base import BaseTask
+from flowvane.core.config_manager import get_config_manager
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.types import TaskTreeNode
 
 
 @pytest.mark.asyncio

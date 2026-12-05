@@ -1,6 +1,6 @@
-"""Tests for ICalExporter (apflow.scheduler.gateway.ical)."""
+"""Tests for ICalExporter (flowvane.scheduler.gateway.ical)."""
 
-from apflow.scheduler.gateway.ical import ICalExporter, escape_text
+from flowvane.scheduler.gateway.ical import ICalExporter, escape_text
 
 
 class TestGenerateDescription:

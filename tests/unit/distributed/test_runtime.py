@@ -13,8 +13,8 @@ import pytest
 from sqlalchemy import create_engine, make_url
 from sqlalchemy.orm import sessionmaker
 
-from apflow.core.distributed.config import DistributedConfig, utcnow as _utcnow
-from apflow.core.distributed.runtime import (
+from flowvane.core.distributed.config import DistributedConfig, utcnow as _utcnow
+from flowvane.core.distributed.runtime import (
     DistributedRuntime,
     _ensure_sync_engine,
     _sync_drivername,
@@ -590,7 +590,7 @@ class TestLeaderScheduler:
         fake.start = AsyncMock()
         fake.stop = AsyncMock()
 
-        with patch("apflow.scheduler.internal.InternalScheduler", return_value=fake) as ctor:
+        with patch("flowvane.scheduler.internal.InternalScheduler", return_value=fake) as ctor:
             await runtime._start_leader_scheduler()
             # Must construct the scheduler in dispatch-only mode.
             assert ctor.call_args.kwargs.get("dispatch_only") is True

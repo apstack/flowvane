@@ -6,15 +6,15 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.base import BaseTask
-from apflow.core.execution.errors import ValidationError, http_error_info
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.durability.attempts import list_execution_attempts
-from apflow.durability.retry import RetryManager
-from apflow.governance.budget import BudgetManager
-from apflow.governance.ledger import BudgetLedger
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.errors import ValidationError, http_error_info
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.durability.attempts import list_execution_attempts
+from flowvane.durability.retry import RetryManager
+from flowvane.governance.budget import BudgetManager
+from flowvane.governance.ledger import BudgetLedger
 
 
 @pytest.fixture

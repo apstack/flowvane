@@ -15,19 +15,19 @@ import pytest
 from datetime import datetime, timezone, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
-from apflow.scheduler.base import (
+from flowvane.scheduler.base import (
     SchedulerConfig,
     SchedulerState,
     SchedulerStats,
 )
-from apflow.scheduler.internal import InternalScheduler
-from apflow.scheduler.gateway.webhook import (
+from flowvane.scheduler.internal import InternalScheduler
+from flowvane.scheduler.gateway.webhook import (
     WebhookGateway,
     WebhookConfig,
     generate_cron_config,
     generate_kubernetes_cronjob,
 )
-from apflow.scheduler.gateway.ical import (
+from flowvane.scheduler.gateway.ical import (
     ICalExporter,
     fold_line,
     escape_text,

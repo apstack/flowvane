@@ -8,8 +8,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 
-from apflow.core.storage.sqlalchemy.models import Base
-from apflow.durability.checkpoint import CheckpointManager
+from flowvane.core.storage.sqlalchemy.models import Base
+from flowvane.durability.checkpoint import CheckpointManager
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def checkpoint_mgr(db_session):
 @pytest.fixture
 def task_id(db_session):
     """Create a task and return its ID."""
-    from apflow.core.storage.sqlalchemy.models import TaskModel
+    from flowvane.core.storage.sqlalchemy.models import TaskModel
 
     task = TaskModel.create({"name": "test_task"})
     db_session.add(task)

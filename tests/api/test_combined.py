@@ -1,4 +1,4 @@
-"""Tests for the unified REST+A2A+MCP mount assembly (apflow.api.combined)."""
+"""Tests for the unified REST+A2A+MCP mount assembly (flowvane.api.combined)."""
 
 from unittest.mock import patch
 from types import SimpleNamespace
@@ -12,8 +12,8 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from apflow.api.combined import _serve_all_async, assemble_combined
-from apflow.api.rest import build_rest_app
+from flowvane.api.combined import _serve_all_async, assemble_combined
+from flowvane.api.rest import build_rest_app
 
 
 def _mcp_adapter(factory: Callable[..., Any]) -> Callable[..., Any]:
@@ -94,7 +94,7 @@ async def test_serve_all_async_assembles_and_runs() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("apflow.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
     ):
         await _serve_all_async(
@@ -159,7 +159,7 @@ async def test_serve_all_threads_sys_modules() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("apflow.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
     ):
         await _serve_all_async(
@@ -220,10 +220,10 @@ async def test_serve_all_threads_jwt_auth() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("apflow.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
-        patch("apflow.api.auth.build_a2a_authenticator", lambda: a2a_sentinel),
-        patch("apflow.api.auth.build_mcp_authenticator", lambda: mcp_sentinel),
+        patch("flowvane.api.auth.build_a2a_authenticator", lambda: a2a_sentinel),
+        patch("flowvane.api.auth.build_mcp_authenticator", lambda: mcp_sentinel),
     ):
         await _serve_all_async(
             Registry(),
@@ -271,9 +271,9 @@ async def test_serve_all_raises_when_auth_requested_but_unconfigured() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("apflow.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
-        patch("apflow.api.auth.build_a2a_authenticator", lambda: None),
-        patch("apflow.api.auth.build_mcp_authenticator", lambda: None),
+        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.api.auth.build_a2a_authenticator", lambda: None),
+        patch("flowvane.api.auth.build_mcp_authenticator", lambda: None),
     ):
         with pytest.raises(RuntimeError, match="jwt_secret"):
             await _serve_all_async(
@@ -327,9 +327,9 @@ async def test_serve_all_runs_in_process_scheduler() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("apflow.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
-        patch("apflow.scheduler.internal.InternalScheduler", return_value=sched),
+        patch("flowvane.scheduler.internal.InternalScheduler", return_value=sched),
     ):
         await _serve_all_async(
             Registry(),
@@ -361,10 +361,10 @@ def test_rest_scheduler_lifespan_starts_and_stops() -> None:
     the serve_all path above)."""
     from unittest.mock import AsyncMock
 
-    from apflow.scheduler.internal import make_scheduler_lifespan
+    from flowvane.scheduler.internal import make_scheduler_lifespan
 
     sched = AsyncMock()
-    with patch("apflow.scheduler.internal.InternalScheduler", return_value=sched):
+    with patch("flowvane.scheduler.internal.InternalScheduler", return_value=sched):
         app = build_rest_app(Registry(), title="apflow", lifespan=make_scheduler_lifespan())
         with TestClient(app):  # entering the context runs lifespan startup; exit runs shutdown
             sched.start.assert_awaited_once()

@@ -9,7 +9,7 @@ import pytest
 
 
 def test_required_module_missing_refuses_readiness() -> None:
-    from apflow.bridge.registry_setup import validate_required_modules
+    from flowvane.bridge.registry_setup import validate_required_modules
 
     registry = MagicMock()
     registry.has.return_value = False
@@ -18,7 +18,7 @@ def test_required_module_missing_refuses_readiness() -> None:
 
 
 def test_required_module_schema_fallback_refuses_readiness() -> None:
-    from apflow.bridge.registry_setup import validate_required_modules
+    from flowvane.bridge.registry_setup import validate_required_modules
 
     registry = MagicMock()
     registry.has.return_value = True
@@ -28,7 +28,7 @@ def test_required_module_schema_fallback_refuses_readiness() -> None:
 
 
 def test_required_module_version_checked() -> None:
-    from apflow.bridge.registry_setup import validate_required_modules
+    from flowvane.bridge.registry_setup import validate_required_modules
 
     registry = MagicMock()
     registry.has.return_value = True
@@ -39,7 +39,7 @@ def test_required_module_version_checked() -> None:
 
 
 def test_scanner_records_fallback_schema_provenance() -> None:
-    from apflow.bridge.scanner_bridge import _create_adapter_from_class
+    from flowvane.bridge.scanner_bridge import _create_adapter_from_class
 
     class BrokenSchemaExecutor:
         def __init__(self, **kwargs: object) -> None:
@@ -53,8 +53,8 @@ def test_scanner_records_fallback_schema_provenance() -> None:
 def test_real_app_rejects_missing_configured_required_module(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reset_storage_singleton: None
 ) -> None:
-    from apflow.app import create_app
-    from apflow.core.config_manager import get_config_manager
+    from flowvane.app import create_app
+    from flowvane.core.config_manager import get_config_manager
 
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
@@ -67,9 +67,9 @@ def test_real_app_readiness_rechecks_required_capabilities(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reset_storage_singleton: None
 ) -> None:
     from starlette.testclient import TestClient
-    from apflow.app import create_app
-    from apflow.api.rest import build_rest_app
-    from apflow.core.config_manager import get_config_manager
+    from flowvane.app import create_app
+    from flowvane.api.rest import build_rest_app
+    from flowvane.core.config_manager import get_config_manager
 
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
@@ -89,9 +89,9 @@ def test_missing_required_capability_refuses_new_admission(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reset_storage_singleton: None
 ) -> None:
     from starlette.testclient import TestClient
-    from apflow.app import create_app
-    from apflow.api.rest import build_rest_app
-    from apflow.core.config_manager import get_config_manager
+    from flowvane.app import create_app
+    from flowvane.api.rest import build_rest_app
+    from flowvane.core.config_manager import get_config_manager
 
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
@@ -118,11 +118,11 @@ def test_unready_service_blocks_new_execution_before_side_effects(
 ) -> None:
     from apcore.approval import AutoApproveHandler
     from starlette.testclient import TestClient
-    from apflow.app import create_app
-    from apflow.api.rest import build_rest_app
-    from apflow.core.base import BaseTask
-    from apflow.core.config_manager import get_config_manager
-    from apflow.core.extensions import get_registry
+    from flowvane.app import create_app
+    from flowvane.api.rest import build_rest_app
+    from flowvane.core.base import BaseTask
+    from flowvane.core.config_manager import get_config_manager
+    from flowvane.core.extensions import get_registry
 
     calls: list[bool] = []
 

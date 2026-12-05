@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.execution.errors import ValidationError
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.storage.sqlalchemy.models import TaskModel, TaskOriginType
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.execution.errors import ValidationError
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.storage.sqlalchemy.models import TaskModel, TaskOriginType
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @pytest.mark.asyncio
@@ -203,8 +203,8 @@ async def test_archive_orm_update_and_delete_are_guarded(sync_db_session: Sessio
 async def test_actual_executor_stops_from_independent_cancel_request(
     sync_db_session: Session, remote_request: bool
 ) -> None:
-    from apflow.core.base import BaseTask
-    from apflow.core.extensions import get_registry
+    from flowvane.core.base import BaseTask
+    from flowvane.core.extensions import get_registry
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -272,10 +272,10 @@ async def test_cancellation_error_does_not_claim_stop(sync_db_session: Session) 
 
 @pytest.mark.asyncio
 async def test_engine_does_not_retry_unknown_delivery(sync_db_session: Session) -> None:
-    from apflow.core.base import BaseTask
-    from apflow.core.extensions import get_registry
-    from apflow.durability.attempts import list_execution_attempts
-    from apflow.durability.retry import RetryManager
+    from flowvane.core.base import BaseTask
+    from flowvane.core.extensions import get_registry
+    from flowvane.durability.attempts import list_execution_attempts
+    from flowvane.durability.retry import RetryManager
 
     calls: list[int] = []
 
@@ -310,11 +310,11 @@ async def test_engine_does_not_retry_unknown_delivery(sync_db_session: Session) 
 
 @pytest.mark.asyncio
 async def test_engine_reserves_and_accounts_each_retry(sync_db_session: Session) -> None:
-    from apflow.core.base import BaseTask
-    from apflow.core.extensions import get_registry
-    from apflow.durability.attempts import list_execution_attempts
-    from apflow.durability.retry import RetryManager
-    from apflow.governance.ledger import BudgetLedger
+    from flowvane.core.base import BaseTask
+    from flowvane.core.extensions import get_registry
+    from flowvane.durability.attempts import list_execution_attempts
+    from flowvane.durability.retry import RetryManager
+    from flowvane.governance.ledger import BudgetLedger
 
     calls: list[int] = []
 
@@ -375,10 +375,10 @@ async def test_engine_reserves_and_accounts_each_retry(sync_db_session: Session)
 
 @pytest.mark.asyncio
 async def test_cancel_wakes_retry_backoff(sync_db_session: Session) -> None:
-    from apflow.core.base import BaseTask
-    from apflow.core.extensions import get_registry
-    from apflow.durability.attempts import list_execution_attempts
-    from apflow.durability.retry import RetryManager
+    from flowvane.core.base import BaseTask
+    from flowvane.core.extensions import get_registry
+    from flowvane.durability.attempts import list_execution_attempts
+    from flowvane.durability.retry import RetryManager
 
     calls: list[int] = []
 
@@ -633,9 +633,9 @@ async def test_unowned_executor_cannot_replay_claimed_tree(
     owner_kind: str,
 ) -> None:
     from datetime import datetime, timedelta, timezone
-    from apflow.core.base import BaseTask
-    from apflow.core.extensions import get_registry
-    from apflow.core.storage.sqlalchemy.models import DistributedNode, TaskDispatch, TaskLease
+    from flowvane.core.base import BaseTask
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.storage.sqlalchemy.models import DistributedNode, TaskDispatch, TaskLease
 
     calls: list[str] = []
 

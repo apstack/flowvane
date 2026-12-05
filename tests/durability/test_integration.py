@@ -9,14 +9,14 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from apflow.core.storage.sqlalchemy.models import Base, TaskModel
-from apflow.durability.checkpoint import CheckpointManager
-from apflow.durability.circuit_breaker import (
+from flowvane.core.storage.sqlalchemy.models import Base, TaskModel
+from flowvane.durability.checkpoint import CheckpointManager
+from flowvane.durability.circuit_breaker import (
     CircuitBreakerConfig,
     CircuitBreakerRegistry,
     CircuitState,
 )
-from apflow.durability.retry import RetryManager, RetryPolicy
+from flowvane.durability.retry import RetryManager, RetryPolicy
 
 
 @pytest.mark.asyncio
@@ -33,7 +33,7 @@ async def test_checkpoint_resume_end_to_end(sync_db_session):
        the next execution) — verify the resumed data is correct.
     6. Delete the checkpoint (what TaskManager does after success) — verify cleanup.
     """
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repo = TaskRepository(sync_db_session)
     task = await repo.create_task(name="resumable_task", max_attempts=2)

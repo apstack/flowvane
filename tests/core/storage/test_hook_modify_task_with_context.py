@@ -19,11 +19,11 @@ Key questions answered:
 """
 
 import pytest
-from apflow import register_pre_hook, register_post_hook, clear_config
-from apflow.core.storage.context import get_hook_repository
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.core.types import TaskTreeNode
+from flowvane import register_pre_hook, register_post_hook, clear_config
+from flowvane.core.storage.context import get_hook_repository
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.types import TaskTreeNode
 
 
 @pytest.mark.asyncio

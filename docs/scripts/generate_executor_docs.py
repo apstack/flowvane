@@ -12,8 +12,8 @@ import json
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
-from apflow.core.extensions.registry import get_registry
-from apflow.logger import get_logger
+from flowvane.core.extensions.registry import get_registry
+from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
 

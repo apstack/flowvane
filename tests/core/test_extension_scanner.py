@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from apflow.core.extensions.scanner import ExtensionScanner, ExecutorMetadata
+from flowvane.core.extensions.scanner import ExtensionScanner, ExecutorMetadata
 
 # The 4 core executors in v2
 CORE_EXECUTORS = [
@@ -48,7 +48,7 @@ class TestExtensionScanner:
         assert metadata is not None
         assert metadata.id == "rest_executor"
         assert metadata.name
-        assert metadata.module_path == "apflow.extensions.http.rest_executor"
+        assert metadata.module_path == "flowvane.extensions.http.rest_executor"
         assert metadata.class_name == "RestExecutor"
         assert "httpx" in metadata.dependencies
         assert metadata.always_available is False
@@ -196,14 +196,14 @@ class TestExtensionScanner:
 
     def test_file_to_module_path_conversion(self) -> None:
         """Verify file path to module path conversion."""
-        test_file = Path("/path/to/apflow/extensions/http/rest_executor.py")
+        test_file = Path("/path/to/flowvane/extensions/http/rest_executor.py")
         module_path = ExtensionScanner._file_to_module_path(test_file)
 
-        assert module_path == "apflow.extensions.http.rest_executor"
+        assert module_path == "flowvane.extensions.http.rest_executor"
 
     def test_scanner_is_singleton(self) -> None:
         """Verify scanner uses singleton pattern."""
-        from apflow.core.extensions.scanner import get_scanner
+        from flowvane.core.extensions.scanner import get_scanner
 
         scanner1 = get_scanner()
         scanner2 = get_scanner()
@@ -220,14 +220,14 @@ class TestExtensionScanner:
 
     def test_rescan_drops_stale_cache_entries(self) -> None:
         """A stale executor id (deleted/renamed) must not survive a rescan."""
-        from apflow.core.extensions.scanner import ExecutorMetadata
+        from flowvane.core.extensions.scanner import ExecutorMetadata
 
         # Inject a ghost that no longer exists on disk.
         ExtensionScanner._metadata_cache["ghost_executor"] = ExecutorMetadata(
             id="ghost_executor",
             name="Ghost executor",
             description="Removed executor",
-            module_path="apflow.extensions.ghost",
+            module_path="flowvane.extensions.ghost",
             class_name="GhostExecutor",
             file_path="ghost.py",
             dependencies=[],

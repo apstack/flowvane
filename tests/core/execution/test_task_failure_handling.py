@@ -9,11 +9,11 @@ Verifies that:
 """
 
 import pytest
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.execution.errors import BusinessError, ValidationError, ConfigurationError
-from apflow.core.base import BaseTask
-from apflow.core.extensions import get_registry
-from apflow.core.extensions.types import ExtensionCategory
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.execution.errors import BusinessError, ValidationError, ConfigurationError
+from flowvane.core.base import BaseTask
+from flowvane.core.extensions import get_registry
+from flowvane.core.extensions.types import ExtensionCategory
 from typing import Dict, Any
 
 

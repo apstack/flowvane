@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
-from apflow.core.storage.factory import create_session, reset_default_session
+from flowvane.core.storage.factory import create_session, reset_default_session
 
 
 @pytest.fixture(autouse=True)
@@ -90,7 +90,7 @@ class TestSQLiteWALMode:
 class TestSQLiteTaskCRUD:
     def test_create_and_query_task(self):
         """Create a task and query it back using SQLite."""
-        from apflow.core.storage.sqlalchemy.models import TaskModel
+        from flowvane.core.storage.sqlalchemy.models import TaskModel
 
         session = create_session(connection_string="sqlite:///:memory:")
         assert isinstance(session, Session)
@@ -134,7 +134,7 @@ class TestSQLiteMigrations:
         """Regression: create_session() (used by create_app()) previously
         never ran schema migrations at all — only SessionPoolManager
         .initialize()'s sync branch did. (Review BLOCKER #2)"""
-        from apflow.core.storage.migrate import MigrationHistoryTable
+        from flowvane.core.storage.migrate import MigrationHistoryTable
 
         session = create_session(connection_string="sqlite:///:memory:")
         assert isinstance(session, Session)
@@ -151,8 +151,8 @@ class TestAsyncSessionMigrationBridge:
     against an AsyncEngine, and no fallback existed. (Review BLOCKER #2)"""
 
     def test_create_session_async_postgres_calls_migration_bridge(self, monkeypatch):
-        import apflow.core.storage.factory as factory_module
-        from apflow.core.storage.dialects.postgres import PostgreSQLDialect
+        import flowvane.core.storage.factory as factory_module
+        from flowvane.core.storage.dialects.postgres import PostgreSQLDialect
 
         calls = []
         monkeypatch.setattr(
@@ -204,7 +204,7 @@ class TestAsyncSessionMigrationBridge:
         assert dialect == "postgresql"
 
     def test_migrate_schema_for_async_engine_builds_disposable_sync_engine(self, monkeypatch):
-        import apflow.core.storage.factory as factory_module
+        import flowvane.core.storage.factory as factory_module
 
         recorded = {}
 
@@ -236,7 +236,7 @@ class TestAsyncSessionMigrationBridge:
         assert disposed == [True]
 
     def test_migrate_schema_for_async_engine_skips_non_postgres(self, monkeypatch):
-        import apflow.core.storage.factory as factory_module
+        import flowvane.core.storage.factory as factory_module
 
         called = []
         monkeypatch.setattr(

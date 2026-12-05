@@ -43,17 +43,17 @@ the current result contract above takes precedence for return formats.
 
 ### New Files
 
-#### `src/apflow/adapters/__init__.py`
+#### `src/flowvane/adapters/__init__.py`
 
 ```python
 """Adapter utilities for simplified executor registration."""
 
-from apflow.adapters.function_executor import function_executor
+from flowvane.adapters.function_executor import function_executor
 
 __all__ = ["function_executor"]
 ```
 
-#### `src/apflow/adapters/function_executor.py`
+#### `src/flowvane/adapters/function_executor.py`
 
 ```python
 """
@@ -69,9 +69,9 @@ from typing import Any, Callable, Dict, Optional, Type, Union
 
 from pydantic import BaseModel
 
-from apflow.core.base import BaseTask
-from apflow.core.extensions.decorators import executor_register
-from apflow.logger import get_logger
+from flowvane.core.base import BaseTask
+from flowvane.core.extensions.decorators import executor_register
+from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -118,12 +118,12 @@ def get_function_executor_classes() -> Dict[str, type]:
 
 ### Modified Files
 
-#### `src/apflow/core/decorators.py`
+#### `src/flowvane/core/decorators.py`
 
 Add re-export of `function_executor`:
 
 ```python
-from apflow.adapters.function_executor import function_executor
+from flowvane.adapters.function_executor import function_executor
 
 __all__ = [
     ...
@@ -131,16 +131,16 @@ __all__ = [
 ]
 ```
 
-#### `src/apflow/__init__.py`
+#### `src/flowvane/__init__.py`
 
-Add `function_executor` to `__all__` and the lazy-import block so users can write `from apflow import function_executor`.
+Add `function_executor` to `__all__` and the lazy-import block so users can write `from flowvane import function_executor`.
 
-#### `src/apflow/bridge/scanner_bridge.py` -- `discover_executor_modules()`
+#### `src/flowvane/bridge/scanner_bridge.py` -- `discover_executor_modules()`
 
 After the AST-scanned executors loop, append function executors from the runtime registry:
 
 ```python
-from apflow.adapters.function_executor import get_function_executor_classes
+from flowvane.adapters.function_executor import get_function_executor_classes
 
 # ... existing AST scan code ...
 
@@ -258,7 +258,7 @@ Test file: `tests/adapters/test_function_executor.py`
 
 ```python
 import pytest
-from apflow.adapters.function_executor import (
+from flowvane.adapters.function_executor import (
     function_executor,
     get_function_executor_classes,
     _resolve_schema,
@@ -286,7 +286,7 @@ class TestFunctionExecutorDecorator:
         async def my_func(inputs: dict) -> dict:
             return {}
 
-        from apflow.core.extensions.registry import get_registry
+        from flowvane.core.extensions.registry import get_registry
         entry = get_registry().get_by_id("test_registry")
         assert entry is not None
 
@@ -452,7 +452,7 @@ class TestBridgeIntegration:
         async def my_func(inputs: dict) -> dict:
             return {}
 
-        from apflow.bridge.scanner_bridge import discover_executor_modules
+        from flowvane.bridge.scanner_bridge import discover_executor_modules
 
         modules = discover_executor_modules()
         ids = [m.executor_id for m in modules]
@@ -461,7 +461,7 @@ class TestBridgeIntegration:
 
 ### Coverage Target
 
-- 90%+ line coverage on `src/apflow/adapters/function_executor.py`.
+- 90%+ line coverage on `src/flowvane/adapters/function_executor.py`.
 - All error paths (validation failures, schema conflicts) tested.
 - Both sync and async function execution tested.
 

@@ -1,7 +1,7 @@
 """Tests for IdempotencyManager key generation and result caching."""
 
-from apflow.core.distributed.idempotency import IdempotencyManager
-from apflow.core.storage.sqlalchemy.models import ExecutionIdempotency
+from flowvane.core.distributed.idempotency import IdempotencyManager
+from flowvane.core.storage.sqlalchemy.models import ExecutionIdempotency
 
 
 class TestIdempotencyKeyGeneration:

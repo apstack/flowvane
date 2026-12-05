@@ -4,10 +4,10 @@ import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
 from typing import Any
 from jsonschema.validators import validator_for
-from apflow.bridge.registry_setup import create_apflow_registry
-from apflow.bridge.module_adapter import ExecutableTaskModuleAdapter
-from apflow.core.base import BaseTask
-from apflow.core.extensions.decorators import executor_register
+from flowvane.bridge.registry_setup import create_apflow_registry
+from flowvane.bridge.module_adapter import ExecutableTaskModuleAdapter
+from flowvane.core.base import BaseTask
+from flowvane.core.extensions.decorators import executor_register
 
 TASK_AND_SCHEDULE_MODULES = {
     "task.create",
@@ -138,7 +138,7 @@ class TestCreateApflowRegistry:
         """
         manager, creator, repo = _mock_dependencies()
         with patch(
-            "apflow.bridge.registry_setup.discover_executor_modules",
+            "flowvane.bridge.registry_setup.discover_executor_modules",
             return_value=[_colliding_adapter("task.create")],
         ):
             with pytest.raises(RuntimeError, match="task.create"):

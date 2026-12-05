@@ -23,10 +23,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateColumn
 
-from apflow.core.execution.run_retry import retry_run
-from apflow.core.execution.runs import RunService
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.storage.sqlalchemy.models import (
+from flowvane.core.execution.run_retry import retry_run
+from flowvane.core.execution.runs import RunService
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.storage.sqlalchemy.models import (
     TASK_TABLE_NAME,
     BudgetReservation,
     ExecutionAttempt,
@@ -35,11 +35,11 @@ from apflow.core.storage.sqlalchemy.models import (
     UsageEvent,
     WorkflowRun,
 )
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.durability.attempts import AttemptRecorder
-from apflow.durability.checkpoint import CheckpointManager
-from apflow.governance.ledger import BudgetLedger
-from apflow.governance.usage import UsageRecorder
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.durability.attempts import AttemptRecorder
+from flowvane.durability.checkpoint import CheckpointManager
+from flowvane.governance.ledger import BudgetLedger
+from flowvane.governance.usage import UsageRecorder
 from tests.integration.postgres_helpers import postgres_session
 
 pytestmark = pytest.mark.integration
@@ -47,7 +47,7 @@ pytestmark = pytest.mark.integration
 
 def test_postgres_migration_004_upgrades_legacy_schema(postgres_database_url: str) -> None:
     migration_module = importlib.import_module(
-        "apflow.core.storage.migrations.004_add_durability_and_governance"
+        "flowvane.core.storage.migrations.004_add_durability_and_governance"
     )
     migration = migration_module.AddDurabilityAndGovernance()
     new_columns = set(migration_module.DURABILITY_COLUMNS) | set(
@@ -208,7 +208,7 @@ def test_postgres_migration_007_preserves_legacy_usage_and_event_sequence(
                     )
                 )
         migration = importlib.import_module(
-            "apflow.core.storage.migrations.007_add_workflow_runs_usage_events"
+            "flowvane.core.storage.migrations.007_add_workflow_runs_usage_events"
         ).AddWorkflowRunsUsageEvents()
         migration.upgrade(engine)
         migration.upgrade(engine)
@@ -515,7 +515,7 @@ def test_postgres_concurrent_retry_request_creates_only_one_new_run(
 async def test_postgres_run_admission_fences_cached_definition_update(
     postgres_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apflow.core.execution.errors import ValidationError
+    from flowvane.core.execution.errors import ValidationError
 
     with postgres_session(postgres_database_url) as session:
         repository = TaskRepository(session)
@@ -622,9 +622,9 @@ def test_postgres_lease_recovery_and_final_receipt_share_lock_order(
     from datetime import datetime, timedelta, timezone
     from threading import Event
     from sqlalchemy.orm import sessionmaker
-    from apflow.core.distributed.config import DistributedConfig
-    from apflow.core.distributed.lease_manager import LeaseManager
-    from apflow.core.storage.sqlalchemy.models import DistributedNode, TaskLease
+    from flowvane.core.distributed.config import DistributedConfig
+    from flowvane.core.distributed.lease_manager import LeaseManager
+    from flowvane.core.storage.sqlalchemy.models import DistributedNode, TaskLease
 
     with postgres_session(postgres_database_url) as session:
         repository = TaskRepository(session)

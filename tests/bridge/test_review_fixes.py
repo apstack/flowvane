@@ -8,12 +8,12 @@ import pytest
 from apcore.errors import ModuleError
 from sqlalchemy.orm import Session
 
-from apflow.bridge.scanner_bridge import discover_executor_modules
-from apflow.bridge.task_modules import TaskDeleteModule, TaskUpdateModule
-from apflow.core.base import BaseTask
-from apflow.core.extensions import executor_register, get_registry
-from apflow.core.extensions.types import ExtensionCategory
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.bridge.scanner_bridge import discover_executor_modules
+from flowvane.bridge.task_modules import TaskDeleteModule, TaskUpdateModule
+from flowvane.core.base import BaseTask
+from flowvane.core.extensions import executor_register, get_registry
+from flowvane.core.extensions.types import ExtensionCategory
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @pytest.fixture

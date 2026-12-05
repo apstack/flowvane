@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apflow.core.storage.sqlalchemy.models import TaskModel
-from apflow.governance.reporter import UsageReporter
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.governance.reporter import UsageReporter
 
 
 @pytest.mark.asyncio

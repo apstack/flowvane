@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy.orm import Session
 
-from apflow.core.execution.task_manager import TaskManager
-from apflow.core.execution.result_protocol import ExecutorResult, ResultFormat
-from apflow.core.base import BaseTask
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.execution.result_protocol import ExecutorResult, ResultFormat
+from flowvane.core.base import BaseTask
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 class UsageEvidenceProbe(BaseTask):
@@ -47,10 +47,10 @@ async def test_engine_preserves_unknown_usage_and_explicit_zero(
     known: bool,
 ) -> None:
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import ExecutionAttempt, UsageEvent
-    from apflow.durability.attempts import AttemptRecorder
-    from apflow.governance.ledger import BudgetLedger
-    from apflow.governance.reporter import UsageReporter
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt, UsageEvent
+    from flowvane.durability.attempts import AttemptRecorder
+    from flowvane.governance.ledger import BudgetLedger
+    from flowvane.governance.reporter import UsageReporter
 
     monkeypatch.setattr(UsageEvidenceProbe, "result_format", result_format)
     registry = get_registry()
@@ -108,7 +108,7 @@ async def test_repeated_cancel_does_not_repeat_cumulative_usage(sync_db_session:
 async def test_cancel_does_not_finalize_task_before_usage_is_persisted(
     sync_db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apflow.durability.attempts import AttemptRecorder
+    from flowvane.durability.attempts import AttemptRecorder
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="Running", status="in_progress", attempt_id=1)
@@ -155,7 +155,7 @@ async def test_engine_finalizes_invocation_without_duplicate_projection(
 
 @pytest.mark.asyncio
 async def test_completed_run_parent_still_schedules_pending_child(sync_db_session: Session) -> None:
-    from apflow.core.types import TaskTreeNode
+    from flowvane.core.types import TaskTreeNode
 
     repository = TaskRepository(sync_db_session)
     root = await repository.create_task(name="Reference", status="completed", run_id="run")
@@ -175,13 +175,13 @@ async def test_completed_run_parent_still_schedules_pending_child(sync_db_sessio
 @pytest.mark.asyncio
 async def test_budget_and_engine_share_one_invocation(sync_db_session: Session) -> None:
     from sqlalchemy import select
-    from apflow.core.storage.sqlalchemy.models import (
+    from flowvane.core.storage.sqlalchemy.models import (
         BudgetReservation,
         ExecutionAttempt,
         UsageEvent,
     )
-    from apflow.governance.budget import BudgetManager
-    from apflow.governance.ledger import BudgetLedger
+    from flowvane.governance.budget import BudgetManager
+    from flowvane.governance.ledger import BudgetLedger
 
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(

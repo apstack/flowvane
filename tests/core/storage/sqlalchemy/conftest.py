@@ -14,7 +14,7 @@ connection_string parameter, and returns AsyncSession instead of Session.
 import pytest
 from unittest.mock import patch
 
-from apflow.core.storage.factory import (
+from flowvane.core.storage.factory import (
     SessionPoolManager,
     SessionRegistry,
     reset_session_pool_manager,
@@ -46,7 +46,7 @@ def _isolate_session_pool_manager():
 
     with (
         patch(
-            "apflow.core.storage.factory.get_session_pool_manager",
+            "flowvane.core.storage.factory.get_session_pool_manager",
             side_effect=_lazy_get_or_create,
         ),
         patch(

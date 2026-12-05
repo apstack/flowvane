@@ -8,8 +8,8 @@ import pytest
 
 from apcore.errors import ModuleError
 
-from apflow.api.rest import _status_for_error
-from apflow.bridge.errors import invalid_input_error, not_found_error
+from flowvane.api.rest import _status_for_error
+from flowvane.bridge.errors import invalid_input_error, not_found_error
 
 
 def test_not_found_error_maps_to_http_404() -> None:

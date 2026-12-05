@@ -9,11 +9,11 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from apflow.core.base import BaseTask
-from apflow.core.execution.task_executor import TaskExecutor
-from apflow.core.extensions import get_registry
-from apflow.core.storage.sqlalchemy.models import Base, TaskModel
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.extensions import get_registry
+from flowvane.core.storage.sqlalchemy.models import Base, TaskModel
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 
 @dataclass

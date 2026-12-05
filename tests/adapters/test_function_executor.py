@@ -7,14 +7,14 @@ import pytest
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from apflow.adapters.function_executor import (
+from flowvane.adapters.function_executor import (
     _resolve_schema,
     function_executor,
     get_function_executor_classes,
 )
-from apflow.core.base import BaseTask
-from apflow.core.execution.task_creator import TaskCreator
-from apflow.core.execution.task_manager import TaskManager
+from flowvane.core.base import BaseTask
+from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.execution.task_manager import TaskManager
 
 
 class TestFunctionExecutorDecorator:
@@ -32,7 +32,7 @@ class TestFunctionExecutorDecorator:
         async def my_func(inputs: dict) -> dict:
             return {}
 
-        from apflow.core.extensions.registry import get_registry
+        from flowvane.core.extensions.registry import get_registry
 
         entry = get_registry().get_by_id("test_ext_registry")
         assert entry is not None
@@ -222,7 +222,7 @@ class TestFunctionExecutorDecorator:
         async def my_func_v2(inputs: dict) -> dict:
             return {"version": 2}
 
-        from apflow.core.extensions.registry import get_registry
+        from flowvane.core.extensions.registry import get_registry
 
         registry = get_registry()
         execution_class = registry.get_executor_class("test_diverge")
@@ -263,7 +263,7 @@ class TestBridgeIntegration:
         async def my_func(inputs: dict) -> dict:
             return {}
 
-        from apflow.bridge.scanner_bridge import discover_executor_modules
+        from flowvane.bridge.scanner_bridge import discover_executor_modules
 
         modules = discover_executor_modules()
         ids = [m.executor_id for m in modules]

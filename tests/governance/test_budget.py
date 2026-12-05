@@ -3,7 +3,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from apflow.governance.budget import BudgetScope, TokenBudget, BudgetManager
+from flowvane.governance.budget import BudgetScope, TokenBudget, BudgetManager
 
 
 def _async_repo(task: object) -> MagicMock:

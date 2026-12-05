@@ -8,8 +8,8 @@ layer that provides actual functionality, rather than just the model layer.
 import uuid
 
 import pytest
-from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-from apflow.core.types import TaskTreeNode
+from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.types import TaskTreeNode
 
 
 class TestTaskRepository:

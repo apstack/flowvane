@@ -3,9 +3,9 @@
 import pytest
 from datetime import datetime, timedelta, timezone
 
-from apflow.core.distributed.config import as_utc
-from apflow.core.distributed.node_registry import NodeRegistry, NodeNotFoundError
-from apflow.core.storage.sqlalchemy.models import DistributedNode
+from flowvane.core.distributed.config import as_utc
+from flowvane.core.distributed.node_registry import NodeRegistry, NodeNotFoundError
+from flowvane.core.storage.sqlalchemy.models import DistributedNode
 
 
 class TestNodeRegistry:
@@ -176,7 +176,7 @@ class TestNodeRegistryDetaches:
     def test_get_healthy_nodes_expunges(self):
         from unittest.mock import MagicMock
 
-        from apflow.core.distributed.config import DistributedConfig
+        from flowvane.core.distributed.config import DistributedConfig
 
         session = MagicMock()
         session.__enter__ = MagicMock(return_value=session)

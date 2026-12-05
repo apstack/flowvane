@@ -5,7 +5,7 @@ Test TaskTracker singleton and thread safety
 import threading
 import pytest
 
-from apflow.core.execution.task_tracker import TaskTracker
+from flowvane.core.execution.task_tracker import TaskTracker
 
 
 @pytest.fixture(autouse=True)

@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from apflow.core.storage.factory import _get_default_db_path
+from flowvane.core.storage.factory import _get_default_db_path
 
 
 @pytest.fixture
