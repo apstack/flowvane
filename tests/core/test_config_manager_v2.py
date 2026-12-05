@@ -25,10 +25,10 @@ class TestFlattenDict:
 
 class TestKeyToEnv:
     def test_simple(self):
-        assert _key_to_env("api.server_url") == "APFLOW_API_SERVER_URL"
+        assert _key_to_env("api.server_url") == "FLOWVANE_API_SERVER_URL"
 
     def test_nested(self):
-        assert _key_to_env("durability.max_attempts") == "APFLOW_DURABILITY_MAX_ATTEMPTS"
+        assert _key_to_env("durability.max_attempts") == "FLOWVANE_DURABILITY_MAX_ATTEMPTS"
 
 
 class TestConfigManagerDefaults:
@@ -111,25 +111,25 @@ governance:
 
 class TestConfigManagerEnvOverride:
     def test_env_overrides_value(self, monkeypatch):
-        monkeypatch.setenv("APFLOW_API_SERVER_URL", "http://from-env:8000")
+        monkeypatch.setenv("FLOWVANE_API_SERVER_URL", "http://from-env:8000")
         cm = ConfigManager()
         assert cm.get("api.server_url") == "http://from-env:8000"
         assert cm.api_server_url == "http://from-env:8000"
         assert cm.is_api_configured()
 
     def test_env_coerces_float(self, monkeypatch):
-        monkeypatch.setenv("APFLOW_API_TIMEOUT", "120.5")
+        monkeypatch.setenv("FLOWVANE_API_TIMEOUT", "120.5")
         cm = ConfigManager()
         assert cm.get("api.timeout") == 120.5
         assert cm.api_timeout == 120.5
 
     def test_env_coerces_int(self, monkeypatch):
-        monkeypatch.setenv("APFLOW_API_RETRY_ATTEMPTS", "5")
+        monkeypatch.setenv("FLOWVANE_API_RETRY_ATTEMPTS", "5")
         cm = ConfigManager()
         assert cm.get("api.retry_attempts") == 5
 
     def test_env_coerces_list(self, monkeypatch):
-        monkeypatch.setenv("APFLOW_GOVERNANCE_DOWNGRADE_CHAIN", "opus,sonnet,haiku")
+        monkeypatch.setenv("FLOWVANE_GOVERNANCE_DOWNGRADE_CHAIN", "opus,sonnet,haiku")
         cm = ConfigManager()
         assert cm.get("governance.downgrade_chain") == ["opus", "sonnet", "haiku"]
 
@@ -140,8 +140,8 @@ class TestConfigManagerEnvOverride:
             path = f.name
 
         try:
-            monkeypatch.setenv("APFLOW_API_TIMEOUT", "999")
-            monkeypatch.setenv("APFLOW_CONFIG", path)
+            monkeypatch.setenv("FLOWVANE_API_TIMEOUT", "999")
+            monkeypatch.setenv("FLOWVANE_CONFIG", path)
             cm = ConfigManager()
             # Env var wins over YAML
             assert cm.get("api.timeout") == 999.0
@@ -172,8 +172,8 @@ class TestConfigManagerSetReload:
 
 class TestConfigManagerProperties:
     def test_api_properties(self, monkeypatch):
-        monkeypatch.setenv("APFLOW_API_SERVER_URL", "http://test:8000")
-        monkeypatch.setenv("APFLOW_API_JWT_SECRET", "secret123")
+        monkeypatch.setenv("FLOWVANE_API_SERVER_URL", "http://test:8000")
+        monkeypatch.setenv("FLOWVANE_API_JWT_SECRET", "secret123")
         cm = ConfigManager()
         assert cm.api_server_url == "http://test:8000"
         assert cm.jwt_secret == "secret123"

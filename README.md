@@ -25,7 +25,7 @@ FlowVane = Traditional orchestration (dependency graphs, priority scheduling,
 
 FlowVane gives AI agents an orchestration engine they can discover and invoke.
 
-<a id="what-apflow-is-and-is-not"></a>
+<a id="what-flowvane-is-and-is-not"></a>
 
 ## FlowVane product scope
 
@@ -46,7 +46,7 @@ FlowVane gives AI agents an orchestration engine they can discover and invoke.
 python -m pip install .
 ```
 
-Use `flowvane` for Python imports and the CLI. The legacy `apflow` command and top-level imports such as `from apflow import TaskManager` still work. Update submodule imports such as `apflow.app` to `flowvane.app`. Use a fresh environment when upgrading from the legacy `apflow` distribution so the new distribution owns both imports.
+Use `flowvane` for Python imports and the CLI. The former `apflow` command and top-level imports remain available for compatibility. Update submodule imports such as `apflow.app` to `flowvane.app`. Use a fresh environment when upgrading from the legacy distribution.
 
 ## Quick Start
 
@@ -132,7 +132,7 @@ trees cannot be resumed in place. Checkpoint restoration is executor-specific
 within an active Run. Unknown remote outcomes require receipt verification and
 explicit replay authorization.
 
-CLI module commands use the local database configured by `APFLOW_DATABASE_URL`.
+CLI module commands use the local database configured by `FLOWVANE_DATABASE_URL`.
 For standalone CLI/MCP/A2A submission, run a dispatcher against that same database;
 REST and the unified server already run one during their application lifespan.
 See the [durable submission and recovery guide](docs/features/rest-api.md#durable-submission-and-recovery).
@@ -201,7 +201,7 @@ FlowVane embeds APCore so that AI agents can discover and invoke orchestration c
 |----------|---------|
 | RestExecutor | HTTP/REST API calls (example executor) |
 | AggregateResultsExecutor | Combine results from dependency tasks |
-| ApFlowApiExecutor | Inter-instance orchestration (cluster) |
+| FlowVaneApiExecutor | Inter-instance orchestration (cluster) |
 | SendEmailExecutor | Email notifications |
 
 These are examples and utilities. The real executors are your AI agents, business logic, or any `ExecutableTask` implementation.

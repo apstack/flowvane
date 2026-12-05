@@ -1,11 +1,11 @@
 # High-Quality Code Specification – Simplicity, Readability, and Maintainability First
 
 ## Project Overview
-`apflow` is **AI-Perceivable Distributed Orchestration** — a task orchestration engine where every capability is AI-perceivable via the apcore module standard.
+`flowvane` is **AI-Perceivable Distributed Orchestration** — a task orchestration engine where every capability is AI-perceivable via the apcore module standard.
 
-**The Tesla Analogy:** Tesla's braking system doesn't need to be "smart," but it must be perceivable and controllable by FSD. Similarly, apflow's task orchestration doesn't need AI, but it must be perceivable and invocable by AI agents.
+**The Tesla Analogy:** Tesla's braking system doesn't need to be "smart," but it must be perceivable and controllable by FSD. Similarly, flowvane's task orchestration doesn't need AI, but it must be perceivable and invocable by AI agents.
 
-apflow does not implement AI intelligence — it implements deterministic, reliable orchestration that is natively AI-perceivable. AI agents discover, understand, and invoke apflow's capabilities through MCP/A2A/CLI via the embedded apcore module standard.
+flowvane does not implement AI intelligence — it implements deterministic, reliable orchestration that is natively AI-perceivable. AI agents discover, understand, and invoke flowvane's capabilities through MCP/A2A/CLI via the embedded apcore module standard.
 
 ### Dual Model: Structure Tree + Execution DAG
 - `parent_id` → Structure tree: organizational hierarchy (supports copy, link, archive, mixed, progress)
@@ -24,10 +24,10 @@ apflow does not implement AI intelligence — it implements deterministic, relia
 - **core/distributed/**: Leader election, task leasing, worker management
 - **extensions/**: Core executors (REST, AggregateResults, ApFlowApi, Email)
 - **app.py**: Bootstrap factory — `create_app()` initializes full stack
-- **cli.py**: Entry points — `apflow serve`, `apflow mcp`, `apflow info`
+- **cli.py**: Entry points — `flowvane serve`, `flowvane mcp`, `flowvane info`
 
 ### Key Dependencies (embedded, not external layers)
-- `apcore` — Module standard embedded inside apflow (like CAN bus in a car)
+- `apcore` — Module standard embedded inside flowvane (like CAN bus in a car)
 - `apcore-mcp` — Protocol adapter: exposes modules as MCP tools
 - `apcore-a2a` — Protocol adapter: exposes modules as A2A skills
 - `apcore-cli` — CLI generation (humans operate orchestration)

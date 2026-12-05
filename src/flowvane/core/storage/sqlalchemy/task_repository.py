@@ -24,6 +24,7 @@ from typing import (
     cast,
     overload,
 )
+from flowvane._environment import get_environment
 from flowvane.core.storage.sqlalchemy.models import TaskModel, TaskOriginType, TaskModelType
 from flowvane.core.distributed.config import as_utc, is_postgresql
 from flowvane.core.execution.errors import ValidationError
@@ -1696,13 +1697,12 @@ class TaskRepository(Generic[TaskModelType]):
         """
         Get the task tree for API/CLI queries, recursively resolving link origin_type for all nodes.
         If any task (root or child) is a link, use its original task's data to build the tree, but keep allowlisted fields from the link node itself.
-        The allowlist is configurable via APFLOW_TASK_LINK_KEEP_FIELDS environment variable (comma-separated).
+        The allowlist is configurable via FLOWVANE_TASK_LINK_KEEP_FIELDS environment variable (comma-separated).
         Args:
             root_task: The root task node to start from.
         Returns:
             TaskTreeNode for the appropriate root task, with all children resolved.
         """
-        import os
         from flowvane.core.types import TaskTreeNode
 
         # Allowlist of fields to keep from the link node itself
@@ -1715,7 +1715,7 @@ class TaskRepository(Generic[TaskModelType]):
             "created_at",
             "updated_at",
         ]
-        keep_fields = os.getenv("APFLOW_TASK_LINK_KEEP_FIELDS")
+        keep_fields = get_environment("FLOWVANE_TASK_LINK_KEEP_FIELDS")
         if keep_fields:
             keep_fields = [f.strip() for f in keep_fields.split(",") if f.strip()]
             task_fields = set(field.name for field in root_task.__table__.columns)
@@ -1723,7 +1723,7 @@ class TaskRepository(Generic[TaskModelType]):
             for field in keep_fields:
                 if field not in task_fields:
                     raise ValueError(
-                        f"Invalid field '{field}' in APFLOW_TASK_LINK_KEEP_FIELDS; not a valid TaskModel field."
+                        f"Invalid field '{field}' in FLOWVANE_TASK_LINK_KEEP_FIELDS; not a valid TaskModel field."
                     )
         else:
             keep_fields = default_keep_fields

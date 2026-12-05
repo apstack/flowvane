@@ -21,7 +21,7 @@ class ExecutableTask(Extension, ABC):
     Built-in implementations include:
     - RestExecutor: HTTP/REST API calls
     - AggregateResultsExecutor: Combine dependency task results
-    - ApFlowApiExecutor: Inter-instance orchestration (cluster)
+    - FlowVaneApiExecutor: Inter-instance orchestration (cluster)
     - SendEmailExecutor: Email notifications
 
     Use @function_executor decorator for lightweight registration

@@ -1,15 +1,15 @@
 ---
-description: Historical technical design for apflow v2 architecture, storage, apcore integration, durability, governance, and implementation phases.
+description: Historical technical design for flowvane v2 architecture, storage, apcore integration, durability, governance, and implementation phases.
 ---
 
-# apflow v2 -- Technical Design Document
+# flowvane v2 -- Technical Design Document
 
 > **Positioning Update:** The product has been repositioned from "AI Agent Production Middleware"
 > to **"AI-Perceivable Distributed Orchestration"** (AP+Flow). See README.md for current positioning.
 
-**Product:** apflow v2 -- AI-Perceivable Distributed Orchestration
+**Product:** flowvane v2 -- AI-Perceivable Distributed Orchestration
 **Version:** 0.21.0
-**Author:** apflow team
+**Author:** flowvane team
 **Date:** 2026-06-25
 **Status:** Historical planning document
 **PRD Reference:** `docs/prd.md`
@@ -25,15 +25,15 @@ description: Historical technical design for apflow v2 architecture, storage, ap
 
 ### Problem
 
-AI agents built with LangGraph, CrewAI, OpenAI Agents SDK, and similar frameworks lack production-grade infrastructure. Durable execution (checkpoint/resume), cost governance (token budgets, model downgrade), and multi-protocol exposure (MCP, A2A) require significant custom engineering that is framework-locked. apflow v1 attempted to solve this but carries 17,500 lines of self-built protocol and CLI code that duplicates what the apcore ecosystem already provides.
+AI agents built with LangGraph, CrewAI, OpenAI Agents SDK, and similar frameworks lack production-grade infrastructure. Durable execution (checkpoint/resume), cost governance (token budgets, model downgrade), and multi-protocol exposure (MCP, A2A) require significant custom engineering that is framework-locked. flowvane v1 attempted to solve this but carries 17,500 lines of self-built protocol and CLI code that duplicates what the apcore ecosystem already provides.
 
 ### Solution
 
-apflow v2 repositions as framework-agnostic production middleware. It:
+flowvane v2 repositions as framework-agnostic production middleware. It:
 
 1. **Removes** legacy self-built protocol layers, the old standalone CLI package,
    and out-of-scope extensions -- replaced by thin apcore-backed API/CLI surfaces.
-2. **Adds** a bridge layer that registers apflow capabilities as apcore Modules, gaining automatic MCP, A2A, and CLI exposure.
+2. **Adds** a bridge layer that registers flowvane capabilities as apcore Modules, gaining automatic MCP, A2A, and CLI exposure.
 3. **Adds** durable execution (checkpoint/resume, retry with backoff, circuit breaker) for long-running agent tasks.
 4. **Adds** cost governance (token budgets, cost policies, model downgrade chains, usage reporting).
 5. **Replaces** DuckDB with SQLite as the default embedded storage engine.
@@ -62,14 +62,14 @@ This document covers all P0 features (F-001 through F-005) plus the DuckDB-to-SQ
 
 1. **Framework-agnostic durability:** Checkpoint/resume that works with any executor, not locked to a specific agent framework.
 2. **Cost governance:** Token budgets and policy enforcement that operate at the task orchestration layer, independent of LLM provider.
-3. **apcore integration:** Register all apflow capabilities as apcore Modules so that MCP, A2A, and CLI exposure is automatic and zero-maintenance.
+3. **apcore integration:** Register all flowvane capabilities as apcore Modules so that MCP, A2A, and CLI exposure is automatic and zero-maintenance.
 4. **SQLite migration:** Replace DuckDB with SQLite to eliminate the `duckdb-engine` dependency and use Python's built-in SQLite support.
 5. **Codebase reduction:** Remove 17,561 lines of code that duplicates apcore ecosystem functionality.
 6. **Backward compatibility:** Preserved modules (core execution, storage, extensions) continue to work without breaking changes to their public APIs.
 
 ### Non-Goals
 
-1. **Agent framework:** apflow does not build agents. Use LangGraph, CrewAI, OpenAI Agents SDK, or any other framework.
+1. **Agent framework:** flowvane does not build agents. Use LangGraph, CrewAI, OpenAI Agents SDK, or any other framework.
 2. **UI/Dashboard:** No built-in user interface. Use apcore-mcp Tool Explorer or external tools for visualization.
 3. **Observability platform:** No built-in tracing or monitoring. Langfuse and OpenTelemetry integration is deferred to P1 (F-008).
 4. **LLM routing:** No built-in LLM API routing. Use LiteLLM, Portkey, or Bifrost for multi-provider routing.
@@ -84,12 +84,12 @@ This document covers all P0 features (F-001 through F-005) plus the DuckDB-to-SQ
 
 ```mermaid
 C4Context
-    title apflow v2 System Context
+    title flowvane v2 System Context
 
     Person(dev, "AI Developer", "Builds AI agents with any framework")
     Person(platformEng, "Platform Engineer", "Manages AI infrastructure")
 
-    System(apflow, "apflow v2", "AI Agent Production Middleware: durable execution, cost governance, task orchestration")
+    System(flowvane, "flowvane v2", "AI Agent Production Middleware: durable execution, cost governance, task orchestration")
 
     System_Ext(apcore, "apcore Ecosystem", "Module standard + protocol exposure (MCP, A2A, CLI)")
     System_Ext(agentFw, "Agent Frameworks", "LangGraph, CrewAI, OpenAI Agents SDK, custom")
@@ -97,28 +97,28 @@ C4Context
     System_Ext(sqlite, "SQLite", "Embedded storage (standalone)")
     System_Ext(postgres, "PostgreSQL", "Distributed storage")
 
-    Rel(dev, apflow, "Submits agent tasks, defines budgets")
-    Rel(platformEng, apflow, "Configures policies, monitors usage")
-    Rel(apflow, apcore, "Registers modules, exposes via MCP/A2A/CLI")
-    Rel(apflow, agentFw, "Executes agent tasks via executors")
+    Rel(dev, flowvane, "Submits agent tasks, defines budgets")
+    Rel(platformEng, flowvane, "Configures policies, monitors usage")
+    Rel(flowvane, apcore, "Registers modules, exposes via MCP/A2A/CLI")
+    Rel(flowvane, agentFw, "Executes agent tasks via executors")
     Rel(agentFw, llmProviders, "Makes LLM API calls")
-    Rel(apflow, sqlite, "Stores tasks, checkpoints, budgets (standalone)")
-    Rel(apflow, postgres, "Stores tasks, checkpoints, budgets (distributed)")
+    Rel(flowvane, sqlite, "Stores tasks, checkpoints, budgets (standalone)")
+    Rel(flowvane, postgres, "Stores tasks, checkpoints, budgets (distributed)")
 ```
 
 ### C4 Container Diagram
 
 ```mermaid
 C4Container
-    title apflow v2 Container Diagram
+    title flowvane v2 Container Diagram
 
     Container_Boundary(protocols, "Protocol Layer (apcore ecosystem)") {
-        Container(mcp, "apcore-mcp", "Python", "MCP server exposing apflow modules as tools")
-        Container(a2a, "apcore-a2a", "Python", "A2A server exposing apflow modules as skills")
-        Container(cli, "apcore-cli", "Python", "CLI generated from apflow module schemas")
+        Container(mcp, "apcore-mcp", "Python", "MCP server exposing flowvane modules as tools")
+        Container(a2a, "apcore-a2a", "Python", "A2A server exposing flowvane modules as skills")
+        Container(cli, "apcore-cli", "Python", "CLI generated from flowvane module schemas")
     }
 
-    Container_Boundary(apflowCore, "apflow v2") {
+    Container_Boundary(apflowCore, "flowvane v2") {
         Container(bridge, "Module Bridge", "Python", "Registers ExecutableTask and TaskRoutes as apcore Modules")
         Container(governance, "Cost Governance", "Python", "Budget tracking, policy enforcement, provider routing")
         Container(durability, "Durable Execution", "Python", "Checkpoint/resume, retry, circuit breaker")
@@ -148,7 +148,7 @@ C4Container
 ### 4-Layer Architecture
 
 ```
-Layer 4: Protocol Exposure (apcore ecosystem -- NOT built by apflow)
+Layer 4: Protocol Exposure (apcore ecosystem -- NOT built by flowvane)
   +-------------------+-------------------+-------------------+
   | apcore-mcp        | apcore-a2a        | apcore-cli        |
   | MCP Server        | A2A Server        | CLI Generator     |
@@ -156,13 +156,13 @@ Layer 4: Protocol Exposure (apcore ecosystem -- NOT built by apflow)
   |  stdio, SSE)      |  skills, stream)  |  man pages, audit)|
   +-------------------+-------------------+-------------------+
                               |
-Layer 3: Module Standard (apcore -- NOT built by apflow)
+Layer 3: Module Standard (apcore -- NOT built by flowvane)
   +-----------------------------------------------------------+
   | APCore Client | Registry | Executor | Module duck-type    |
   | @client.module | ACL | Middleware pipeline | Annotations   |
   +-----------------------------------------------------------+
                               |
-Layer 2: apflow v2 (THIS PRODUCT)
+Layer 2: flowvane v2 (THIS PRODUCT)
   +-------------------+-------------------+-------------------+
   | Module Bridge     | Cost Governance   | Durable Execution |
   | (bridge/)         | (governance/)     | (durability/)     |
@@ -175,7 +175,7 @@ Layer 2: apflow v2 (THIS PRODUCT)
   | Storage (SQLite / PostgreSQL via SQLAlchemy dialects)      |
   +-----------------------------------------------------------+
                               |
-Layer 1: Agent Frameworks (USER'S CHOICE -- not built by apflow)
+Layer 1: Agent Frameworks (USER'S CHOICE -- not built by flowvane)
   +-------------+-----------+------------+--------------------+
   | LangGraph   | CrewAI    | OpenAI     | Any async callable |
   +-------------+-----------+------------+--------------------+
@@ -267,8 +267,8 @@ sequenceDiagram
     Bridge->>Reg: registry.register(task_delete_module)
 
     Note over User,MCP: Runtime
-    User->>MCP: Call tool "apflow.rest"
-    MCP->>Reg: execute("apflow.rest", inputs)
+    User->>MCP: Call tool "flowvane.rest"
+    MCP->>Reg: execute("flowvane.rest", inputs)
     Reg->>Bridge: module_adapter.execute(inputs)
     Bridge->>TM: create_and_execute_task("rest", inputs)
     TM-->>Bridge: result
@@ -287,7 +287,7 @@ sequenceDiagram
 
 DuckDB requires the `duckdb-engine` third-party package. SQLite is part of Python's standard library and supported natively by SQLAlchemy. This migration eliminates a dependency, simplifies installation, and provides better compatibility across platforms.
 
-#### New File: `src/apflow/core/storage/dialects/sqlite.py`
+#### New File: `src/flowvane/core/storage/dialects/sqlite.py`
 
 ```python
 """SQLite dialect configuration (default, replacing DuckDB)"""
@@ -303,7 +303,7 @@ class SQLiteDialect:
     Supports three connection modes:
     - Memory: sqlite:///:memory: (testing)
     - Shared memory: sqlite:///file:shared?mode=memory&cache=shared&uri=true (dev)
-    - File with WAL: sqlite:///path/to/apflow.db (standalone production)
+    - File with WAL: sqlite:///path/to/flowvane.db (standalone production)
     """
 
     @staticmethod
@@ -346,7 +346,7 @@ class SQLiteDialect:
             path: One of:
                 - ":memory:" for in-memory database (testing)
                 - "file:shared?mode=memory&cache=shared&uri=true" for shared memory (dev)
-                - "/path/to/apflow.db" for file-based (production)
+                - "/path/to/flowvane.db" for file-based (production)
 
         Returns:
             SQLAlchemy connection string.
@@ -398,11 +398,11 @@ Replace DuckDB registration with SQLite:
 
 ```python
 # Before (delete):
-from apflow.core.storage.dialects.duckdb import DuckDBDialect
+from flowvane.core.storage.dialects.duckdb import DuckDBDialect
 register_dialect("duckdb", DuckDBDialect)
 
 # After (add):
-from apflow.core.storage.dialects.sqlite import SQLiteDialect
+from flowvane.core.storage.dialects.sqlite import SQLiteDialect
 register_dialect("sqlite", SQLiteDialect)
 ```
 
@@ -417,7 +417,7 @@ from sqlalchemy import event
 
 def _apply_sqlite_pragmas(engine: Engine) -> None:
     """Apply SQLite PRAGMA statements for WAL mode and performance."""
-    from apflow.core.storage.dialects.sqlite import SQLiteDialect
+    from flowvane.core.storage.dialects.sqlite import SQLiteDialect
 
     if "sqlite" in str(engine.url):
         @event.listens_for(engine, "connect")
@@ -475,57 +475,57 @@ All three existing migrations (001, 002, 003) require this change. The pattern i
 #### Complete File Deletion List
 
 **`api/a2a/` -- 7 files, ~1,840 lines (replaced by apcore-a2a):**
-- `src/apflow/api/a2a/__init__.py`
-- `src/apflow/api/a2a/agent.py`
-- `src/apflow/api/a2a/config.py`
-- `src/apflow/api/a2a/handler.py`
-- `src/apflow/api/a2a/routes.py`
-- `src/apflow/api/a2a/server.py`
-- `src/apflow/api/a2a/task_store.py`
+- `src/flowvane/api/a2a/__init__.py`
+- `src/flowvane/api/a2a/agent.py`
+- `src/flowvane/api/a2a/config.py`
+- `src/flowvane/api/a2a/handler.py`
+- `src/flowvane/api/a2a/routes.py`
+- `src/flowvane/api/a2a/server.py`
+- `src/flowvane/api/a2a/task_store.py`
 
 **`api/mcp/` -- 8 files, ~933 lines (replaced by apcore-mcp):**
-- `src/apflow/api/mcp/__init__.py`
-- `src/apflow/api/mcp/config.py`
-- `src/apflow/api/mcp/handler.py`
-- `src/apflow/api/mcp/resources.py`
-- `src/apflow/api/mcp/routes.py`
-- `src/apflow/api/mcp/server.py`
-- `src/apflow/api/mcp/tools.py`
-- `src/apflow/api/mcp/transport.py`
+- `src/flowvane/api/mcp/__init__.py`
+- `src/flowvane/api/mcp/config.py`
+- `src/flowvane/api/mcp/handler.py`
+- `src/flowvane/api/mcp/resources.py`
+- `src/flowvane/api/mcp/routes.py`
+- `src/flowvane/api/mcp/server.py`
+- `src/flowvane/api/mcp/tools.py`
+- `src/flowvane/api/mcp/transport.py`
 
 **`api/graphql/` -- 9 files, ~646 lines (dropped):**
-- All files in `src/apflow/api/graphql/`
+- All files in `src/flowvane/api/graphql/`
 
 **`api/docs/` -- 3 files, ~727 lines (replaced by apcore-mcp Tool Explorer):**
-- All files in `src/apflow/api/docs/`
+- All files in `src/flowvane/api/docs/`
 
 **`api/` container files:**
-- `src/apflow/api/__init__.py`
-- `src/apflow/api/main.py`
+- `src/flowvane/api/__init__.py`
+- `src/flowvane/api/main.py`
 
 **`cli/` -- 18 files, ~6,979 lines (replaced by apcore-cli):**
-- All files in `src/apflow/cli/`
+- All files in `src/flowvane/cli/`
 
 **`extensions/crewai/` -- 4 files, ~1,747 lines (future: thin adapter):**
-- All files in `src/apflow/extensions/crewai/`
+- All files in `src/flowvane/extensions/crewai/`
 
 **`extensions/llm/` -- 2 files, ~251 lines (future: agent adapter):**
-- All files in `src/apflow/extensions/llm/`
+- All files in `src/flowvane/extensions/llm/`
 
 **`extensions/generate/` -- 8 files, ~3,651 lines (dropped):**
-- All files in `src/apflow/extensions/generate/`
+- All files in `src/flowvane/extensions/generate/`
 
 **`extensions/grpc/` -- 2 files, ~314 lines (dropped):**
-- All files in `src/apflow/extensions/grpc/`
+- All files in `src/flowvane/extensions/grpc/`
 
 **`extensions/tools/` -- 3 files, ~473 lines (dropped):**
-- All files in `src/apflow/extensions/tools/`
+- All files in `src/flowvane/extensions/tools/`
 
 #### pyproject.toml Transformation
 
 ```toml
 [project]
-name = "apflow"
+name = "flowvane"
 version = "0.22.0"
 description = "AI-Perceivable Distributed Orchestration"
 requires-python = ">=3.11"
@@ -538,7 +538,7 @@ dependencies = [
     "sqlalchemy-session-proxy>=0.1.0",
     "alembic>=1.13.0",
     # SQLite is Python stdlib -- no additional dependency
-    # apcore ecosystem is core (MCP/A2A/CLI are standard apflow features, not extras).
+    # apcore ecosystem is core (MCP/A2A/CLI are standard flowvane features, not extras).
     "apcore>=0.33.0",
     "apcore-toolkit>=0.15.0",
     "apcore-mcp>=0.23.4",
@@ -558,7 +558,7 @@ scheduling = ["croniter>=1.0.0"]
 email = ["aiosmtplib>=3.0.0"]
 
 # Aggregate extra for supported optional features
-all = ["apflow[postgres,scheduling,email]"]
+all = ["flowvane[postgres,scheduling,email]"]
 
 # Documentation
 docs = [
@@ -586,15 +586,15 @@ dev = [
 # Delete these obsolete extras entirely:
 # a2a, cli, crewai, llm, grpc, graphql, tools, standard, llm-key-config, mcp
 
-# Keep the apflow CLI entry point. It is now the apcore-cli-backed human
+# Keep the flowvane CLI entry point. It is now the apcore-cli-backed human
 # operator surface.
 [project.scripts]
-apflow = "apflow.cli:main"
+flowvane = "flowvane.cli:main"
 ```
 
 #### `__init__.py` Updates
 
-In `src/apflow/__init__.py`:
+In `src/flowvane/__init__.py`:
 
 1. Keep `__version__` aligned with the package version in `pyproject.toml`.
 2. Update module docstring to use "AI-Perceivable Distributed Orchestration".
@@ -607,13 +607,13 @@ After deletion, grep the preserved codebase for any imports of deleted modules. 
 
 | Pattern to Search | Expected Locations | Action |
 |---|---|---|
-| `from apflow.api.a2a`, `from apflow.api.mcp`, `from apflow.api.graphql` | Legacy tests or conftest files | Remove references to deleted legacy protocol packages |
-| `from apflow.cli.main` | Legacy CLI tests | Remove references to the deleted legacy CLI package |
-| `from apflow.extensions.crewai` | `core/execution/task_executor.py` lazy imports | Remove lazy import branch |
-| `from apflow.extensions.llm` | Scanner cache, test files | Remove references |
-| `from apflow.extensions.generate` | Scanner cache, test files | Remove references |
-| `from apflow.extensions.grpc` | Scanner cache, test files | Remove references |
-| `from apflow.extensions.tools` | Scanner cache, test files | Remove references |
+| `from flowvane.api.a2a`, `from flowvane.api.mcp`, `from flowvane.api.graphql` | Legacy tests or conftest files | Remove references to deleted legacy protocol packages |
+| `from flowvane.cli.main` | Legacy CLI tests | Remove references to the deleted legacy CLI package |
+| `from flowvane.extensions.crewai` | `core/execution/task_executor.py` lazy imports | Remove lazy import branch |
+| `from flowvane.extensions.llm` | Scanner cache, test files | Remove references |
+| `from flowvane.extensions.generate` | Scanner cache, test files | Remove references |
+| `from flowvane.extensions.grpc` | Scanner cache, test files | Remove references |
+| `from flowvane.extensions.tools` | Scanner cache, test files | Remove references |
 
 #### Test Cleanup
 
@@ -634,7 +634,7 @@ Delete all test files that test deleted modules:
 #### Module Structure
 
 ```
-src/apflow/bridge/
+src/flowvane/bridge/
     __init__.py
     module_adapter.py      # ExecutableTask -> apcore Module adapter
     scanner_bridge.py      # AST scanner -> apcore Registry auto-registration
@@ -772,7 +772,7 @@ class ExecutableTaskModuleAdapter:
 #### `bridge/scanner_bridge.py`: AST Scanner to apcore Registry
 
 ```python
-"""Bridge between apflow's AST extension scanner and apcore Registry.
+"""Bridge between flowvane's AST extension scanner and apcore Registry.
 
 Uses the existing ExtensionScanner to discover all @executor_register
 decorated ExecutableTask classes and registers them as apcore Modules.
@@ -782,8 +782,8 @@ from typing import Dict, Any
 import importlib
 import logging
 
-from apflow.core.extensions.scanner import ExtensionScanner, ExecutorMetadata
-from apflow.bridge.module_adapter import ExecutableTaskModuleAdapter
+from flowvane.core.extensions.scanner import ExtensionScanner, ExecutorMetadata
+from flowvane.bridge.module_adapter import ExecutableTaskModuleAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -808,7 +808,7 @@ def discover_executor_modules() -> list[ExecutableTaskModuleAdapter]:
                 adapters.append(adapter)
                 logger.info(
                     f"Created module adapter for executor '{executor_id}' "
-                    f"(module: apflow.{executor_id})"
+                    f"(module: flowvane.{executor_id})"
                 )
         except Exception as e:
             logger.error(
@@ -895,7 +895,7 @@ logger = logging.getLogger(__name__)
 class TaskCreateModule:
     """apcore Module: Create a new task."""
 
-    description = "Create a new task in the apflow task engine."
+    description = "Create a new task in the flowvane task engine."
 
     input_schema: Dict[str, Any] = {
         "type": "object",
@@ -1022,7 +1022,7 @@ class TaskCreateModule:
 class TaskExecuteModule:
     """apcore Module: Execute a task by ID."""
 
-    description = "Execute an existing task in the apflow task engine."
+    description = "Execute an existing task in the flowvane task engine."
 
     input_schema: Dict[str, Any] = {
         "type": "object",
@@ -1080,7 +1080,7 @@ class TaskExecuteModule:
 class TaskListModule:
     """apcore Module: List tasks with optional filters."""
 
-    description = "List tasks from the apflow task engine with optional filtering."
+    description = "List tasks from the flowvane task engine with optional filtering."
 
     input_schema: Dict[str, Any] = {
         "type": "object",
@@ -1235,7 +1235,7 @@ class TaskGetModule:
 class TaskDeleteModule:
     """apcore Module: Delete a task by ID."""
 
-    description = "Delete a task from the apflow task engine."
+    description = "Delete a task from the flowvane task engine."
 
     input_schema: Dict[str, Any] = {
         "type": "object",
@@ -1289,7 +1289,7 @@ class TaskDeleteModule:
 #### `bridge/registry_setup.py`: APCore Client Initialization
 
 ```python
-"""Initialize APCore client and register all apflow modules.
+"""Initialize APCore client and register all flowvane modules.
 
 This is the single entry point for apcore integration. It:
 1. Creates an APCore client
@@ -1304,8 +1304,8 @@ import logging
 
 from apcore import APCore, Registry
 
-from apflow.bridge.scanner_bridge import discover_executor_modules
-from apflow.bridge.task_modules import (
+from flowvane.bridge.scanner_bridge import discover_executor_modules
+from flowvane.bridge.task_modules import (
     TaskCreateModule,
     TaskExecuteModule,
     TaskListModule,
@@ -1320,15 +1320,15 @@ def create_apflow_registry(
     task_manager: Any,
     task_creator: Any,
     task_repository: Any,
-    namespace: str = "apflow",
+    namespace: str = "flowvane",
 ) -> Registry:
-    """Create and populate an apcore Registry with all apflow modules.
+    """Create and populate an apcore Registry with all flowvane modules.
 
     Args:
         task_manager: Initialized TaskManager instance.
         task_creator: Initialized TaskCreator instance.
         task_repository: Initialized TaskRepository instance.
-        namespace: Module namespace prefix (default: "apflow").
+        namespace: Module namespace prefix (default: "flowvane").
 
     Returns:
         Populated apcore Registry.
@@ -1359,22 +1359,22 @@ def create_apflow_registry(
         logger.info(f"Registered task module: {module_name}")
 
     total = len(executor_adapters) + len(task_modules)
-    logger.info(f"apflow registry initialized with {total} modules")
+    logger.info(f"flowvane registry initialized with {total} modules")
     return registry
 ```
 
 #### Entry Points: How Users Start MCP/A2A/CLI Servers
 
-Use the CLI entry points (`apflow mcp`, `apflow serve`, or `apflow serve --all`)
+Use the CLI entry points (`flowvane mcp`, `flowvane serve`, or `flowvane serve --all`)
 or embed the same protocol adapters in Python:
 
 ```python
 # example: start_mcp_server.py
-from apflow.app import create_app
-from apflow.bridge.protocol import ApflowMCP
+from flowvane.app import create_app
+from flowvane.bridge.protocol import ApflowMCP
 
 app = create_app()
-ApflowMCP(app.registry, name="apflow").serve(
+ApflowMCP(app.registry, name="flowvane").serve(
     transport="streamable-http", host="127.0.0.1", port=8080
 )
 ```
@@ -1383,17 +1383,17 @@ For A2A:
 ```python
 from apcore_a2a import serve as serve_a2a
 from apcore import Executor
-from apflow.app import create_app
-from apflow.bridge.protocol import PublicExecutor
+from flowvane.app import create_app
+from flowvane.bridge.protocol import PublicExecutor
 
 app = create_app()
-serve_a2a(PublicExecutor(Executor.from_registry(app.registry)), name="apflow")
+serve_a2a(PublicExecutor(Executor.from_registry(app.registry)), name="flowvane")
 ```
 
 For CLI:
 ```python
 from apcore_cli import create_cli
-from apflow.app import create_app
+from flowvane.app import create_app
 
 app = create_app()
 cli = create_cli(registry=app.registry)
@@ -1416,7 +1416,7 @@ for discovery, invocation, approval policy, and A2A number constraints.
 #### Module Structure
 
 ```
-src/apflow/durability/
+src/flowvane/durability/
     __init__.py
     checkpoint.py       # CheckpointManager
     retry.py            # RetryPolicy, RetryManager
@@ -1995,7 +1995,7 @@ class CircuitBreakerRegistry:
 Add optional methods to `ExecutableTask` ABC (backward-compatible):
 
 ```python
-# In src/apflow/core/interfaces/executable_task.py, add after cancel() method:
+# In src/flowvane/core/interfaces/executable_task.py, add after cancel() method:
 
 def supports_checkpoint(self) -> bool:
     """Whether this task supports checkpoint/resume.
@@ -2114,7 +2114,7 @@ The retry and checkpoint logic integrates into `TaskManager._execute_single_task
 #### Module Structure
 
 ```
-src/apflow/governance/
+src/flowvane/governance/
     __init__.py
     budget.py           # TokenBudget, BudgetManager
     policy.py           # CostPolicy, PolicyEngine
@@ -2823,7 +2823,7 @@ if len(root_tasks) > 1:
 
 #### Changes Required
 
-**File:** `src/apflow/core/execution/task_creator.py`
+**File:** `src/flowvane/core/execution/task_creator.py`
 
 **Change 1:** Remove the multi-root validation in `create_task_tree_from_array()` (lines 237-240):
 
@@ -2991,21 +2991,21 @@ Each registered module exposes the following to apcore-mcp, apcore-a2a, and apco
 
 | Module Name | Type | Input Schema Summary | Output Schema Summary |
 |---|---|---|---|
-| `apflow.rest_executor` | Executor | `{url, method, headers, body, timeout}` | `{status_code, response_body, headers}` |
-| `apflow.send_email_executor` | Executor | `{to, subject, body, from, smtp_config}` | `{sent, message_id}` |
-| `apflow.aggregate_results_executor` | Executor | `{source_task_ids, strategy}` | `{aggregated_result}` |
-| `apflow.apflow_api_executor` | Executor | `{endpoint, payload}` | `{response}` |
-| `apflow.task.create` | Task Mgmt | `{name, inputs, params, priority, ...}` | `{id, name, status, created_at}` |
-| `apflow.task.execute` | Task Mgmt | `{task_id}` | `{task_id, status, result, token_usage}` |
-| `apflow.task.list` | Task Mgmt | `{status, user_id, limit, offset}` | `{tasks[], total}` |
-| `apflow.task.get` | Task Mgmt | `{task_id}` | `{id, name, status, result, ...}` |
-| `apflow.task.delete` | Task Mgmt | `{task_id}` | `{task_id, deleted}` |
+| `flowvane.rest_executor` | Executor | `{url, method, headers, body, timeout}` | `{status_code, response_body, headers}` |
+| `flowvane.send_email_executor` | Executor | `{to, subject, body, from, smtp_config}` | `{sent, message_id}` |
+| `flowvane.aggregate_results_executor` | Executor | `{source_task_ids, strategy}` | `{aggregated_result}` |
+| `flowvane.apflow_api_executor` | Executor | `{endpoint, payload}` | `{response}` |
+| `flowvane.task.create` | Task Mgmt | `{name, inputs, params, priority, ...}` | `{id, name, status, created_at}` |
+| `flowvane.task.execute` | Task Mgmt | `{task_id}` | `{task_id, status, result, token_usage}` |
+| `flowvane.task.list` | Task Mgmt | `{status, user_id, limit, offset}` | `{tasks[], total}` |
+| `flowvane.task.get` | Task Mgmt | `{task_id}` | `{id, name, status, result, ...}` |
+| `flowvane.task.delete` | Task Mgmt | `{task_id}` | `{task_id, deleted}` |
 
 ### MCP Tool Mapping
 
 When exposed via apcore-mcp, each module becomes an MCP tool:
 
-- Tool name: Module name (e.g., `apflow.rest_executor`)
+- Tool name: Module name (e.g., `flowvane.rest_executor`)
 - Tool description: Module's `description` property
 - Tool input: Module's `input_schema` (JSON Schema)
 - Tool output: Public projection of the module's `output_schema`, advertised
@@ -3077,13 +3077,13 @@ When exposed via apcore-a2a, each module becomes an A2A skill:
 
 | File | Action | Description |
 |---|---|---|
-| `src/apflow/api/` | Delete | Entire directory (a2a, mcp, graphql, docs) |
-| `src/apflow/cli/` | Delete | Entire directory |
-| `src/apflow/extensions/crewai/` | Delete | Entire directory |
-| `src/apflow/extensions/llm/` | Delete | Entire directory |
-| `src/apflow/extensions/generate/` | Delete | Entire directory |
-| `src/apflow/extensions/grpc/` | Delete | Entire directory |
-| `src/apflow/extensions/tools/` | Delete | Entire directory |
+| `src/flowvane/api/` | Delete | Entire directory (a2a, mcp, graphql, docs) |
+| `src/flowvane/cli/` | Delete | Entire directory |
+| `src/flowvane/extensions/crewai/` | Delete | Entire directory |
+| `src/flowvane/extensions/llm/` | Delete | Entire directory |
+| `src/flowvane/extensions/generate/` | Delete | Entire directory |
+| `src/flowvane/extensions/grpc/` | Delete | Entire directory |
+| `src/flowvane/extensions/tools/` | Delete | Entire directory |
 | `tests/api/` | Delete | Tests for deleted API modules |
 | `tests/cli/` | Delete | Tests for deleted CLI |
 | `tests/extensions/crewai/` | Delete | Tests for deleted CrewAI |
@@ -3092,14 +3092,14 @@ When exposed via apcore-a2a, each module becomes an A2A skill:
 | `tests/extensions/grpc/` | Delete | Tests for deleted gRPC |
 | `tests/extensions/tools/` | Delete | Tests for deleted tools |
 | `pyproject.toml` | Modify | Remove deleted extras, add apcore deps, bump version |
-| `src/apflow/__init__.py` | Modify | Update version, description, remove stale refs |
-| `src/apflow/core/storage/dialects/sqlite.py` | Create | New SQLite dialect |
-| `src/apflow/core/storage/dialects/duckdb.py` | Delete | Replaced by SQLite |
-| `src/apflow/core/storage/dialects/registry.py` | Modify | Register sqlite instead of duckdb |
-| `src/apflow/core/storage/factory.py` | Modify | Default to SQLite, add PRAGMA listener |
-| `src/apflow/core/storage/migrations/001_*.py` | Modify | Replace information_schema with inspect() |
-| `src/apflow/core/storage/migrations/002_*.py` | Modify | Replace information_schema with inspect() |
-| `src/apflow/core/storage/migrations/003_*.py` | Modify | Replace information_schema with inspect() |
+| `src/flowvane/__init__.py` | Modify | Update version, description, remove stale refs |
+| `src/flowvane/core/storage/dialects/sqlite.py` | Create | New SQLite dialect |
+| `src/flowvane/core/storage/dialects/duckdb.py` | Delete | Replaced by SQLite |
+| `src/flowvane/core/storage/dialects/registry.py` | Modify | Register sqlite instead of duckdb |
+| `src/flowvane/core/storage/factory.py` | Modify | Default to SQLite, add PRAGMA listener |
+| `src/flowvane/core/storage/migrations/001_*.py` | Modify | Replace information_schema with inspect() |
+| `src/flowvane/core/storage/migrations/002_*.py` | Modify | Replace information_schema with inspect() |
+| `src/flowvane/core/storage/migrations/003_*.py` | Modify | Replace information_schema with inspect() |
 
 **Test strategy:** Run existing preserved test suite after deletions. Verify all preserved tests pass with SQLite backend.
 
@@ -3109,11 +3109,11 @@ When exposed via apcore-a2a, each module becomes an A2A skill:
 
 | File | Action | Description |
 |---|---|---|
-| `src/apflow/bridge/__init__.py` | Create | Package init |
-| `src/apflow/bridge/module_adapter.py` | Create | ExecutableTask to Module adapter |
-| `src/apflow/bridge/scanner_bridge.py` | Create | AST scanner to Registry bridge |
-| `src/apflow/bridge/task_modules.py` | Create | TaskRoutes as Modules |
-| `src/apflow/bridge/registry_setup.py` | Create | Registry initialization |
+| `src/flowvane/bridge/__init__.py` | Create | Package init |
+| `src/flowvane/bridge/module_adapter.py` | Create | ExecutableTask to Module adapter |
+| `src/flowvane/bridge/scanner_bridge.py` | Create | AST scanner to Registry bridge |
+| `src/flowvane/bridge/task_modules.py` | Create | TaskRoutes as Modules |
+| `src/flowvane/bridge/registry_setup.py` | Create | Registry initialization |
 | `tests/bridge/test_module_adapter.py` | Create | Adapter unit tests |
 | `tests/bridge/test_scanner_bridge.py` | Create | Scanner bridge tests |
 | `tests/bridge/test_task_modules.py` | Create | Task module tests |
@@ -3127,7 +3127,7 @@ When exposed via apcore-a2a, each module becomes an A2A skill:
 
 | File | Action | Description |
 |---|---|---|
-| `src/apflow/core/execution/task_creator.py` | Modify | Remove single-root validation (lines 237-240) |
+| `src/flowvane/core/execution/task_creator.py` | Modify | Remove single-root validation (lines 237-240) |
 | `tests/core/execution/test_task_creator.py` | Modify | Add multi-root test cases |
 
 **Test strategy:** Add tests for multi-root creation. Verify existing single-root tests still pass.
@@ -3140,14 +3140,14 @@ When exposed via apcore-a2a, each module becomes an A2A skill:
 
 | File | Action | Description |
 |---|---|---|
-| `src/apflow/durability/__init__.py` | Create | Package init |
-| `src/apflow/durability/checkpoint.py` | Create | CheckpointManager |
-| `src/apflow/durability/retry.py` | Create | RetryPolicy, RetryManager |
-| `src/apflow/durability/circuit_breaker.py` | Create | CircuitBreaker, CircuitBreakerRegistry |
-| `src/apflow/core/interfaces/executable_task.py` | Modify | Add optional checkpoint methods |
-| `src/apflow/core/storage/sqlalchemy/models.py` | Modify | Add durability + cost fields, TaskCheckpointModel |
-| `src/apflow/core/storage/migrations/004_add_durability_and_governance.py` | Create | Migration for new fields/table |
-| `src/apflow/core/execution/task_manager.py` | Modify | Integrate retry, checkpoint, circuit breaker |
+| `src/flowvane/durability/__init__.py` | Create | Package init |
+| `src/flowvane/durability/checkpoint.py` | Create | CheckpointManager |
+| `src/flowvane/durability/retry.py` | Create | RetryPolicy, RetryManager |
+| `src/flowvane/durability/circuit_breaker.py` | Create | CircuitBreaker, CircuitBreakerRegistry |
+| `src/flowvane/core/interfaces/executable_task.py` | Modify | Add optional checkpoint methods |
+| `src/flowvane/core/storage/sqlalchemy/models.py` | Modify | Add durability + cost fields, TaskCheckpointModel |
+| `src/flowvane/core/storage/migrations/004_add_durability_and_governance.py` | Create | Migration for new fields/table |
+| `src/flowvane/core/execution/task_manager.py` | Modify | Integrate retry, checkpoint, circuit breaker |
 | `tests/durability/test_checkpoint.py` | Create | Checkpoint CRUD tests |
 | `tests/durability/test_retry.py` | Create | Retry logic + backoff tests |
 | `tests/durability/test_circuit_breaker.py` | Create | Circuit breaker state machine tests |
@@ -3163,12 +3163,12 @@ When exposed via apcore-a2a, each module becomes an A2A skill:
 
 | File | Action | Description |
 |---|---|---|
-| `src/apflow/governance/__init__.py` | Create | Package init |
-| `src/apflow/governance/budget.py` | Create | TokenBudget, BudgetManager |
-| `src/apflow/governance/policy.py` | Create | CostPolicy, PolicyEngine |
-| `src/apflow/governance/provider_router.py` | Create | ProviderRouter |
-| `src/apflow/governance/reporter.py` | Create | UsageReporter |
-| `src/apflow/core/execution/task_manager.py` | Modify | Integrate budget check + update |
+| `src/flowvane/governance/__init__.py` | Create | Package init |
+| `src/flowvane/governance/budget.py` | Create | TokenBudget, BudgetManager |
+| `src/flowvane/governance/policy.py` | Create | CostPolicy, PolicyEngine |
+| `src/flowvane/governance/provider_router.py` | Create | ProviderRouter |
+| `src/flowvane/governance/reporter.py` | Create | UsageReporter |
+| `src/flowvane/core/execution/task_manager.py` | Modify | Integrate budget check + update |
 | `tests/governance/test_budget.py` | Create | Budget check + update tests |
 | `tests/governance/test_policy.py` | Create | Policy evaluation tests |
 | `tests/governance/test_provider_router.py` | Create | Downgrade chain tests |
@@ -3280,22 +3280,22 @@ All public-facing functions validate inputs at entry:
 
 | File Path | Module | Est. Lines |
 |---|---|---|
-| `src/apflow/bridge/__init__.py` | Bridge | 20 |
-| `src/apflow/bridge/module_adapter.py` | Bridge | 120 |
-| `src/apflow/bridge/scanner_bridge.py` | Bridge | 100 |
-| `src/apflow/bridge/task_modules.py` | Bridge | 400 |
-| `src/apflow/bridge/registry_setup.py` | Bridge | 80 |
-| `src/apflow/durability/__init__.py` | Durability | 20 |
-| `src/apflow/durability/checkpoint.py` | Durability | 150 |
-| `src/apflow/durability/retry.py` | Durability | 180 |
-| `src/apflow/durability/circuit_breaker.py` | Durability | 220 |
-| `src/apflow/governance/__init__.py` | Governance | 20 |
-| `src/apflow/governance/budget.py` | Governance | 200 |
-| `src/apflow/governance/policy.py` | Governance | 180 |
-| `src/apflow/governance/provider_router.py` | Governance | 80 |
-| `src/apflow/governance/reporter.py` | Governance | 150 |
-| `src/apflow/core/storage/dialects/sqlite.py` | Storage | 100 |
-| `src/apflow/core/storage/migrations/004_*.py` | Storage | 120 |
+| `src/flowvane/bridge/__init__.py` | Bridge | 20 |
+| `src/flowvane/bridge/module_adapter.py` | Bridge | 120 |
+| `src/flowvane/bridge/scanner_bridge.py` | Bridge | 100 |
+| `src/flowvane/bridge/task_modules.py` | Bridge | 400 |
+| `src/flowvane/bridge/registry_setup.py` | Bridge | 80 |
+| `src/flowvane/durability/__init__.py` | Durability | 20 |
+| `src/flowvane/durability/checkpoint.py` | Durability | 150 |
+| `src/flowvane/durability/retry.py` | Durability | 180 |
+| `src/flowvane/durability/circuit_breaker.py` | Durability | 220 |
+| `src/flowvane/governance/__init__.py` | Governance | 20 |
+| `src/flowvane/governance/budget.py` | Governance | 200 |
+| `src/flowvane/governance/policy.py` | Governance | 180 |
+| `src/flowvane/governance/provider_router.py` | Governance | 80 |
+| `src/flowvane/governance/reporter.py` | Governance | 150 |
+| `src/flowvane/core/storage/dialects/sqlite.py` | Storage | 100 |
+| `src/flowvane/core/storage/migrations/004_*.py` | Storage | 120 |
 | **Total new production code** | | **~2,140** |
 | Test files (16 files) | Tests | ~2,000 |
 | **Total new code** | | **~4,140** |

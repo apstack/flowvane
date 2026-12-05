@@ -32,7 +32,7 @@ async def test_rest_execute_does_not_leak_exception_text() -> None:
     executor.call_async = AsyncMock(
         side_effect=RuntimeError("secret DSN postgresql://u:p@h/db in message")
     )
-    status, payload = await _execute(executor, "apflow.task.get", {})
+    status, payload = await _execute(executor, "flowvane.task.get", {})
     assert status == 500
     # The raw exception text (which can carry DSNs / hostnames) must not reach the client.
     assert payload["error"]["message"] == "Internal server error"

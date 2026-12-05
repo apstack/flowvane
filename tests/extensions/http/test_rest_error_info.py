@@ -14,7 +14,7 @@ from flowvane.extensions.http.rest_executor import RestExecutor
 async def test_http_failure_classifies_retry_and_upstream_code(
     monkeypatch: pytest.MonkeyPatch, method: str, retryable: bool
 ) -> None:
-    monkeypatch.setenv("APFLOW_REST_ALLOW_PRIVATE_URLS", "1")
+    monkeypatch.setenv("FLOWVANE_REST_ALLOW_PRIVATE_URLS", "1")
     transport = httpx.MockTransport(
         lambda request: httpx.Response(
             503,
@@ -41,7 +41,7 @@ async def test_http_failure_classifies_retry_and_upstream_code(
 async def test_read_timeout_keeps_unknown_delivery(
     monkeypatch: pytest.MonkeyPatch, method: str, retryable: bool
 ) -> None:
-    monkeypatch.setenv("APFLOW_REST_ALLOW_PRIVATE_URLS", "1")
+    monkeypatch.setenv("FLOWVANE_REST_ALLOW_PRIVATE_URLS", "1")
 
     def timeout(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("Response lost", request=request)
@@ -56,9 +56,9 @@ async def test_read_timeout_keeps_unknown_delivery(
 
 @pytest.mark.asyncio
 async def test_api_failure_preserves_http_error_info(monkeypatch: pytest.MonkeyPatch) -> None:
-    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
 
-    monkeypatch.setenv("APFLOW_REST_ALLOW_PRIVATE_URLS", "1")
+    monkeypatch.setenv("FLOWVANE_REST_ALLOW_PRIVATE_URLS", "1")
     client = httpx.AsyncClient(
         transport=httpx.MockTransport(
             lambda request: httpx.Response(
@@ -70,7 +70,7 @@ async def test_api_failure_preserves_http_error_info(monkeypatch: pytest.MonkeyP
         )
     )
     with patch("httpx.AsyncClient", return_value=client):
-        output = await ApFlowApiExecutor().execute(
+        output = await FlowVaneApiExecutor().execute(
             {
                 "base_url": "https://world.example",
                 "method": "task.get",
@@ -86,7 +86,7 @@ async def test_api_failure_preserves_http_error_info(monkeypatch: pytest.MonkeyP
 async def test_redirect_connection_failure_does_not_replay_original_post(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("APFLOW_REST_ALLOW_PRIVATE_URLS", "1")
+    monkeypatch.setenv("FLOWVANE_REST_ALLOW_PRIVATE_URLS", "1")
 
     def respond(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/submit":

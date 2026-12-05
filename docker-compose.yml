@@ -4,29 +4,30 @@
 #   docker compose up -d
 #
 # With PostgreSQL storage:
-#   APFLOW_DATABASE_URL=postgresql+asyncpg://user:pass@db-host/apflow \
+#   FLOWVANE_DATABASE_URL=postgresql+asyncpg://user:pass@db-host/flowvane \
 #   docker compose up -d
 #
 # Distributed workers are started with `flowvane worker`, not this standalone
 # service command.
 #
 services:
-  apflow:
-    container_name: ${APFLOW_CONTAINER_NAME:-apflow}
+  flowvane:
+    container_name: ${FLOWVANE_CONTAINER_NAME-${APFLOW_CONTAINER_NAME:-flowvane}}
     build:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "${APFLOW_API_PORT:-8000}:8000"
+      - "${FLOWVANE_API_PORT-${APFLOW_API_PORT:-8000}}:8000"
     volumes:
-      - apflow-data:/app/.data
+      - flowvane-data:/app/.data
     environment:
-      - APFLOW_LOG_LEVEL=${APFLOW_LOG_LEVEL:-INFO}
-      - APFLOW_DATABASE_URL=${APFLOW_DATABASE_URL:-}
+      - FLOWVANE_LOG_LEVEL=${FLOWVANE_LOG_LEVEL-${APFLOW_LOG_LEVEL:-INFO}}
+      - FLOWVANE_DATABASE_URL=${FLOWVANE_DATABASE_URL-${APFLOW_DATABASE_URL:-}}
       # LLM keys
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
     restart: unless-stopped
 
 volumes:
-  apflow-data:
+  flowvane-data:
+    name: ${FLOWVANE_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_flowvane-data}

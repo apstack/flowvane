@@ -41,7 +41,7 @@
 
 ## Notes for AI agents
 
-- apflow is not an AI agent framework and does not implement LLM intelligence.
+- flowvane is not an AI agent framework and does not implement LLM intelligence.
 - Use `parent_id` for task structure and reuse operations; use `dependencies` for execution ordering.
 - Link mode creates low-storage reference task rows and does not duplicate payload data.
 - Archive mode freezes existing completed workflow rows in place and keeps original task IDs.
@@ -49,7 +49,7 @@
 - CLI exposes task, schedule, run, budget, and usage groups against local configured storage.
 - Embed MCP with ApflowMCP(app.registry) and A2A with PublicExecutor(Executor.from_registry(app.registry)) from flowvane.bridge.protocol to retain public output protections and readable accounting counters.
 - MCP tools/list outputSchema describes redacted structuredContent. Native execution validates raw results against the original module output schema before redaction; configured SDK identity, ACL, approval, and middleware policies remain enforced.
-- A2A task IDs identify protocol invocations, not apflow Runs; task.submit completion confirms acceptance. Standalone protocol servers need a dispatcher for durable work.
+- A2A task IDs identify protocol invocations, not flowvane Runs; task.submit completion confirms acceptance. Standalone protocol servers need a dispatcher for durable work.
 - A2A public cards omit approval-required skills; authenticated discovery follows policy. A2A accounting integers must stay within the IEEE-754 safe integer range.
 - Usage consumers deduplicate event IDs and commit business writes before usage.ack; prices, credits, and wallets remain application responsibilities.
-- The scheduler runs through direct database access; `APFLOW_API_SERVER_URL` does not route scheduler execution.
+- The scheduler runs through direct database access; `FLOWVANE_API_SERVER_URL` does not route scheduler execution.

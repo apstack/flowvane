@@ -8,7 +8,7 @@ description: Configuration architecture for FlowVane defaults, YAML files, envir
 
 `create_app(connection_string=...)` and CLI `--db` take precedence over
 `storage.connection_string`. If neither is set, the existing environment
-resolution applies (`DATABASE_URL`, then `APFLOW_DATABASE_URL`, then the SQLite
+resolution applies (`DATABASE_URL`, then `FLOWVANE_DATABASE_URL`, then the SQLite
 default). HTTP operations, schedulers created by the server, and dispatchers
 share the application's selected engine. CLI help and version discovery do not
 initialize storage.
@@ -17,13 +17,13 @@ The following YAML keys are consumed by `ConfigManager`:
 
 ```yaml
 storage:
-  connection_string: "postgresql+psycopg://user:password@database/apflow"
+  connection_string: "postgresql+psycopg://user:password@database/flowvane"
 security:
   require_identity: true
-  admin_roles: [apflow.admin]
-  allowed_modules: ["apflow.*"]
+  admin_roles: [flowvane.admin]
+  allowed_modules: ["flowvane.*"]
   module_roles:
-    "apflow.budget.reconcile": [apflow.admin]
+    "flowvane.budget.reconcile": [flowvane.admin]
   # Optional path to an apcore ACL YAML policy.
   acl_path: null
   credentials:
@@ -43,7 +43,7 @@ network:
       credential_ref: training-service
       replay_safe: false
 service:
-  required_modules: [apflow.rest_executor]
+  required_modules: [flowvane.rest_executor]
   required_schema_versions: {}
 ```
 
@@ -91,17 +91,17 @@ FlowVane uses the existing `apflow_` table prefix to distinguish this table from
 
 ### Environment Variable
 
-Set the `APFLOW_TASK_TABLE_NAME` environment variable to customize the table name:
+Set the `FLOWVANE_TASK_TABLE_NAME` environment variable to customize the table name:
 
 ```bash
-export APFLOW_TASK_TABLE_NAME="my_custom_tasks"
+export FLOWVANE_TASK_TABLE_NAME="my_custom_tasks"
 ```
 
 ### Example Usage
 
 ```python
 import os
-os.environ["APFLOW_TASK_TABLE_NAME"] = "my_custom_tasks"
+os.environ["FLOWVANE_TASK_TABLE_NAME"] = "my_custom_tasks"
 
 # Import after setting environment variable
 from flowvane.core.storage.sqlalchemy.models import TaskModel
@@ -146,16 +146,15 @@ ALTER TABLE tasks RENAME TO my_custom_tasks;
 
 ### Development
 ```bash
-export APFLOW_TASK_TABLE_NAME="apflow_tasks_dev"
+export FLOWVANE_TASK_TABLE_NAME="apflow_tasks_dev"
 ```
 
 ### Production
 ```bash
-export APFLOW_TASK_TABLE_NAME="apflow_tasks_prod"
+export FLOWVANE_TASK_TABLE_NAME="apflow_tasks_prod"
 ```
 
 ### Multi-tenant
 ```bash
-export APFLOW_TASK_TABLE_NAME="apflow_tasks_tenant_1"
+export FLOWVANE_TASK_TABLE_NAME="apflow_tasks_tenant_1"
 ```
-

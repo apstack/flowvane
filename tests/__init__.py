@@ -1,3 +1,3 @@
 """
-Tests for apflow
+Tests for flowvane
 """

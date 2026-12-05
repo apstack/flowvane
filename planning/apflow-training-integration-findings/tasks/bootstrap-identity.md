@@ -9,7 +9,7 @@ Modify existing app.py, cli.py, api/auth.py, bridge/access.py, bridge/task_modul
 ## Steps
 1. Reuse the relevant EXTEND/REUSE utilities and EXISTING_CONFIG from plan.md; inspect callers and existing pytest fixtures before edits.
 2. Add failing regression tests for the reviewed behavior, including null/missing input, authorization and concurrency where relevant. Use EXISTING_TEST_SCAFFOLDING: SQLite fixtures, MockTransport and API/CLI clients.
-3. Run the focused tests with `PYTHONPATH=src /private/tmp/apflow-findings-deps/bin/python -m pytest <tests> -q` and record the red failure.
+3. Run the focused tests with `PYTHONPATH=src /private/tmp/flowvane-findings-deps/bin/python -m pytest <tests> -q` and record the red failure.
 4. Parse storage configuration before bootstrap; bind authenticated identity to all task operations and references; retain explicit trusted library mode; use declared compatible dependencies and upstream validation fields.
 5. Run new and adjacent regression tests, refactor for clarity, then run lint/type checks. Avoid replacing working existing mechanisms or adding teaching policy.
 

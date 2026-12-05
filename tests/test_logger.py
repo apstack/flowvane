@@ -20,15 +20,15 @@ def test_setup_logging_accepts_lowercase_levels(level: str) -> None:
     setup_logging(level)
 
     expected = getattr(logging, level.upper())
-    assert logging.getLogger("apflow").level == expected
+    assert logging.getLogger("flowvane").level == expected
 
 
 def test_setup_logging_uppercase_still_works() -> None:
     setup_logging("WARNING")
-    assert logging.getLogger("apflow").level == logging.WARNING
+    assert logging.getLogger("flowvane").level == logging.WARNING
 
 
 def test_setup_logging_none_falls_back_to_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("APFLOW_LOG_LEVEL", "error")
+    monkeypatch.setenv("FLOWVANE_LOG_LEVEL", "error")
     setup_logging(None)
-    assert logging.getLogger("apflow").level == logging.ERROR
+    assert logging.getLogger("flowvane").level == logging.ERROR

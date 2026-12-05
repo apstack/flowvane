@@ -133,7 +133,7 @@ def execution_error_info(
             "category": "permanent" if permanent else "unknown",
             "retryable": False,
             "delivery_state": "not_sent" if permanent else "unknown",
-            "origin": "apcore" if module_error else "apflow",
+            "origin": "apcore" if module_error else "flowvane",
             "phase": phase,
             "observed_at": datetime.now(timezone.utc).isoformat(),
         }

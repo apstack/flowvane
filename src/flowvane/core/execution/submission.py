@@ -16,6 +16,9 @@ from flowvane.core.storage.sqlalchemy.models import SubmissionReceipt
 
 def submission_scope(owner: str | None, operation: str) -> str:
     """Keep receipt namespaces bounded without trusting request ownership fields."""
+    # Keep existing idempotency keys valid across the public module rename.
+    if operation.startswith("flowvane:"):
+        operation = "apflow:" + operation.removeprefix("flowvane:")
     return hashlib.sha256(json.dumps([owner, operation]).encode()).hexdigest()
 
 
@@ -56,7 +59,7 @@ async def create_with_receipt(
     key: Any,
     owner: str | None,
     shape: str,
-    namespace: str = "apflow",
+    namespace: str = "flowvane",
 ) -> dict[str, Any]:
     """Persist the tree and its receipt in one transaction, including racing submits."""
     if not isinstance(key, str) or not key.strip() or len(key) > 255:

@@ -4,7 +4,7 @@ import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
 from typing import Any
 from jsonschema.validators import validator_for
-from flowvane.bridge.registry_setup import create_apflow_registry
+from flowvane.bridge.registry_setup import create_flowvane_registry
 from flowvane.bridge.module_adapter import ExecutableTaskModuleAdapter
 from flowvane.core.base import BaseTask
 from flowvane.core.extensions.decorators import executor_register
@@ -71,30 +71,30 @@ def _colliding_adapter(executor_id: str) -> ExecutableTaskModuleAdapter:
 class TestCreateApflowRegistry:
     def test_returns_populated_registry(self):
         manager, creator, repo = _mock_dependencies()
-        registry = create_apflow_registry(manager, creator, repo)
+        registry = create_flowvane_registry(manager, creator, repo)
         modules = list(registry.list())
         assert len(modules) > 5  # At least 5 task modules
 
     def test_task_modules_registered(self) -> None:
         manager, creator, repo = _mock_dependencies()
-        registry = create_apflow_registry(manager, creator, repo)
+        registry = create_flowvane_registry(manager, creator, repo)
         modules = list(registry.list())
         actual = {
-            module.removeprefix("apflow.")
+            module.removeprefix("flowvane.")
             for module in modules
-            if module.startswith(("apflow.task.", "apflow.schedule."))
+            if module.startswith(("flowvane.task.", "flowvane.schedule."))
         }
         assert actual == TASK_AND_SCHEDULE_MODULES
 
     def test_executor_modules_registered(self) -> None:
         manager, creator, repo = _mock_dependencies()
-        registry = create_apflow_registry(manager, creator, repo)
+        registry = create_flowvane_registry(manager, creator, repo)
         modules = list(registry.list())
-        assert {f"apflow.{executor}" for executor in BUILTIN_EXECUTORS}.issubset(modules)
+        assert {f"flowvane.{executor}" for executor in BUILTIN_EXECUTORS}.issubset(modules)
 
     def test_every_registered_module_has_valid_input_and_output_schemas(self) -> None:
         manager, creator, repo = _mock_dependencies()
-        registry = create_apflow_registry(manager, creator, repo)
+        registry = create_flowvane_registry(manager, creator, repo)
         for module_id in registry.list():
             definition = registry.get_definition(module_id)
             assert definition is not None
@@ -114,12 +114,12 @@ class TestCreateApflowRegistry:
                 return {"received": inputs}
 
         manager, creator, repository = _mock_dependencies()
-        registry = create_apflow_registry(manager, creator, repository)
-        assert registry.has("apflow.acceptance_decorated_executor")
+        registry = create_flowvane_registry(manager, creator, repository)
+        assert registry.has("flowvane.acceptance_decorated_executor")
 
     def test_custom_namespace(self):
         manager, creator, repo = _mock_dependencies()
-        registry = create_apflow_registry(manager, creator, repo, namespace="myapp")
+        registry = create_flowvane_registry(manager, creator, repo, namespace="myapp")
         modules = list(registry.list())
         assert "myapp.task.create" in modules
         assert all(m.startswith("myapp.") for m in modules)
@@ -127,7 +127,7 @@ class TestCreateApflowRegistry:
     def test_empty_namespace_raises(self):
         manager, creator, repo = _mock_dependencies()
         with pytest.raises(ValueError, match="non-empty"):
-            create_apflow_registry(manager, creator, repo, namespace="")
+            create_flowvane_registry(manager, creator, repo, namespace="")
 
     def test_builtin_module_collision_raises_instead_of_silently_disabling(self):
         """Regression: a discovered executor's id colliding with the built-in
@@ -142,4 +142,4 @@ class TestCreateApflowRegistry:
             return_value=[_colliding_adapter("task.create")],
         ):
             with pytest.raises(RuntimeError, match="task.create"):
-                create_apflow_registry(manager, creator, repo)
+                create_flowvane_registry(manager, creator, repo)

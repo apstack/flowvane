@@ -1,4 +1,4 @@
-"""Tests for the `apflow worker` command's --log-level handling (flowvane.cli.worker)."""
+"""Tests for the `flowvane worker` command's --log-level handling (flowvane.cli.worker)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from flowvane.cli import worker
 
 def test_worker_log_level_calls_setup_logging(monkeypatch) -> None:
     """Regression: --log-level only called
-    logging.getLogger("apflow").setLevel(...) with no handler ever attached,
+    logging.getLogger("flowvane").setLevel(...) with no handler ever attached,
     so DEBUG/INFO messages were silently dropped — flowvane.logger.setup_logging()
     (which correctly wires logging.basicConfig()) was never invoked, making
     it dead code. (Review CRITICAL #16)

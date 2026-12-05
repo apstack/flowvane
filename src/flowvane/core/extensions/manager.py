@@ -1,12 +1,12 @@
 """
-Extension management for apflow
+Extension management for flowvane
 
 This module handles initialization and configuration of optional extensions.
 Extensions are automatically detected using AST-based scanning (no imports).
 """
 
-import os
 from typing import Any, Optional, Dict
+from flowvane._environment import get_environment
 from flowvane.core.execution.errors import ExecutorError
 from flowvane.core.extensions.scanner import ExtensionScanner
 from flowvane.logger import get_logger
@@ -60,12 +60,12 @@ def _is_package_installed(package_name: str) -> bool:
 
 def get_extension_env() -> Optional[str]:
     """
-    Get the value of the APFLOW_EXTENSIONS environment variable
+    Get the value of the FLOWVANE_EXTENSIONS environment variable
 
     Returns:
-        The value of APFLOW_EXTENSIONS, or None if not set
+        The value of FLOWVANE_EXTENSIONS, or None if not set
     """
-    return os.getenv("APFLOW_EXTENSIONS")
+    return get_environment("FLOWVANE_EXTENSIONS")
 
 
 def get_allowed_executor_ids() -> Optional[set[str]]:
@@ -73,8 +73,8 @@ def get_allowed_executor_ids() -> Optional[set[str]]:
     Get the set of allowed executor IDs from environment configuration
 
     Supports two environment variables:
-    - APFLOW_EXTENSIONS: Extension directory names (e.g., "core", "http", "email")
-    - APFLOW_EXTENSIONS_IDS: Specific executor IDs (e.g., "rest_executor", "send_email_executor")
+    - FLOWVANE_EXTENSIONS: Extension directory names (e.g., "core", "http", "email")
+    - FLOWVANE_EXTENSIONS_IDS: Specific executor IDs (e.g., "rest_executor", "send_email_executor")
 
     If either is set, only those executor IDs are allowed.
     This provides security control to restrict which executors users can access.
@@ -83,13 +83,13 @@ def get_allowed_executor_ids() -> Optional[set[str]]:
         Set of allowed executor IDs, or None if no restrictions (allow all)
 
     Examples:
-        APFLOW_EXTENSIONS=core,http -> All executors from core and http extensions
-        APFLOW_EXTENSIONS_IDS=rest_executor,send_email_executor -> Only these specific executors
+        FLOWVANE_EXTENSIONS=core,http -> All executors from core and http extensions
+        FLOWVANE_EXTENSIONS_IDS=rest_executor,send_email_executor -> Only these specific executors
         Both set -> Union of executors from extensions + specific IDs
         Neither set -> All executors allowed (no restrictions)
     """
     extensions_env = get_extension_env()
-    extensions_ids_env = os.environ.get("APFLOW_EXTENSIONS_IDS")
+    extensions_ids_env = get_environment("FLOWVANE_EXTENSIONS_IDS")
 
     # If neither is set, allow all
     if not extensions_env and not extensions_ids_env:
@@ -97,7 +97,7 @@ def get_allowed_executor_ids() -> Optional[set[str]]:
 
     allowed_ids: set[str] = set()
 
-    # Process APFLOW_EXTENSIONS (extension directory names)
+    # Process FLOWVANE_EXTENSIONS (extension directory names)
     if extensions_env:
         extensions_env = extensions_env.strip()
         extension_names = [e.strip() for e in extensions_env.split(",") if e.strip()]
@@ -107,9 +107,9 @@ def get_allowed_executor_ids() -> Optional[set[str]]:
             if extension_executor_ids:
                 allowed_ids.update(extension_executor_ids)
             else:
-                logger.warning(f"Unknown extension in APFLOW_EXTENSIONS: '{extension_name}'")
+                logger.warning(f"Unknown extension in FLOWVANE_EXTENSIONS: '{extension_name}'")
 
-    # Process APFLOW_EXTENSIONS_IDS (specific executor IDs)
+    # Process FLOWVANE_EXTENSIONS_IDS (specific executor IDs)
     if extensions_ids_env:
         extensions_ids_env = extensions_ids_env.strip()
         executor_ids = [e.strip() for e in extensions_ids_env.split(",") if e.strip()]
@@ -119,7 +119,7 @@ def get_allowed_executor_ids() -> Optional[set[str]]:
             if executor_id in all_executor_ids:
                 allowed_ids.add(executor_id)
             else:
-                logger.warning(f"Unknown executor ID in APFLOW_EXTENSIONS_IDS: '{executor_id}'")
+                logger.warning(f"Unknown executor ID in FLOWVANE_EXTENSIONS_IDS: '{executor_id}'")
 
     # A restriction was explicitly configured (extensions_env and/or
     # extensions_ids_env is set). If every entry turned out to be invalid,
@@ -233,7 +233,7 @@ def _load_all_extensions() -> None:
     Load all available extensions (LAZY - only on-demand)
 
     Scans extensions directory using AST (no imports) and loads executors
-    based on APFLOW_EXTENSIONS environment variable.
+    based on FLOWVANE_EXTENSIONS environment variable.
 
     This function is called when listing available executors to ensure
     the registry contains all available executors.
@@ -244,7 +244,7 @@ def _load_all_extensions() -> None:
     if extensions_env:
         enabled_ids = [e.strip() for e in extensions_env.split(",") if e.strip()]
         executor_ids_to_load = enabled_ids
-        logger.debug(f"APFLOW_EXTENSIONS set, loading: {executor_ids_to_load}")
+        logger.debug(f"FLOWVANE_EXTENSIONS set, loading: {executor_ids_to_load}")
     else:
         executor_ids_to_load = ExtensionScanner.get_all_executor_ids()
         logger.debug(f"Loading all {len(executor_ids_to_load)} discovered executors")
@@ -266,7 +266,7 @@ def get_available_executors() -> dict[str, Any]:
     Returns:
         Dictionary with:
             - executors: List of available executor metadata
-            - restricted: Boolean indicating if access is restricted by APFLOW_EXTENSIONS
+            - restricted: Boolean indicating if access is restricted by FLOWVANE_EXTENSIONS
             - allowed_ids: List of allowed executor IDs (if restricted)
     """
     ExtensionScanner.scan_builtin_executors()
@@ -345,7 +345,7 @@ def _ensure_extension_registered(executor_class: Any, extension_id: str) -> None
 
 def _load_custom_task_model() -> None:
     """Load custom TaskModel class from environment variable if specified"""
-    task_model_class_path = os.getenv("APFLOW_TASK_MODEL_CLASS")
+    task_model_class_path = get_environment("FLOWVANE_TASK_MODEL_CLASS")
     if task_model_class_path:
         try:
             from importlib import import_module

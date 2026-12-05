@@ -1,7 +1,7 @@
 # Training Integration Findings Implementation
 
 ## Goal
-Resolve all fourteen reviewed findings in the generic apflow service while preserving deterministic orchestration and existing supported library behavior.
+Resolve all fourteen reviewed findings in the generic flowvane service while preserving deterministic orchestration and existing supported library behavior.
 
 ## Architecture Design
 REST/CLI/MCP/A2A enter the existing registry and per-request session/access boundary. TaskCreator and TaskRepository own transactional creation and immutable/effective reference invariants. TaskExecutor owns actual execution, cancellation, and durable dispatch; TaskManager executes each attempt through existing retry, result, and budget facilities. Network destinations and credentials come from trusted deployment policy. Training/world retain pedagogy, quality criteria, external-effect idempotency and final adoption.
@@ -65,7 +65,7 @@ Cancellation of remote side effects is cooperative and does not guarantee rollba
 - [x] Relevant existing documentation updated with actual contracts and migration/deployment requirements.
 
 ## References
-- [Source findings](/Users/tercelyi/Workspace/corefirst/corefirst-world/docs/apflow-training-integration-findings.md)
+- [Source findings](/Users/tercelyi/Workspace/corefirst/corefirst-world/docs/flowvane-training-integration-findings.md)
 - [Task orchestration](../../docs/architecture/task-orchestration.md)
 - [Durability](../../docs/features/durable-execution.md)
 - [Cost governance](../../docs/features/cost-governance.md)
@@ -107,11 +107,11 @@ Verified on Python 3.12.11 with the isolated, exact compatible dependencies from
 `uv.lock` (apcore 0.32.2, toolkit 0.14.0, MCP 0.23.1, A2A 0.8.4, CLI 0.12.5).
 The original upstream keyword validation assertions remain intact.
 
-- `PYTHONPATH=src /private/tmp/apflow-findings-deps/bin/python -m pytest -q`: **1761 passed, 10 skipped, 34 warnings**, 195.02 seconds. Default configuration excludes manual/slow tests and two separately checked storage files.
+- `PYTHONPATH=src /private/tmp/flowvane-findings-deps/bin/python -m pytest -q`: **1761 passed, 10 skipped, 34 warnings**, 195.02 seconds. Default configuration excludes manual/slow tests and two separately checked storage files.
 - Final service-boundary recheck after the malformed authenticated cancellation input regression: `pytest tests/bridge tests/api/test_service_execution_contract.py -q`: **171 passed**, 12.89 seconds.
 - `pytest tests/bridge/test_dispatch.py tests/core/storage/sqlalchemy/test_custom_task_model.py tests/core/storage/test_migration.py -q`: **43 passed**, including the storage files excluded by default.
 - `ruff check --fix .`: passed. `black --check .`: **276 files unchanged**.
-- `pyright . --pythonpath /private/tmp/apflow-findings-deps/bin/python`: **0 errors, 0 warnings**.
+- `pyright . --pythonpath /private/tmp/flowvane-findings-deps/bin/python`: **0 errors, 0 warnings**.
 - `python -m pip check`: **No broken requirements found**. `git diff --check`: passed.
 
 The test run uses synthetic executors, authenticated ASGI REST requests, temporary
@@ -258,15 +258,15 @@ PostgreSQL cluster were not exercised.
 
 ### Native PostgreSQL and World Wallet Acceptance
 
-This follow-up keeps business billing in corefirst-world. apflow production code
+This follow-up keeps business billing in corefirst-world. flowvane production code
 has no new credit, price or wallet dependency; only its native PostgreSQL tests
 and shared disposable-database fixtures changed. World owns the usage consumer,
 trusted price binding, credit deduction, compensating refunds and wallet tests.
-The joint acceptance test lives in World's `apps/api/integration/apflow/` and
+The joint acceptance test lives in World's `apps/api/integration/flowvane/` and
 invokes the actual World modules in a separate Node process against native
 PostgreSQL. It starts no development server and uses random disposable databases.
 
-- PostgreSQL 18.0: **14 apflow tests passed**, including concurrent final/late
+- PostgreSQL 18.0: **14 flowvane tests passed**, including concurrent final/late
   reports, correction receipts, retry creation, cancellation failure, migration
   007 and late lower-cursor commits.
 - World on native PostgreSQL: **81 wallet tests passed** across six files;
@@ -282,7 +282,7 @@ PostgreSQL. It starts no development server and uses random disposable databases
   acknowledges the source event. It prices cumulative usage using World's
   explicit frozen binding, deduplicates event IDs, and leaves incomplete token
   breakdowns or premature negative corrections unacknowledged for resolution.
-- Full apflow suite: **1863 passed, 22 skipped, 34 warnings**. PostgreSQL cases
+- Full flowvane suite: **1863 passed, 22 skipped, 34 warnings**. PostgreSQL cases
   skipped by default were independently enabled and passed above.
 - Full World API run: **406 files passed**, with two pre-existing test problems
   (remote audio lookup timeout and an outdated sourceHash privacy assertion).
@@ -297,14 +297,14 @@ The wallet acceptance uses synthetic usage and explicit test prices, not live
 customer balances or real provider execution. It verifies the callable World
 consumer contract and does not enable a background billing service.
 
-World commits on `codex/apflow-wallet-acceptance`: `d881ac40` (wallet and
+World commits on `codex/flowvane-wallet-acceptance`: `d881ac40` (wallet and
 joint acceptance), `e9d91d5b` (the two existing test-only corrections).
 
 
 ### Holistic Design and Code Review
 
 The follow-up review keeps the approved Run, invocation and immutable-event design.
-It introduces no new task model, monetary responsibility in apflow, dependency or
+It introduces no new task model, monetary responsibility in flowvane, dependency or
 background billing service. Eight reproduced implementation defects were repaired:
 
 1. Remote execution now observes the whole Run outcome, including failed,
@@ -343,11 +343,11 @@ background billing service. Eight reproduced implementation defects were repaire
 
 Fresh verification after the production source freeze:
 
-- Default apflow suite: **1892 passed, 27 skipped, 34 warnings**, 284.83 seconds.
+- Default flowvane suite: **1892 passed, 27 skipped, 34 warnings**, 284.83 seconds.
   The 19 opt-in PostgreSQL skips were separately enabled: **19 passed**.
 - Isolated migration/custom-model supplement: **33 passed**.
 - Run/retry/usage core coverage: **91.75%**, **68 passed, 1 skipped**.
-- World joint acceptance: **3 passed**, including the actual apflow partial-counter
+- World joint acceptance: **3 passed**, including the actual flowvane partial-counter
   event sequence and a native PostgreSQL wallet runner: **85 passed across 6 files**.
 - Ruff, Black (288 files unchanged), Pyright (zero errors/warnings), import graph
   (132 modules, no cycles), dependency consistency and whitespace checks passed.

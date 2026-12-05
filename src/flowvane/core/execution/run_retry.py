@@ -133,7 +133,7 @@ async def retry_run(
     owner: str | None,
     *,
     selected_task_ids: list[str] | None = None,
-    namespace: str = "apflow",
+    namespace: str = "flowvane",
     replay_safe: bool = False,
     evidence_ref: str | None = None,
     administrator: bool = False,

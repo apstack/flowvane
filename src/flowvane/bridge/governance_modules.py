@@ -46,7 +46,7 @@ class BudgetScopeModule:
 
     async def execute(self, inputs: dict[str, Any], context: Any = None) -> dict[str, Any]:
         authorize_capability(
-            getattr(self, "module_id", "apflow.budget.scope"), context, inputs=inputs
+            getattr(self, "module_id", "flowvane.budget.scope"), context, inputs=inputs
         )
         owner = task_owner(context)
         if inputs.get("owner_id") is not None and inputs["owner_id"] != owner:
@@ -105,7 +105,7 @@ class BudgetReconcileModule:
 
     async def execute(self, inputs: dict[str, Any], context: Any = None) -> dict[str, Any]:
         authorize_capability(
-            getattr(self, "module_id", "apflow.budget.reconcile"), context, inputs=inputs
+            getattr(self, "module_id", "flowvane.budget.reconcile"), context, inputs=inputs
         )
         if task_owner(context) is not None and not is_administrator(context):
             raise ModuleError(
@@ -208,7 +208,7 @@ class UsageEventsModule:
         from flowvane.governance.usage import UsageRecorder
 
         authorize_capability(
-            getattr(self, "module_id", "apflow.usage.events"), context, inputs=inputs
+            getattr(self, "module_id", "flowvane.usage.events"), context, inputs=inputs
         )
         cursor = _integer_input(inputs.get("after_index", 0), "after_index")
         try:
@@ -241,7 +241,9 @@ class UsageAcknowledgeModule:
     async def execute(self, inputs: dict[str, Any], context: Any = None) -> dict[str, Any]:
         from flowvane.governance.usage import UsageRecorder
 
-        authorize_capability(getattr(self, "module_id", "apflow.usage.ack"), context, inputs=inputs)
+        authorize_capability(
+            getattr(self, "module_id", "flowvane.usage.ack"), context, inputs=inputs
+        )
         try:
             await UsageRecorder(self._repo.db._session).acknowledge(
                 inputs["event_id"], task_owner(context)

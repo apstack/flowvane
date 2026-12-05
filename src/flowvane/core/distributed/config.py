@@ -1,13 +1,13 @@
 """
-Distributed cluster configuration for apflow
+Distributed cluster configuration for flowvane
 
 Provides DistributedConfig dataclass for managing cluster settings
 including node identity, lease management, and heartbeat configuration.
 """
 
 from __future__ import annotations
+from flowvane._environment import get_environment
 
-import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -23,7 +23,7 @@ VALID_NODE_ROLES = ("auto", "leader", "worker", "observer")
 
 def _int_env(key: str, default: str) -> int:
     """Read an int from environment, falling back to default on parse error."""
-    value = os.getenv(key, default)
+    value = get_environment(key, default)
     try:
         return int(value)
     except ValueError:
@@ -32,7 +32,7 @@ def _int_env(key: str, default: str) -> int:
 
 def _csv_env(key: str, default: list[str]) -> list[str]:
     """Read a comma-separated list from environment, else the default."""
-    raw = os.getenv(key)
+    raw = get_environment(key)
     if not raw:
         return list(default)
     items = [item.strip() for item in raw.split(",") if item.strip()]
@@ -116,21 +116,22 @@ class DistributedConfig:
     def from_env(cls) -> DistributedConfig:
         """Load configuration from environment variables."""
         return cls(
-            enabled=os.getenv("APFLOW_CLUSTER_ENABLED", "false").lower() == "true",
-            node_id=os.getenv("APFLOW_NODE_ID"),
-            node_role=os.getenv("APFLOW_NODE_ROLE", "auto"),
-            leader_lease_seconds=_int_env("APFLOW_LEADER_LEASE", "30"),
-            leader_renew_seconds=_int_env("APFLOW_LEADER_RENEW", "10"),
-            lease_duration_seconds=_int_env("APFLOW_LEASE_DURATION", "30"),
-            lease_cleanup_interval_seconds=_int_env("APFLOW_LEASE_CLEANUP_INTERVAL", "10"),
-            poll_interval_seconds=_int_env("APFLOW_POLL_INTERVAL", "5"),
-            max_parallel_tasks_per_node=_int_env("APFLOW_MAX_PARALLEL_TASKS", "4"),
-            scheduling_enabled=os.getenv("APFLOW_CLUSTER_SCHEDULING", "false").lower() == "true",
-            scheduler_poll_interval_seconds=_int_env("APFLOW_SCHEDULER_POLL_INTERVAL", "30"),
-            heartbeat_interval_seconds=_int_env("APFLOW_HEARTBEAT_INTERVAL", "10"),
-            node_stale_threshold_seconds=_int_env("APFLOW_NODE_STALE_THRESHOLD", "30"),
-            node_dead_threshold_seconds=_int_env("APFLOW_NODE_DEAD_THRESHOLD", "120"),
-            node_executor_types=_csv_env("APFLOW_NODE_EXECUTOR_TYPES", ["default"]),
+            enabled=get_environment("FLOWVANE_CLUSTER_ENABLED", "false").lower() == "true",
+            node_id=get_environment("FLOWVANE_NODE_ID"),
+            node_role=get_environment("FLOWVANE_NODE_ROLE", "auto"),
+            leader_lease_seconds=_int_env("FLOWVANE_LEADER_LEASE", "30"),
+            leader_renew_seconds=_int_env("FLOWVANE_LEADER_RENEW", "10"),
+            lease_duration_seconds=_int_env("FLOWVANE_LEASE_DURATION", "30"),
+            lease_cleanup_interval_seconds=_int_env("FLOWVANE_LEASE_CLEANUP_INTERVAL", "10"),
+            poll_interval_seconds=_int_env("FLOWVANE_POLL_INTERVAL", "5"),
+            max_parallel_tasks_per_node=_int_env("FLOWVANE_MAX_PARALLEL_TASKS", "4"),
+            scheduling_enabled=get_environment("FLOWVANE_CLUSTER_SCHEDULING", "false").lower()
+            == "true",
+            scheduler_poll_interval_seconds=_int_env("FLOWVANE_SCHEDULER_POLL_INTERVAL", "30"),
+            heartbeat_interval_seconds=_int_env("FLOWVANE_HEARTBEAT_INTERVAL", "10"),
+            node_stale_threshold_seconds=_int_env("FLOWVANE_NODE_STALE_THRESHOLD", "30"),
+            node_dead_threshold_seconds=_int_env("FLOWVANE_NODE_DEAD_THRESHOLD", "120"),
+            node_executor_types=_csv_env("FLOWVANE_NODE_EXECUTOR_TYPES", ["default"]),
         )
 
     def validate_and_initialize(self) -> None:

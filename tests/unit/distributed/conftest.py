@@ -21,17 +21,17 @@ from flowvane.core.storage.factory import is_postgresql_url, normalize_postgresq
 def _get_test_database_url() -> str | None:
     """Get test database URL from environment variable.
 
-    Checks APFLOW_TEST_DATABASE_URL first, then TEST_DATABASE_URL,
+    Checks FLOWVANE_TEST_DATABASE_URL first, then TEST_DATABASE_URL,
     consistent with the root conftest convention.
     """
-    return os.getenv("APFLOW_TEST_DATABASE_URL") or os.getenv("TEST_DATABASE_URL")
+    return os.getenv("FLOWVANE_TEST_DATABASE_URL") or os.getenv("TEST_DATABASE_URL")
 
 
 @pytest.fixture
 def engine():
     """Create a database engine with all tables.
 
-    Uses TEST_DATABASE_URL (or APFLOW_TEST_DATABASE_URL) if set (supports
+    Uses TEST_DATABASE_URL (or FLOWVANE_TEST_DATABASE_URL) if set (supports
     PostgreSQL); otherwise falls back to SQLite in-memory with StaticPool.
     """
     test_url = _get_test_database_url()

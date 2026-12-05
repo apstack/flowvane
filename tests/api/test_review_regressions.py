@@ -24,7 +24,7 @@ from flowvane.bridge.task_modules import (
 )
 from flowvane.core.execution.task_creator import TaskCreator
 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
-from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
 from flowvane.extensions.email.send_email_executor import SendEmailExecutor
 from flowvane.extensions.http.rest_executor import RestExecutor
 
@@ -97,15 +97,15 @@ async def test_remote_executor_calls_current_registry_rest_modules(
     repository = TaskRepository(sync_db_session)
     registry = Registry()
     registry.register(
-        "apflow.task.create", TaskCreateModule(TaskCreator(sync_db_session), repository)
+        "flowvane.task.create", TaskCreateModule(TaskCreator(sync_db_session), repository)
     )
-    registry.register("apflow.task.get", TaskGetModule(repository))
-    registry.register("apflow.task.update", TaskUpdateModule(repository))
-    registry.register("apflow.task.list", TaskListModule(repository))
-    registry.register("apflow.task.delete", TaskDeleteModule(repository))
+    registry.register("flowvane.task.get", TaskGetModule(repository))
+    registry.register("flowvane.task.update", TaskUpdateModule(repository))
+    registry.register("flowvane.task.list", TaskListModule(repository))
+    registry.register("flowvane.task.delete", TaskDeleteModule(repository))
     app = build_rest_app(registry, approval_handler=AutoApproveHandler())
     client_type = httpx.AsyncClient
-    executor = ApFlowApiExecutor()
+    executor = FlowVaneApiExecutor()
 
     async def call(method: str, params: dict[str, Any]) -> dict[str, Any]:
         response = await executor.execute(
@@ -115,7 +115,9 @@ async def test_remote_executor_calls_current_registry_rest_modules(
         return response["result"]["result"]
 
     with (
-        patch("flowvane.extensions.apflow.api_executor.validate_url_not_private", new=AsyncMock()),
+        patch(
+            "flowvane.extensions.flowvane.api_executor.validate_url_not_private", new=AsyncMock()
+        ),
         patch(
             "httpx.AsyncClient",
             side_effect=lambda **kwargs: client_type(
@@ -127,7 +129,7 @@ async def test_remote_executor_calls_current_registry_rest_modules(
         task_id = created["id"]
         updated = await call("tasks.update", {"task_id": task_id, "result": {"nested": 42}})
         assert updated["result"] == {"nested": 42}
-        fetched = await call("apflow.task.get", {"task_id": task_id})
+        fetched = await call("flowvane.task.get", {"task_id": task_id})
         assert fetched["id"] == task_id
         assert fetched["result"] == {"nested": 42}
         listed = await call("tasks.list", {})
@@ -155,7 +157,9 @@ async def test_remote_polling_reads_current_rest_task_output_with_null_headers()
 
     client_type = httpx.AsyncClient
     with (
-        patch("flowvane.extensions.apflow.api_executor.validate_url_not_private", new=AsyncMock()),
+        patch(
+            "flowvane.extensions.flowvane.api_executor.validate_url_not_private", new=AsyncMock()
+        ),
         patch(
             "httpx.AsyncClient",
             side_effect=lambda **kwargs: client_type(
@@ -163,12 +167,12 @@ async def test_remote_polling_reads_current_rest_task_output_with_null_headers()
             ),
         ),
     ):
-        result = await ApFlowApiExecutor()._wait_for_task_completion(
+        result = await FlowVaneApiExecutor()._wait_for_task_completion(
             "http://remote.test", "task-123", None, 0, 1, None
         )
     assert result["status"] == "completed"
     assert len(requests) == 1
-    assert requests[0].url.path == "/modules/apflow.task.get"
+    assert requests[0].url.path == "/modules/flowvane.task.get"
     assert json.loads(requests[0].content) == {"task_id": "task-123"}
 
 

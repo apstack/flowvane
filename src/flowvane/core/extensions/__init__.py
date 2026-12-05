@@ -1,5 +1,5 @@
 """
-Unified extension system for apflow
+Unified extension system for flowvane
 
 This module provides a unified extension registration and discovery system
 for all types of extensions (executors, storage, hooks, transformers, etc.).

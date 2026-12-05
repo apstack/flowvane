@@ -258,11 +258,11 @@ async def test_attempt_redaction_preserves_bounded_metadata_and_settlement(
     from flowvane.governance.ledger import BudgetLedger
 
     secret = "test-key"
-    monkeypatch.setenv("APFLOW_TEST_ERROR_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_ERROR_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_ERROR_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_ERROR_SECRET"}]
     )
     repository = TaskRepository(sync_db_session)
     task = await repository.create_task(name="Bounded diagnostic")
@@ -301,11 +301,11 @@ async def test_attempt_redaction_preserves_protocol_classification(
     from flowvane.core.config_manager import get_config_manager
     from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
 
-    monkeypatch.setenv("APFLOW_TEST_ERROR_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_ERROR_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_ERROR_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_ERROR_SECRET"}]
     )
     recorder = AttemptRecorder(sync_db_session)
     invocation = await recorder.start("classification", 0, 1)

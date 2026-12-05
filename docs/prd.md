@@ -1,17 +1,17 @@
 ---
-description: Historical product requirements for apflow v2 as an AI-perceivable distributed orchestration engine.
+description: Historical product requirements for flowvane v2 as an AI-perceivable distributed orchestration engine.
 ---
 
-# apflow v2 — Product Requirements Document
+# flowvane v2 — Product Requirements Document
 
 > **Positioning Update:** The product has been repositioned from "AI Agent Production Middleware"
-> to **"AI-Perceivable Distributed Orchestration"** (AP+Flow). apflow is a distributed task
+> to **"AI-Perceivable Distributed Orchestration"** (AP+Flow). flowvane is a distributed task
 > orchestration engine where every capability is AI-perceivable via the apcore module standard.
 > This PRD retains original requirements and analysis. See README.md for current positioning.
 
-**Product:** apflow v2 — AI-Perceivable Distributed Orchestration
+**Product:** flowvane v2 — AI-Perceivable Distributed Orchestration
 **Version:** 0.21.0
-**Author:** apflow team
+**Author:** flowvane team
 **Date:** 2026-06-25
 **Status:** Historical planning document
 
@@ -23,13 +23,13 @@ description: Historical product requirements for apflow v2 as an AI-perceivable 
 
 ## 1. Executive Summary
 
-**One-line positioning:** apflow v2 is framework-agnostic production middleware that makes AI agents reliable, cost-governed, and auditable — without replacing your agent framework.
+**One-line positioning:** flowvane v2 is framework-agnostic production middleware that makes AI agents reliable, cost-governed, and auditable — without replacing your agent framework.
 
 **The problem:** 79% of enterprises are adopting AI agents, but only 11% reach production. The gap is not in building agents — dozens of mature frameworks handle that — but in making them production-grade: durable execution, cost control, and governance.
 
-**The solution:** apflow v2 sits between any agent framework and production infrastructure, providing durable execution (checkpoint/resume), cost governance (token budgets, model downgrade chains), and a unified module system via the apcore ecosystem. It does not compete with LangGraph, CrewAI, or any agent framework — it makes them production-ready.
+**The solution:** flowvane v2 sits between any agent framework and production infrastructure, providing durable execution (checkpoint/resume), cost governance (token budgets, model downgrade chains), and a unified module system via the apcore ecosystem. It does not compete with LangGraph, CrewAI, or any agent framework — it makes them production-ready.
 
-**Key differentiator:** The apcore ecosystem (apcore, apcore-mcp, apcore-a2a, apcore-cli) — all stable, all available — gives apflow automatic protocol exposure (MCP, A2A) and CLI generation without building any of it from scratch. No competitor in the middleware space has this.
+**Key differentiator:** The apcore ecosystem (apcore, apcore-mcp, apcore-a2a, apcore-cli) — all stable, all available — gives flowvane automatic protocol exposure (MCP, A2A) and CLI generation without building any of it from scratch. No competitor in the middleware space has this.
 
 ---
 
@@ -57,7 +57,7 @@ description: Historical product requirements for apflow v2 as an AI-perceivable 
 
 ### What Happens If We Don't Build This
 
-apflow v1 remains a task orchestration framework competing against massively funded platforms (Dify at 114k stars, n8n at 150k stars). It has no meaningful differentiation. The codebase carries ~17,500 lines of self-built protocol and CLI code that duplicates what apcore already does better.
+flowvane v1 remains a task orchestration framework competing against massively funded platforms (Dify at 114k stars, n8n at 150k stars). It has no meaningful differentiation. The codebase carries ~17,500 lines of self-built protocol and CLI code that duplicates what apcore already does better.
 
 ---
 
@@ -102,9 +102,9 @@ Developers who are building AI agents with any framework and need to move them t
 
 Make any AI agent production-ready — regardless of which framework built it — by providing the reliability, governance, and protocol layers that every agent needs but no framework provides.
 
-### What apflow IS and IS NOT
+### What flowvane IS and IS NOT
 
-| apflow IS | apflow IS NOT |
+| flowvane IS | flowvane IS NOT |
 |---|---|
 | Production middleware for AI agents | An agent framework (use LangGraph/CrewAI/etc.) |
 | Framework-agnostic reliability layer | A replacement for your existing stack |
@@ -122,7 +122,7 @@ Make any AI agent production-ready — regardless of which framework built it �
 |                        apcore (Module Standard)                   |
 |   Registry  |  Executor  |  ACL  |  Middleware  |  Observability  |
 +------------------------------------------------------------------+
-|                        apflow v2 (This Product)                   |
+|                        flowvane v2 (This Product)                   |
 |   Durable Execution  |  Cost Governance  |  Task Orchestration    |
 +------------------------------------------------------------------+
 |                        Agent Frameworks (Bring Your Own)          |
@@ -130,11 +130,11 @@ Make any AI agent production-ready — regardless of which framework built it �
 +------------------------------------------------------------------+
 ```
 
-apflow v2 registers its capabilities as apcore Modules. The apcore ecosystem automatically exposes them via MCP, A2A, and CLI. apflow does not build or maintain any protocol servers.
+flowvane v2 registers its capabilities as apcore Modules. The apcore ecosystem automatically exposes them via MCP, A2A, and CLI. flowvane does not build or maintain any protocol servers.
 
 ### Competitive Differentiation
 
-| Capability | apflow v2 | LangGraph | Temporal + LLM | Custom build |
+| Capability | flowvane v2 | LangGraph | Temporal + LLM | Custom build |
 |---|---|---|---|---|
 | Framework-agnostic | Yes | No (LangGraph only) | Partial | N/A |
 | Durable execution | Yes | Yes (LangGraph only) | Yes (complex setup) | DIY |
@@ -183,13 +183,13 @@ backed by apcore adapters.
 **What to update:**
 - `pyproject.toml`: remove deleted self-built protocol/integration extras (`a2a`, `graphql`, `crewai`, `llm`, `grpc`, `tools`, `standard`, `llm-key-config`, `mcp`) and add the apcore ecosystem dependencies.
 - Preserve the `all` aggregate extra for supported optional features (`postgres`, `scheduling`, `email`).
-- Preserve the `apflow` CLI entry point; the CLI is now the apcore-cli-backed operator surface for humans.
+- Preserve the `flowvane` CLI entry point; the CLI is now the apcore-cli-backed operator surface for humans.
 - `__init__.py`: update version and public description to the current "AI-Perceivable Distributed Orchestration" positioning.
 
 **Acceptance criteria:**
 1. All listed directories are deleted from the source tree.
-2. `pyproject.toml` has no references to deleted modules, while preserving supported optional extras and the `apflow` CLI script.
-3. `pip install apflow` succeeds with only core + apcore dependencies.
+2. `pyproject.toml` has no references to deleted modules, while preserving supported optional extras and the `flowvane` CLI script.
+3. `pip install flowvane` succeeds with only core + apcore dependencies.
 4. Remaining test suite passes (tests for deleted modules are also removed).
 5. Total source line count drops from ~48.5k to ~25.2k.
 
@@ -200,18 +200,18 @@ backed by apcore adapters.
 
 #### F-002: apcore Module Bridge
 
-**Description:** Register apflow's capabilities as apcore Modules so that apcore-mcp, apcore-a2a, and apcore-cli can automatically expose them.
+**Description:** Register flowvane's capabilities as apcore Modules so that apcore-mcp, apcore-a2a, and apcore-cli can automatically expose them.
 
 **Requirements:**
 1. Create `bridge/` module with apcore registration logic.
 2. Adapt `ExecutableTask` to implement the apcore Module interface (schema-enforced input/output, metadata).
 3. Register built-in executors as apcore Modules:
-   - REST executor -> `apflow.rest` module
-   - Email executor -> `apflow.email` module
-   - AggregateResults executor -> `apflow.aggregate_results` module
-   - ApFlowApi executor -> `apflow.apflow_api_executor` module
+   - REST executor -> `flowvane.rest` module
+   - Email executor -> `flowvane.email` module
+   - AggregateResults executor -> `flowvane.aggregate_results` module
+   - ApFlowApi executor -> `flowvane.apflow_api_executor` module
 4. Register TaskRoutes handlers (create, execute, list, get, delete) as apcore Modules.
-5. Initialize apcore Registry on apflow startup.
+5. Initialize apcore Registry on flowvane startup.
 
 **Acceptance criteria:**
 1. `apcore-mcp` can start and expose all registered modules as MCP tools.
@@ -348,19 +348,19 @@ backed by apcore adapters.
 
 #### F-006: Agent Adapters
 
-**Description:** Provide thin adapter layers that wrap popular agent frameworks as apflow executable tasks.
+**Description:** Provide thin adapter layers that wrap popular agent frameworks as flowvane executable tasks.
 
 **Requirements:**
 - `AgentAdapter` Protocol: `async execute(input: dict) -> dict`, `supports_checkpoint() -> bool`, `get_checkpoint() -> Optional[dict]`
 - `GenericAdapter`: wraps any `async callable` as an agent adapter
-- `LangGraphAdapter`: wraps a LangGraph compiled graph, maps LangGraph checkpoints to apflow checkpoints
+- `LangGraphAdapter`: wraps a LangGraph compiled graph, maps LangGraph checkpoints to flowvane checkpoints
 - `CrewAIAdapter`: wraps a CrewAI crew (thin, not the old heavy extension)
 - `OpenAIAgentsAdapter`: wraps OpenAI Agents SDK runner
 
 **Acceptance criteria:**
-1. Each adapter can execute its target framework's agent as an apflow task.
+1. Each adapter can execute its target framework's agent as an flowvane task.
 2. LangGraph adapter preserves LangGraph's native checkpoint data.
-3. All adapters are optional dependencies (not required for core apflow).
+3. All adapters are optional dependencies (not required for core flowvane).
 4. Each adapter is <300 lines of code.
 
 **Priority:** P1
@@ -399,7 +399,7 @@ backed by apcore adapters.
 **Acceptance criteria:**
 1. Langfuse receives cost data for every LLM-involving task execution.
 2. OpenTelemetry spans include task ID, execution time, token usage, and cost.
-3. Neither integration is required for apflow to function.
+3. Neither integration is required for flowvane to function.
 
 **Priority:** P1
 **Estimated effort:** 3-5 days
@@ -451,17 +451,17 @@ backed by apcore adapters.
 ### Architecture Layers
 
 ```
-Layer 4: Protocol Exposure (apcore ecosystem — NOT built by apflow)
+Layer 4: Protocol Exposure (apcore ecosystem — NOT built by flowvane)
   ┌─────────────┬─────────────┬─────────────┐
   │ apcore-mcp  │ apcore-a2a  │ apcore-cli  │
   └─────────────┴─────────────┴─────────────┘
 
-Layer 3: Module Standard (apcore — NOT built by apflow)
+Layer 3: Module Standard (apcore — NOT built by flowvane)
   ┌─────────────────────────────────────────────┐
   │ Registry │ Executor │ ACL │ Middleware │ Obs │
   └─────────────────────────────────────────────┘
 
-Layer 2: apflow v2 (THIS PRODUCT)
+Layer 2: flowvane v2 (THIS PRODUCT)
   ┌──────────────┬──────────────┬───────────────┐
   │   Durable    │     Cost     │    Module      │
   │  Execution   │  Governance  │    Bridge      │
@@ -474,7 +474,7 @@ Layer 2: apflow v2 (THIS PRODUCT)
   │         Storage (SQLite / PostgreSQL)         │
   └─────────────────────────────────────────────┘
 
-Layer 1: Agent Frameworks (USER'S CHOICE — not built by apflow)
+Layer 1: Agent Frameworks (USER'S CHOICE — not built by flowvane)
   ┌───────────┬─────────┬──────────┬────────────┐
   │ LangGraph │ CrewAI  │ OpenAI   │ Any async  │
   │           │         │ Agents   │ callable   │
@@ -509,11 +509,11 @@ Layer 1: Agent Frameworks (USER'S CHOICE — not built by apflow)
 
 | Module | Lines | Notes |
 |---|---|---|
-| `core/` | 18,319 | Task engine, models, executors, distributed runtime — the heart of apflow |
+| `core/` | 18,319 | Task engine, models, executors, distributed runtime — the heart of flowvane |
 | `scheduler/` | 2,028 | Task scheduling |
 | `extensions/http/` | 346 | HTTP/REST executor |
 | `extensions/email/` | 425 | Email executor |
-| `extensions/apflow/` | 651 | ApFlowApi executor |
+| `extensions/flowvane/` | 651 | ApFlowApi executor |
 | `extensions/core/` | 234 | AggregateResults executor |
 | `extensions/hooks/` | 153 | Hook system |
 | `extensions/storage/` | 162 | Storage extension |
@@ -557,7 +557,7 @@ Layer 1: Agent Frameworks (USER'S CHOICE — not built by apflow)
 | Python version | >=3.11 | Aligned with apcore requirement |
 | Test coverage | >=90% on new code | `pytest --cov` on `bridge/`, `governance/`, `durability/` |
 | Existing test adaptation | All preserved modules pass | Adapted tests for deleted imports/dependencies |
-| Package size | Core install <5MB | `pip install apflow` without optional extras |
+| Package size | Core install <5MB | `pip install flowvane` without optional extras |
 
 ---
 
@@ -593,9 +593,9 @@ Layer 1: Agent Frameworks (USER'S CHOICE — not built by apflow)
 
 ### Phase 1: Dogfood (0.20.0 release)
 
-- apflow v2 successfully runs its own internal workflows with durable execution
+- flowvane v2 successfully runs its own internal workflows with durable execution
 - Cost governance tracks and enforces budgets on real LLM tasks
-- apcore-mcp and apcore-a2a expose apflow modules without custom protocol code
+- apcore-mcp and apcore-a2a expose flowvane modules without custom protocol code
 - Zero self-built protocol/CLI code remains in the codebase
 
 ### Phase 2: Community (0.21.0+)
@@ -635,11 +635,11 @@ Layer 1: Agent Frameworks (USER'S CHOICE — not built by apflow)
 
 2. ~~**Cost data source:**~~ **RESOLVED.** Executors report token usage via the `execute()` return dict (`token_usage: {input, output, total}`). This is framework-agnostic and requires no LiteLLM dependency. See tech-design Section 4.5 and feature spec `cost-governance.md`.
 
-3. ~~**apcore Module granularity:**~~ **RESOLVED.** Each executor is a separate apcore Module (e.g., `apflow.rest_executor`, `apflow.send_email_executor`). Task management operations are also separate modules (`apflow.task.create`, etc.). See tech-design Section 4.3 and feature spec `apcore-bridge.md`.
+3. ~~**apcore Module granularity:**~~ **RESOLVED.** Each executor is a separate apcore Module (e.g., `flowvane.rest_executor`, `flowvane.send_email_executor`). Task management operations are also separate modules (`flowvane.task.create`, etc.). See tech-design Section 4.3 and feature spec `apcore-bridge.md`.
 
 4. **Budget scope hierarchy:** Should per-task budgets roll up into per-user budgets automatically, or are they independent? Hierarchical budgets add complexity but are more useful for platform teams. *Note: MVP implements per-task budgets only. Per-user aggregation is available via `UsageReporter` but not enforced as a budget.*
 
-5. ~~**Python version floor:**~~ **RESOLVED.** apflow v2 requires `>=3.11`, aligned with apcore. This is a breaking change from v1's `>=3.10`, accepted for v2. See feature spec `project-slimming.md`.
+5. ~~**Python version floor:**~~ **RESOLVED.** flowvane v2 requires `>=3.11`, aligned with apcore. This is a breaking change from v1's `>=3.10`, accepted for v2. See feature spec `project-slimming.md`.
 
 6. ~~**Distributed runtime in v2:**~~ **RESOLVED.** Checkpoints are stored in the shared database. When a worker fails, another worker loads the checkpoint via the existing lease mechanism. No changes to leader election or task leasing. See tech-design Section 4.4 "Interaction with Distributed Runtime".
 

@@ -69,18 +69,18 @@ flowvane scheduler --db sqlite:///./tasks.db --log-level DEBUG
 
 **Database binding:** When `--db` is provided, the global session pool is initialized
 against that database before the scheduler loop starts, so the direct-DB execution path
-uses it end to end. Without `--db`, the pool falls back to `APFLOW_DATABASE_URL` /
+uses it end to end. Without `--db`, the pool falls back to `FLOWVANE_DATABASE_URL` /
 the active config.
 
 **Execution path:** The scheduler reads due tasks directly from the database. It no
-longer has a REST/API execution mode, so `APFLOW_API_SERVER_URL` does not affect the
+longer has a REST/API execution mode, so `FLOWVANE_API_SERVER_URL` does not affect the
 scheduler loop.
 
 ---
 
 ## Schedule Modules
 
-Six modules are registered under `apflow.schedule.*` and are accessible over REST,
+Six modules are registered under `flowvane.schedule.*` and are accessible over REST,
 MCP, A2A, and the CLI. Together they form the scheduling lifecycle:
 
 ```
@@ -294,8 +294,8 @@ Configuration (env or `DistributedConfig`):
 
 | Setting | Env | Default | Description |
 |---|---|---|---|
-| `scheduling_enabled` | `APFLOW_CLUSTER_SCHEDULING` | `false` | Leader runs the dispatch scheduler |
-| `scheduler_poll_interval_seconds` | `APFLOW_SCHEDULER_POLL_INTERVAL` | `30` | Seconds between due-schedule checks |
+| `scheduling_enabled` | `FLOWVANE_CLUSTER_SCHEDULING` | `false` | Leader runs the dispatch scheduler |
+| `scheduler_poll_interval_seconds` | `FLOWVANE_SCHEDULER_POLL_INTERVAL` | `30` | Seconds between due-schedule checks |
 
 On leader change (renewal failure → demotion, or graceful shutdown) the dispatch scheduler
 is stopped, so the new leader becomes the sole dispatcher. Distributed mode requires a

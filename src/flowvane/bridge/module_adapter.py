@@ -1,5 +1,5 @@
 """
-Adapter that wraps apflow ExecutableTask classes as apcore Modules.
+Adapter that wraps flowvane ExecutableTask classes as apcore Modules.
 
 apcore uses duck-typed modules: any object with input_schema, output_schema,
 description, and execute() is a valid module.
@@ -20,7 +20,7 @@ logger = get_logger(__name__)
 
 
 class ExecutableTaskModuleAdapter:
-    """Wraps an apflow ExecutableTask class as a duck-typed apcore Module.
+    """Wraps an flowvane ExecutableTask class as a duck-typed apcore Module.
 
     apcore expects modules with:
     - input_schema: dict (JSON Schema)
@@ -52,7 +52,7 @@ class ExecutableTaskModuleAdapter:
         self._executor_id = executor_id
         self._executor_name = executor_name
         self.executor_id = executor_id
-        self.module_id = f"apflow.{executor_id}"
+        self.module_id = f"flowvane.{executor_id}"
         self._result_format = getattr(executor_class, "result_format", "legacy")
         if self._result_format not in ("legacy", "raw", "envelope"):
             raise ValueError(f"Unknown executor result format: {self._result_format}")

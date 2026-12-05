@@ -26,7 +26,7 @@ def _client() -> TestClient:
     cm = ConfigManager()
     cm.set("api.jwt_secret", SECRET)
     authenticator = build_mcp_authenticator(cm)
-    app = build_rest_app(Registry(), title="apflow", extra_routes=build_webhook_routes())
+    app = build_rest_app(Registry(), title="flowvane", extra_routes=build_webhook_routes())
     return TestClient(apply_rest_auth(app, authenticator))
 
 
@@ -136,7 +136,7 @@ def test_rs256_round_trip() -> None:
     cm.set("api.jwt_algorithm", "RS256")
     cm.set("api.jwt_public_key", public_pem)
     authenticator = build_mcp_authenticator(cm)
-    app = build_rest_app(Registry(), title="apflow")
+    app = build_rest_app(Registry(), title="flowvane")
     client = TestClient(apply_rest_auth(app, authenticator))
 
     token = jwt.encode({"sub": "svc"}, private_pem, algorithm="RS256")

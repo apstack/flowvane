@@ -7,7 +7,6 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - "README.md"
-      - "apflow-logo.svg"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -45,16 +44,9 @@ jobs:
           } > docs/index.md.tmp
           mv docs/index.md.tmp docs/index.md
 
-          # Copy logo into docs assets
-          mkdir -p docs/assets
-          cp apflow-logo.svg docs/assets/
-
           # Fix links in index.md: docs/X → X (since we're now inside docs/)
           sed -i 's|\./docs/|./|g' docs/index.md
           sed -i 's|(docs/|(|g' docs/index.md
-
-          # Fix logo reference in index.md
-          sed -i 's|\./apflow-logo\.svg|./assets/apflow-logo.svg|g' docs/index.md
 
       - run: mkdocs build
 

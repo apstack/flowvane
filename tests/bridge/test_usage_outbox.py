@@ -66,7 +66,7 @@ async def test_budget_reconciliation_delivers_confirmed_usage(
     await ledger.configure_scope(key, 100)
     await ledger.reserve(key, task.id, invocation, 10)
     await recorder.finish(invocation, "unknown")
-    admin = SimpleNamespace(identity=SimpleNamespace(id="operator", roles=["apflow.admin"]))
+    admin = SimpleNamespace(identity=SimpleNamespace(id="operator", roles=["flowvane.admin"]))
     inputs = {
         "scope": "scope",
         "owner_id": "alice",
@@ -115,7 +115,7 @@ async def test_budget_reconciliation_correction_returns_durable_receipt(
     await ledger.configure_scope(key, 100)
     await ledger.reserve(key, task.id, invocation, 10)
     await recorder.finish(invocation, "completed", token_usage={"total": 7})
-    admin = SimpleNamespace(identity=SimpleNamespace(id="operator", roles=["apflow.admin"]))
+    admin = SimpleNamespace(identity=SimpleNamespace(id="operator", roles=["flowvane.admin"]))
     inputs = {
         "scope": "scope",
         "owner_id": "alice",
@@ -164,7 +164,7 @@ def test_concurrent_reconciliation_reuses_committed_evidence(
         return evidence
 
     monkeypatch.setattr(BudgetReconcileModule, "_evidence", synchronized_evidence)
-    admin = SimpleNamespace(identity=SimpleNamespace(id="operator", roles=["apflow.admin"]))
+    admin = SimpleNamespace(identity=SimpleNamespace(id="operator", roles=["flowvane.admin"]))
     inputs = {
         "scope": "scope",
         "owner_id": "alice",

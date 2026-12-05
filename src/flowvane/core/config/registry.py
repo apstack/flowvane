@@ -1,5 +1,5 @@
 """
-Global configuration registry for apflow
+Global configuration registry for flowvane
 
 This module provides a centralized registry for managing global configuration
 like task model class and hooks. Components can access configuration without
@@ -7,10 +7,10 @@ passing parameters through multiple layers.
 """
 
 import importlib
-import os
 from threading import local
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Union, TypeVar
 
+from flowvane._environment import get_environment
 from flowvane.core.types import TaskPreHook, TaskPostHook, WebhookVerifyHook
 from flowvane.logger import get_logger
 
@@ -64,9 +64,9 @@ class ConfigRegistry:
         # Webhook verify hook for custom authentication
         self._webhook_verify_hook: Optional[WebhookVerifyHook] = None
         # Demo mode sleep scale factor - multiplies executor-specific _demo_sleep values
-        # Default: read from environment variable APFLOW_DEMO_SLEEP_SCALE, or 1.0 (no scaling)
+        # Default: read from environment variable FLOWVANE_DEMO_SLEEP_SCALE, or 1.0 (no scaling)
         # Example: executor returns _demo_sleep=2.0, global scale=0.5 → actual sleep=1.0s
-        self._demo_sleep_scale: float = float(os.getenv("APFLOW_DEMO_SLEEP_SCALE", "1.0"))
+        self._demo_sleep_scale: float = float(get_environment("FLOWVANE_DEMO_SLEEP_SCALE", "1.0"))
         # Distributed config (lazy-loaded)
         self._distributed_config: Optional["DistributedConfig"] = None
 
@@ -330,7 +330,7 @@ class ConfigRegistry:
             - scale=0.0: No sleep at all (fastest, ignores executor _demo_sleep)
 
         Args:
-            scale: Scale factor (default: 1.0, or from APFLOW_DEMO_SLEEP_SCALE env var)
+            scale: Scale factor (default: 1.0, or from FLOWVANE_DEMO_SLEEP_SCALE env var)
         """
         self._demo_sleep_scale = float(scale)
         logger.debug(f"Set demo_sleep_scale: {scale}")
@@ -340,7 +340,7 @@ class ConfigRegistry:
         Get demo mode sleep scale factor
 
         Returns:
-            Scale factor (default: 1.0, or from APFLOW_DEMO_SLEEP_SCALE env var)
+            Scale factor (default: 1.0, or from FLOWVANE_DEMO_SLEEP_SCALE env var)
         """
         return self._demo_sleep_scale
 
@@ -401,7 +401,7 @@ class ConfigRegistry:
         self._governance_enabled = False
         self._durability_enabled = False
         # Reset demo sleep scale to its env-configured default
-        self._demo_sleep_scale = float(os.getenv("APFLOW_DEMO_SLEEP_SCALE", "1.0"))
+        self._demo_sleep_scale = float(get_environment("FLOWVANE_DEMO_SLEEP_SCALE", "1.0"))
         # Clear task tree hooks
         for hook_list in self._task_tree_hooks.values():
             hook_list.clear()
@@ -649,7 +649,7 @@ def set_demo_sleep_scale(scale: float) -> None:
         - scale=0.0: No sleep at all (fastest, ignores executor _demo_sleep)
 
     Args:
-        scale: Scale factor (default: 1.0, or from APFLOW_DEMO_SLEEP_SCALE env var)
+        scale: Scale factor (default: 1.0, or from FLOWVANE_DEMO_SLEEP_SCALE env var)
 
     Example:
         from flowvane.core.config import set_demo_sleep_scale
@@ -663,7 +663,7 @@ def get_demo_sleep_scale() -> float:
     Get demo mode sleep scale factor
 
     Returns:
-        Scale factor (default: 1.0, or from APFLOW_DEMO_SLEEP_SCALE env var)
+        Scale factor (default: 1.0, or from FLOWVANE_DEMO_SLEEP_SCALE env var)
 
     Example:
         from flowvane.core.config import get_demo_sleep_scale

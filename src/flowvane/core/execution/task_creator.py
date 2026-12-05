@@ -15,9 +15,9 @@ This module validates that dependencies exist in the array and hierarchy is corr
 from typing import cast, List, Dict, Any, Optional, Set, TypeVar
 import copy
 import uuid
-import os
 from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession
+from flowvane._environment import get_environment
 from flowvane.core.types import TaskTreeNode, TaskStatus
 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 from flowvane.core.storage.sqlalchemy.models import TaskModel, TaskOriginType
@@ -35,7 +35,7 @@ logger = get_logger(__name__)
 # Type variable for TaskModel subclasses
 TaskCreatorType = TypeVar("TaskCreatorType", bound="TaskCreator")
 
-DEFAULT_MAX_DEPTH = os.getenv("APFLOW_MAX_DEPTH", 100)
+DEFAULT_MAX_DEPTH = get_environment("FLOWVANE_MAX_DEPTH", 100)
 DEFAULT_MAX_DEPTH = int(DEFAULT_MAX_DEPTH) if DEFAULT_MAX_DEPTH else 100
 
 

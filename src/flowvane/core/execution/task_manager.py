@@ -1477,7 +1477,7 @@ class TaskManager:
         executor_id: str,
     ) -> bool:
         """
-        Check if executor is allowed based on APFLOW_EXTENSIONS configuration
+        Check if executor is allowed based on FLOWVANE_EXTENSIONS configuration
 
         Args:
             executor_id: Executor ID to check
@@ -1489,7 +1489,7 @@ class TaskManager:
             Error dictionary if executor is not allowed, None if allowed
         """
 
-        # Check executor permissions (if APFLOW_EXTENSIONS is set)
+        # Check executor permissions (if FLOWVANE_EXTENSIONS is set)
         # Import here to avoid circular dependency
         from flowvane.core.extensions.manager import get_allowed_executor_ids
 
@@ -1729,14 +1729,14 @@ class TaskManager:
         context = execution_context.get()
         attributes = getattr(getattr(context, "identity", None), "attrs", {})
         namespace = getattr(context, "data", {}).get(
-            "apflow_namespace", attributes.get("apflow_namespace", "apflow")
+            "apflow_namespace", attributes.get("apflow_namespace", "flowvane")
         )
         authorize_capability(f"{namespace}.{executor_id}", context, inputs=inputs)
 
         # Check permission BEFORE loading executor to avoid unnecessary work
         # and provide clearer error messages
         if not self._check_executor_permission(executor_id):
-            error_msg = f"Executor '{executor_id}' is not allowed by APFLOW_EXTENSIONS configuration for task {task.id}"
+            error_msg = f"Executor '{executor_id}' is not allowed by FLOWVANE_EXTENSIONS configuration for task {task.id}"
             raise ExecutorError(error_msg)
 
         # Get executor from unified extension registry

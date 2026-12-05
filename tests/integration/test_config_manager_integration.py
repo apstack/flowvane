@@ -26,16 +26,16 @@ async def test_config_manager_env_and_hooks_integration(tmp_path: Path, sync_db_
     config_manager = get_config_manager()
     config_manager.clear()
 
-    env_keys = ["APFLOW_DEMO_SLEEP_SCALE", "INTEGRATION_FLAG"]
+    env_keys = ["FLOWVANE_DEMO_SLEEP_SCALE", "INTEGRATION_FLAG"]
     previous_env: Dict[str, Optional[str]] = {key: os.getenv(key) for key in env_keys}
 
     env_file = tmp_path / ".env"
-    env_file.write_text("APFLOW_DEMO_SLEEP_SCALE=0.25\nINTEGRATION_FLAG=from_env\n")
+    env_file.write_text("FLOWVANE_DEMO_SLEEP_SCALE=0.25\nINTEGRATION_FLAG=from_env\n")
     config_manager.load_env_files([env_file], override=True)
 
     try:
         assert os.getenv("INTEGRATION_FLAG") == "from_env"
-        assert os.getenv("APFLOW_DEMO_SLEEP_SCALE") == "0.25"
+        assert os.getenv("FLOWVANE_DEMO_SLEEP_SCALE") == "0.25"
 
         hook_calls: List[str] = []
 

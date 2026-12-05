@@ -13,8 +13,8 @@ def test_required_module_missing_refuses_readiness() -> None:
 
     registry = MagicMock()
     registry.has.return_value = False
-    with pytest.raises(RuntimeError, match="apflow.training"):
-        validate_required_modules(registry, ["apflow.training"])
+    with pytest.raises(RuntimeError, match="flowvane.training"):
+        validate_required_modules(registry, ["flowvane.training"])
 
 
 def test_required_module_schema_fallback_refuses_readiness() -> None:
@@ -24,7 +24,7 @@ def test_required_module_schema_fallback_refuses_readiness() -> None:
     registry.has.return_value = True
     registry.get_definition.return_value.metadata = {"schema_fallback": True}
     with pytest.raises(RuntimeError, match="schema"):
-        validate_required_modules(registry, ["apflow.training"])
+        validate_required_modules(registry, ["flowvane.training"])
 
 
 def test_required_module_version_checked() -> None:
@@ -33,9 +33,9 @@ def test_required_module_version_checked() -> None:
     registry = MagicMock()
     registry.has.return_value = True
     registry.get_definition.return_value.metadata = {"schema_version": "1"}
-    validate_required_modules(registry, ["apflow.training"], {"apflow.training": "1"})
+    validate_required_modules(registry, ["flowvane.training"], {"flowvane.training": "1"})
     with pytest.raises(RuntimeError, match="version"):
-        validate_required_modules(registry, [], {"apflow.training": "2"})
+        validate_required_modules(registry, [], {"flowvane.training": "2"})
 
 
 def test_scanner_records_fallback_schema_provenance() -> None:
@@ -58,8 +58,8 @@ def test_real_app_rejects_missing_configured_required_module(
 
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
-    configuration.set("service.required_modules", ["apflow.missing_training_plugin"])
-    with pytest.raises(RuntimeError, match="apflow.missing_training_plugin"):
+    configuration.set("service.required_modules", ["flowvane.missing_training_plugin"])
+    with pytest.raises(RuntimeError, match="flowvane.missing_training_plugin"):
         create_app(connection_string=f"sqlite:///{tmp_path / 'required.db'}")
 
 
@@ -78,7 +78,7 @@ def test_real_app_readiness_rechecks_required_capabilities(
     try:
         with TestClient(build_rest_app(application.registry)) as client:
             assert client.get("/readyz").status_code == 200
-            configuration.set("service.required_modules", ["apflow.missing_training_plugin"])
+            configuration.set("service.required_modules", ["flowvane.missing_training_plugin"])
             assert client.get("/readyz").status_code == 503
             assert client.get("/healthz").status_code == 200
     finally:
@@ -99,8 +99,8 @@ def test_missing_required_capability_refuses_new_admission(
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'admission.db'}")
     try:
         with TestClient(build_rest_app(application.registry)) as client:
-            configuration.set("service.required_modules", ["apflow.missing_training_plugin"])
-            response = client.post("/modules/apflow.task.create", json={"name": "blocked"})
+            configuration.set("service.required_modules", ["flowvane.missing_training_plugin"])
+            response = client.post("/modules/flowvane.task.create", json={"name": "blocked"})
             assert response.status_code == 503
             assert response.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
     finally:

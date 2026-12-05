@@ -506,7 +506,7 @@ class TestRestExecutor:
 
     @pytest.mark.asyncio
     async def test_execute_allows_private_when_env_set(self):
-        """Test that private URLs are allowed when APFLOW_REST_ALLOW_PRIVATE_URLS=1"""
+        """Test that private URLs are allowed when FLOWVANE_REST_ALLOW_PRIVATE_URLS=1"""
         executor = RestExecutor()
 
         mock_response = MagicMock()
@@ -518,7 +518,7 @@ class TestRestExecutor:
         mock_response.json.side_effect = Exception("Not JSON")
 
         with (
-            patch.dict("os.environ", {"APFLOW_REST_ALLOW_PRIVATE_URLS": "1"}),
+            patch.dict("os.environ", {"FLOWVANE_REST_ALLOW_PRIVATE_URLS": "1"}),
             patch("httpx.AsyncClient") as mock_client,
         ):
             mock_client_instance = AsyncMock()

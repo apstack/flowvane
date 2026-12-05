@@ -82,8 +82,8 @@ Start with `flowvane rest` (default `:8080`).
 | `GET /docs` | Swagger UI |
 | `POST /webhook/trigger/{task_id}` | Trigger a scheduled task (opt-in via `--webhook`; see [Inbound Webhook](#inbound-webhook)) |
 
-Module ids include the registry namespace (e.g. `POST /modules/apflow.task.create`,
-`POST /modules/apflow.schedule.set`).
+Module ids include the registry namespace (e.g. `POST /modules/flowvane.task.create`,
+`POST /modules/flowvane.schedule.set`).
 On error, the response body is `{"error": {"code": "...", "message": "..."}}` and the HTTP
 status is mapped from the apcore error code (e.g. `MODULE_NOT_FOUND` → 404,
 `SCHEMA_VALIDATION_ERROR` → 422, `MODULE_TIMEOUT` → 504).
@@ -99,7 +99,7 @@ available. `/readyz` additionally checks database availability.
 curl localhost:8080/modules
 
 # execute a module
-curl -X POST localhost:8080/modules/apflow.task.create \
+curl -X POST localhost:8080/modules/flowvane.task.create \
   -H 'content-type: application/json' \
   -d '{"name": "build"}'
 ```
@@ -130,7 +130,7 @@ to use a trusted, locally installed approval handler factory. Programmatic
 launchers accept the same policy as an `approval_handler` object.
 
 ```bash
-curl -N -X POST localhost:8080/modules/apflow.task.execute \
+curl -N -X POST localhost:8080/modules/flowvane.task.execute \
   -H 'accept: text/event-stream' \
   -H 'content-type: application/json' \
   -d '{"task_id": "<id>"}'
@@ -143,15 +143,15 @@ curl -N -X POST localhost:8080/modules/apflow.task.execute \
 Use separate creation, acceptance, and observation calls for work that must
 survive a disconnected client:
 
-1. Call `apflow.task.create` or `apflow.task.create_tree` with an
+1. Call `flowvane.task.create` or `flowvane.task.create_tree` with an
    `idempotency_key`. The definitions and receipt commit atomically. Repeating
    the same caller-scoped key and definition returns the original receipt;
    changed content returns `IDEMPOTENCY_CONFLICT` (HTTP 409).
-2. If the response is lost, call `apflow.task.receipt` with the key and `shape`
+2. If the response is lost, call `flowvane.task.receipt` with the key and `shape`
    (`task` or `tree`). Receipt namespaces also include the registry namespace.
-3. Call `apflow.task.submit` with the root `task_id`. Acceptance is persisted
+3. Call `flowvane.task.submit` with the root `task_id`. Acceptance is persisted
    before returning. Repeating this call does not create another execution.
-4. Poll `apflow.task.get` for persisted status, `error_info`, bounded invocation
+4. Poll `flowvane.task.get` for persisted status, `error_info`, bounded invocation
    history, and dispatch state. Queries never start work.
 
 REST and the unified server run a dispatcher during their application lifespan.
@@ -166,8 +166,8 @@ observation channel, not an execution receipt or a remote idempotency guarantee.
 
 Expired leases with an interrupted child or unknown delivery state become
 `reconciliation_required`. They are never blindly replayed. Inspect the original
-Run with `apflow.run.get`. For a failed, cancelled, or uncertain Run, use
-`apflow.run.retry` with `run_id` and a caller-scoped `idempotency_key` to create a
+Run with `flowvane.run.get`. For a failed, cancelled, or uncertain Run, use
+`flowvane.run.retry` with `run_id` and a caller-scoped `idempotency_key` to create a
 new Run. Its response includes the new `run_id` (also its root task ID),
 `retry_of_run_id`, and `task_mapping`. Then submit the new root with `task.submit`.
 Retry creation alone does not dispatch it. Repeating the same retry key and
@@ -187,21 +187,21 @@ operation rejects in-place recovery with `INVALID_INPUT` (HTTP 422).
 
 ```bash
 # Default registry namespace; add a verified Bearer token on authenticated services.
-curl -X POST localhost:8080/modules/apflow.run.get \
+curl -X POST localhost:8080/modules/flowvane.run.get \
   -H 'content-type: application/json' -d '{"run_id":"OLD_ROOT_ID"}'
 
-curl -X POST localhost:8080/modules/apflow.run.retry \
+curl -X POST localhost:8080/modules/flowvane.run.retry \
   -H 'content-type: application/json' \
   -d '{"run_id":"OLD_ROOT_ID","idempotency_key":"retry-operation-1"}'
 
 # Use run_id from the retry response, not OLD_ROOT_ID.
-curl -X POST localhost:8080/modules/apflow.task.submit \
+curl -X POST localhost:8080/modules/flowvane.task.submit \
   -H 'content-type: application/json' -d '{"task_id":"NEW_RUN_ID"}'
 ```
 
 The equivalent local CLI commands are `flowvane run get`, `flowvane run retry`, and
 `flowvane task submit`. Module commands use the local configured database; they do
-not send these HTTP requests. Set `APFLOW_DATABASE_URL` to the same database and
+not send these HTTP requests. Set `FLOWVANE_DATABASE_URL` to the same database and
 run `flowvane dispatcher --db <url>` when no REST dispatcher is running.
 
 Cancellation records intent and signals the actual execution runtime. It may
@@ -305,13 +305,13 @@ are exempt at the parent because those sub-apps authenticate themselves.
 
 ```bash
 # HS256
-export APFLOW_API_JWT_SECRET='a-long-random-secret-at-least-32-bytes'
+export FLOWVANE_API_JWT_SECRET='a-long-random-secret-at-least-32-bytes'
 flowvane rest --auth
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/modules/task.list -d '{}'
 
 # RS256 (verify with public key; sign elsewhere with the private key)
-export APFLOW_API_JWT_ALGORITHM=RS256
-export APFLOW_API_JWT_PUBLIC_KEY_PATH=/etc/apflow/jwt_public.pem
+export FLOWVANE_API_JWT_ALGORITHM=RS256
+export FLOWVANE_API_JWT_PUBLIC_KEY_PATH=/etc/flowvane/jwt_public.pem
 flowvane serve --all --auth
 ```
 

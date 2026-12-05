@@ -26,9 +26,9 @@ FlowVane registers its capabilities as APCore modules and exposes them through t
 ```python
 """apcore Module Bridge -- registers FlowVane capabilities as apcore Modules."""
 
-from flowvane.bridge.registry_setup import create_apflow_registry
+from flowvane.bridge.registry_setup import create_flowvane_registry
 
-__all__ = ["create_apflow_registry"]
+__all__ = ["create_flowvane_registry"]
 ```
 
 **`src/flowvane/bridge/module_adapter.py`**
@@ -80,7 +80,7 @@ Contains 6 scheduling modules:
 
 There are 31 built-in management entries, including the rejecting
 `task.reconcile` compatibility entry, plus discovered executors. With the default
-namespace, REST exposes them at `/modules/apflow.<action>` and MCP/A2A use the
+namespace, REST exposes them at `/modules/flowvane.<action>` and MCP/A2A use the
 same registry IDs. CLI promotes the five groups `task`, `schedule`, `run`,
 `budget`, and `usage`; for example:
 
@@ -91,7 +91,7 @@ flowvane budget scope --scope experiment-1 --limit-tokens 10000
 flowvane usage events --after-index 0 --limit 100
 ```
 
-The original `apflow apflow run.get` and other dot-namespaced commands remain
+The `flowvane flowvane run.get` command and other dot-namespaced commands remain
 available. CLI module calls execute against local configured storage; they are
 not HTTP clients. See [REST recovery](rest-api.md#durable-submission-and-recovery)
 and [budget and usage operations](cost-governance.md#public-budget-and-usage-operations)
@@ -99,13 +99,13 @@ for the lifecycle and consumer contracts.
 
 **`src/flowvane/bridge/registry_setup.py`**
 
-Contains `create_apflow_registry()` function.
+Contains `create_flowvane_registry()` function.
 
 **`src/flowvane/bridge/protocol.py`**
 
 `PublicExecutor` delegates execution, identity, ACL, and approval to apcore and
 sanitizes returned objects and stream chunks using the declared output schema
-and FlowVane's credential rules. `ApflowMCP` retains the SDK's configured execution
+and FlowVane's credential rules. `FlowVaneMCP` retains the SDK's configured execution
 pipeline and default sensitive-name masking, with exceptions for known integer
 accounting counters that have already passed schema and credential redaction.
 Declared sensitive fields and credentials remain redacted. The standalone and
@@ -114,7 +114,7 @@ unified server entry points both use these adapters.
 **`src/flowvane/bridge/output_schema.py`**
 
 `public_output_schema()` derives the MCP public output contract from a module's
-native schema. `ApflowMCP` installs this contract on the SDK's tool definitions
+native schema. `FlowVaneMCP` installs this contract on the SDK's tool definitions
 so discovery and server/client validation describe the same redacted result.
 The registry's native schema remains unchanged.
 
@@ -138,12 +138,12 @@ The same registered IDs are available through both protocols:
 
 | Capability | MCP tool / A2A skill ID |
 |---|---|
-| Durable submission and creation receipt | `apflow.task.submit`, `apflow.task.receipt` |
-| Run inspection and new retry Run | `apflow.run.get`, `apflow.run.retry` |
-| Shared token budget and evidenced settlement | `apflow.budget.scope`, `apflow.budget.reconcile` |
-| Consumption delivery and acknowledgement | `apflow.usage.events`, `apflow.usage.ack` |
+| Durable submission and creation receipt | `flowvane.task.submit`, `flowvane.task.receipt` |
+| Run inspection and new retry Run | `flowvane.run.get`, `flowvane.run.retry` |
+| Shared token budget and evidenced settlement | `flowvane.budget.scope`, `flowvane.budget.reconcile` |
+| Consumption delivery and acknowledgement | `flowvane.usage.events`, `flowvane.usage.ack` |
 
-`apflow.task.reconcile` remains a rejecting compatibility entry. Neither protocol
+`flowvane.task.reconcile` remains a rejecting compatibility entry. Neither protocol
 may reset historical Runs. Cancellation, late usage, idempotency, and owner
 boundaries follow the same module contracts as REST and CLI.
 
@@ -160,14 +160,14 @@ and invoke a discovered tool with structured arguments:
   "id": "retry-1",
   "method": "tools/call",
   "params": {
-    "name": "apflow.run.retry",
+    "name": "flowvane.run.retry",
     "arguments": {"run_id": "OLD_ROOT_ID", "idempotency_key": "retry-operation-1"}
   }
 }
 ```
 
 Read the new `run_id` from the tool's structured result, then call
-`apflow.task.submit` with `{"task_id":"NEW_RUN_ID"}`. MCP clients handle the
+`flowvane.task.submit` with `{"task_id":"NEW_RUN_ID"}`. MCP clients handle the
 transport initialization and HTTP session headers; this JSON is a protocol
 message, not a standalone unauthenticated HTTP request.
 
@@ -204,7 +204,7 @@ and `/` instead:
 ```bash
 curl -X POST localhost:8000/a2a/ \
   -H 'content-type: application/json' -H 'A2A-Version: 1.0' \
-  -d '{"jsonrpc":"2.0","id":"retry-1","method":"SendMessage","params":{"message":{"messageId":"retry-message-1","role":"ROLE_USER","parts":[{"data":{"run_id":"OLD_ROOT_ID","idempotency_key":"retry-operation-1"}}],"metadata":{"skillId":"apflow.run.retry"}}}}'
+  -d '{"jsonrpc":"2.0","id":"retry-1","method":"SendMessage","params":{"message":{"messageId":"retry-message-1","role":"ROLE_USER","parts":[{"data":{"run_id":"OLD_ROOT_ID","idempotency_key":"retry-operation-1"}}],"metadata":{"skillId":"flowvane.run.retry"}}}}'
 ```
 
 The returned A2A task/artifact contains the module result. An A2A task ID is a
@@ -238,10 +238,10 @@ protocol. For MCP:
 
 ```python
 from flowvane.app import create_app
-from flowvane.bridge.protocol import ApflowMCP
+from flowvane.bridge.protocol import FlowVaneMCP
 
 app = create_app()
-ApflowMCP(app.registry, name="FlowVane").serve(
+FlowVaneMCP(app.registry, name="FlowVane").serve(
     transport="streamable-http", host="127.0.0.1", port=8001
 )
 ```
@@ -260,7 +260,7 @@ serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
 
 These adapters preserve readable usage and budget integers while honoring
 schema-sensitive fields and credential masking on returned objects and stream
-chunks. `ApflowMCP` wraps the executor after SDK initialization so its configured
+chunks. `FlowVaneMCP` wraps the executor after SDK initialization so its configured
 ACL, approval store, and middleware remain active. Configure authentication and
 authorization for your deployment; the minimal examples above do not configure
 an identity provider. Run `flowvane dispatcher --db DATABASE_URL` separately for
@@ -454,14 +454,14 @@ class TaskDeleteModule:
         ...
 ```
 
-### `create_apflow_registry()`
+### `create_flowvane_registry()`
 
 ```python
-def create_apflow_registry(
+def create_flowvane_registry(
     task_manager: Any,
     task_creator: Any,
     task_repository: Any,
-    namespace: str = "apflow",  # Non-empty, default "apflow"
+    namespace: str = "flowvane",  # Non-empty, default "flowvane"
 ) -> Registry:
     """Create and populate an apcore Registry with all FlowVane modules.
     Logic:
@@ -551,7 +551,7 @@ def test_discover_executor_modules_returns_list():
     """discover_executor_modules returns a list of adapters."""
     adapters = discover_executor_modules()
     assert isinstance(adapters, list)
-    assert len(adapters) > 0  # At least REST, Email, AggregateResults, ApflowApi
+    assert len(adapters) > 0  # At least REST, Email, AggregateResults, FlowVaneApi
 
 def test_discover_executor_modules_has_rest():
     """REST executor is discovered."""
@@ -631,16 +631,16 @@ async def test_task_delete_module_not_found():
 ### Integration Tests: `tests/bridge/test_registry_setup.py`
 
 ```python
-async def test_create_apflow_registry():
-    """create_apflow_registry returns populated registry."""
-    registry = create_apflow_registry(mock_manager, mock_creator, mock_repo)
+async def test_create_flowvane_registry():
+    """create_flowvane_registry returns populated registry."""
+    registry = create_flowvane_registry(mock_manager, mock_creator, mock_repo)
     # Verify executor modules registered
     # Verify task modules registered
     # Verify total module count > 5 (at least 5 task modules)
 
 async def test_registry_custom_namespace():
     """Custom namespace prefix is applied."""
-    registry = create_apflow_registry(
+    registry = create_flowvane_registry(
         mock_manager, mock_creator, mock_repo, namespace="myapp"
     )
     # Verify modules named "myapp.rest_executor", "myapp.task.create", etc.
@@ -650,7 +650,7 @@ async def test_registry_custom_namespace():
 
 ## Acceptance Criteria
 
-1. `ApflowMCP` exposes registered modules using the MCP SDK; real MCP requests verify discovery, structured output, accounting counters, schema-sensitive fields, and credential redaction.
+1. `FlowVaneMCP` exposes registered modules using the MCP SDK; real MCP requests verify discovery, structured output, accounting counters, schema-sensitive fields, and credential redaction.
 2. A2A exposes the same registry through `PublicExecutor`; real JSON-RPC requests verify discovery, Run retries, durable submission, budget settlement, usage acknowledgement, and per-chunk redaction.
 3. The APCore Surfaces CLI generates commands for registered modules; real task create/get/list commands verify omitted defaults and JSON payload nulls.
 4. Each module has valid JSON Schema for inputs and outputs (input_schema and output_schema are non-empty dicts with "type" key).

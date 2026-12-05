@@ -34,7 +34,7 @@ import os
 from flowvane.app import create_app
 from flowvane.core.storage.migrate import MigrationManager
 
-app = create_app(connection_string=os.environ["APFLOW_DATABASE_URL"])
+app = create_app(connection_string=os.environ["FLOWVANE_DATABASE_URL"])
 try:
     engine = app.session.get_bind().engine
     manager = MigrationManager()
@@ -126,7 +126,7 @@ class SQLiteDialect:
 
 ### Deleted Files
 
-- `src/apflow/core/storage/dialects/duckdb.py`
+- `src/flowvane/core/storage/dialects/duckdb.py`
 
 ### Modified Files
 
@@ -134,7 +134,7 @@ class SQLiteDialect:
 
 | Line | Before | After |
 |---|---|---|
-| 6 | `from apflow.core.storage.dialects.duckdb import DuckDBDialect` | `from flowvane.core.storage.dialects.sqlite import SQLiteDialect` |
+| 6 | `from flowvane.core.storage.dialects.duckdb import DuckDBDialect` | `from flowvane.core.storage.dialects.sqlite import SQLiteDialect` |
 | 45 | `register_dialect("duckdb", DuckDBDialect)` | `register_dialect("sqlite", SQLiteDialect)` |
 | 46 | `register_dialect("duckdb", DuckDBDialect)  # Alias` | Delete this line |
 
@@ -234,9 +234,9 @@ def test_get_connection_string_shared_memory():
 
 def test_get_connection_string_file():
     """File path is resolved to absolute."""
-    result = SQLiteDialect.get_connection_string("apflow.db")
+    result = SQLiteDialect.get_connection_string("flowvane.db")
     assert result.startswith("sqlite:///")
-    assert result.endswith("apflow.db")
+    assert result.endswith("flowvane.db")
     assert "/" in result  # absolute path
 
 def test_get_connection_string_empty_raises():
@@ -320,7 +320,7 @@ async def test_migration_003_sqlite():
 1. The `flowvane` distribution omits `duckdb-engine`.
 2. `create_session()` defaults to SQLite and works without any configuration.
 3. `create_session(dialect="sqlite", connection_string="sqlite:///:memory:")` works for testing.
-4. `create_session(dialect="sqlite", connection_string="sqlite:///apflow.db")` creates a file-based DB with WAL mode.
+4. `create_session(dialect="sqlite", connection_string="sqlite:///flowvane.db")` creates a file-based DB with WAL mode.
 5. All existing migrations (001-003) apply cleanly on SQLite.
 6. All preserved unit tests pass with SQLite backend.
 7. `create_session(dialect="postgresql", ...)` continues to work for distributed deployments.

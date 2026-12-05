@@ -7,7 +7,7 @@ import pytest
 from apcore import Context, Registry
 from jsonschema.validators import validator_for
 
-from flowvane.bridge.protocol import ApflowMCP
+from flowvane.bridge.protocol import FlowVaneMCP
 from flowvane.core.config_manager import get_config_manager
 
 
@@ -26,7 +26,7 @@ def _public_contract(
     original = deepcopy(schema)
     registry = Registry()
     registry.register("output", OutputModule())
-    runtime = ApflowMCP(registry, async_tasks=False)
+    runtime = FlowVaneMCP(registry, async_tasks=False)
     tool = runtime._build_server_components()[2][0]
     public = runtime.executor._redact("output", value)
     assert schema == original
@@ -160,11 +160,11 @@ def test_mcp_public_schema_accepts_redaction_through_schema_references_and_compo
 def test_mcp_public_schema_accepts_credential_replacement_in_constrained_strings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("APFLOW_TEST_SCHEMA_SECRET", "test-key")
+    monkeypatch.setenv("FLOWVANE_TEST_SCHEMA_SECRET", "test-key")
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_SCHEMA_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_SCHEMA_SECRET"}]
     )
     value = "prefix-test-key"
     schema = {
@@ -212,11 +212,11 @@ def test_mcp_public_schema_retains_structure_numeric_bounds_and_nulls() -> None:
 
 def test_mcp_public_schema_resolves_embedded_resources_in_their_own_scope() -> None:
     schema = {
-        "$id": "urn:apflow:output",
+        "$id": "urn:flowvane:output",
         "type": "object",
         "$defs": {
             "child": {
-                "$id": "urn:apflow:child",
+                "$id": "urn:flowvane:child",
                 "type": "object",
                 "$defs": {
                     "private": {"$anchor": "private", "type": "integer", "x-sensitive": True}
@@ -224,7 +224,7 @@ def test_mcp_public_schema_resolves_embedded_resources_in_their_own_scope() -> N
                 "properties": {"private": {"$ref": "#private"}},
             }
         },
-        "properties": {"child": {"$ref": "urn:apflow:child"}},
+        "properties": {"child": {"$ref": "urn:flowvane:child"}},
     }
     public_schema, public = _public_contract(schema, {"child": {"private": 42}})
     assert public == {"child": {"private": "***REDACTED***"}}
@@ -244,7 +244,7 @@ def test_mcp_public_schema_keeps_shared_python_fragments_in_distinct_reference_s
         "type": "object",
         "$defs": {
             name: {
-                "$id": "urn:apflow:" + name,
+                "$id": "urn:flowvane:" + name,
                 "type": "object",
                 "$defs": {"value": {"$anchor": "value", "type": kind}},
                 "properties": {
@@ -255,8 +255,8 @@ def test_mcp_public_schema_keeps_shared_python_fragments_in_distinct_reference_s
             for name, kind in (("integer", "integer"), ("array", "array"))
         },
         "properties": {
-            "integer": {"$ref": "urn:apflow:integer"},
-            "array": {"$ref": "urn:apflow:array"},
+            "integer": {"$ref": "urn:flowvane:integer"},
+            "array": {"$ref": "urn:flowvane:array"},
         },
     }
     value = {"integer": {"value": 1, "private": 2}, "array": {"value": [], "private": 3}}

@@ -35,7 +35,7 @@ def _stub(path: str, label: str) -> Starlette:
 
 
 def _combined() -> TestClient:
-    rest_app = build_rest_app(Registry(), title="apflow", version="1.0")
+    rest_app = build_rest_app(Registry(), title="flowvane", version="1.0")
     a2a = _stub("/ping", "a2a")
     mcp = _stub("/mcp", "mcp")
     return TestClient(assemble_combined(rest_app, a2a, mcp))
@@ -44,7 +44,7 @@ def _combined() -> TestClient:
 def test_rest_owns_root_paths() -> None:
     client = _combined()
     assert client.get("/healthz").json() == {"status": "ok"}
-    assert client.get("/").json()["name"] == "apflow"
+    assert client.get("/").json()["name"] == "flowvane"
 
 
 def test_a2a_mounted_under_prefix() -> None:
@@ -94,14 +94,14 @@ async def test_serve_all_async_assembles_and_runs() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
     ):
         await _serve_all_async(
             Registry(),
             host="127.0.0.1",
             port=9999,
-            title="apflow",
+            title="flowvane",
             version="1.0",
             description="d",
             cors_origins=None,
@@ -130,7 +130,7 @@ async def test_serve_all_async_assembles_and_runs() -> None:
 @pytest.mark.asyncio
 async def test_serve_all_threads_sys_modules() -> None:
     """Regression: serve_all/_serve_all_async never accepted or forwarded
-    sys_modules to a2a_async_serve, so `apflow serve --all --sys-modules`
+    sys_modules to a2a_async_serve, so `flowvane serve --all --sys-modules`
     silently dropped the flag (the plain, non---all `serve` path already
     threads it through to apcore_surfaces.a2a's sync serve()). (Review CRITICAL #15)
     """
@@ -159,14 +159,14 @@ async def test_serve_all_threads_sys_modules() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
     ):
         await _serve_all_async(
             Registry(),
             host="127.0.0.1",
             port=9999,
-            title="apflow",
+            title="flowvane",
             version="1.0",
             description="d",
             cors_origins=None,
@@ -220,7 +220,7 @@ async def test_serve_all_threads_jwt_auth() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
         patch("flowvane.api.auth.build_a2a_authenticator", lambda: a2a_sentinel),
         patch("flowvane.api.auth.build_mcp_authenticator", lambda: mcp_sentinel),
@@ -229,7 +229,7 @@ async def test_serve_all_threads_jwt_auth() -> None:
             Registry(),
             host="127.0.0.1",
             port=9999,
-            title="apflow",
+            title="flowvane",
             version="1.0",
             description="d",
             cors_origins=None,
@@ -271,7 +271,7 @@ async def test_serve_all_raises_when_auth_requested_but_unconfigured() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("flowvane.api.auth.build_a2a_authenticator", lambda: None),
         patch("flowvane.api.auth.build_mcp_authenticator", lambda: None),
     ):
@@ -280,7 +280,7 @@ async def test_serve_all_raises_when_auth_requested_but_unconfigured() -> None:
                 Registry(),
                 host="127.0.0.1",
                 port=9999,
-                title="apflow",
+                title="flowvane",
                 version="1.0",
                 description="d",
                 cors_origins=None,
@@ -327,7 +327,7 @@ async def test_serve_all_runs_in_process_scheduler() -> None:
 
     with (
         patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
-        patch("flowvane.bridge.protocol.ApflowMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
+        patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
         patch("flowvane.scheduler.internal.InternalScheduler", return_value=sched),
     ):
@@ -335,7 +335,7 @@ async def test_serve_all_runs_in_process_scheduler() -> None:
             Registry(),
             host="127.0.0.1",
             port=9999,
-            title="apflow",
+            title="flowvane",
             version="1.0",
             description="d",
             cors_origins=None,
@@ -365,7 +365,7 @@ def test_rest_scheduler_lifespan_starts_and_stops() -> None:
 
     sched = AsyncMock()
     with patch("flowvane.scheduler.internal.InternalScheduler", return_value=sched):
-        app = build_rest_app(Registry(), title="apflow", lifespan=make_scheduler_lifespan())
+        app = build_rest_app(Registry(), title="flowvane", lifespan=make_scheduler_lifespan())
         with TestClient(app):  # entering the context runs lifespan startup; exit runs shutdown
             sched.start.assert_awaited_once()
             sched.stop.assert_not_awaited()

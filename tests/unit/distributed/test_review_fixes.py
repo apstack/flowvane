@@ -28,7 +28,7 @@ def _worker(
 
 
 def test_from_env_parses_node_executor_types(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("APFLOW_NODE_EXECUTOR_TYPES", "rest, email")
+    monkeypatch.setenv("FLOWVANE_NODE_EXECUTOR_TYPES", "rest, email")
     cfg = DistributedConfig.from_env()
     assert cfg.node_executor_types == ["rest", "email"]
 

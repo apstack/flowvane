@@ -36,20 +36,20 @@ def test_public_run_recovery_routes_create_new_run_and_reject_in_place_reset(
                 "usage.events",
                 "usage.ack",
             ):
-                assert f"/modules/apflow.{action}" in paths
-            before = client.post("/modules/apflow.run.get", json={"run_id": task.id})
+                assert f"/modules/flowvane.{action}" in paths
+            before = client.post("/modules/flowvane.run.get", json={"run_id": task.id})
             assert before.status_code == 200
             request = {"run_id": task.id, "idempotency_key": "rest-retry-1"}
-            first = client.post("/modules/apflow.run.retry", json=request)
-            repeated = client.post("/modules/apflow.run.retry", json=request)
+            first = client.post("/modules/flowvane.run.retry", json=request)
+            repeated = client.post("/modules/flowvane.run.retry", json=request)
             assert first.status_code == repeated.status_code == 200
             assert first.json() == repeated.json()
             assert first.json()["run_id"] != task.id
             assert first.json()["retry_of_run_id"] == task.id
-            obsolete = client.post("/modules/apflow.task.reconcile", json={"task_id": task.id})
+            obsolete = client.post("/modules/flowvane.task.reconcile", json={"task_id": task.id})
             assert obsolete.status_code == 422
             assert obsolete.json()["error"]["code"] == "INVALID_INPUT"
-            after = client.post("/modules/apflow.run.get", json={"run_id": task.id})
+            after = client.post("/modules/flowvane.run.get", json={"run_id": task.id})
             assert after.status_code == 200 and before.json() == after.json()
     finally:
         engine = application.session.get_bind().engine
@@ -127,39 +127,39 @@ def test_rest_background_tree_survives_submit_and_receives_independent_cancel(
                 },
             ]
             response = client.post(
-                "/modules/apflow.task.create_tree",
+                "/modules/flowvane.task.create_tree",
                 headers=headers,
                 json={"tasks": definitions, "idempotency_key": "rest-operation"},
             )
             assert response.status_code == 200, response.text
             root_id = response.json()["root_task_id"]
             submitted = client.post(
-                "/modules/apflow.task.submit", headers=headers, json={"task_id": root_id}
+                "/modules/flowvane.task.submit", headers=headers, json={"task_id": root_id}
             )
             assert submitted.status_code == 200, submitted.text
             assert submitted.json()["state"] == "accepted"
             assert started.wait(timeout=5), "Accepted background execution did not start"
             observed = client.post(
-                "/modules/apflow.task.get", headers=headers, json={"task_id": root_id}
+                "/modules/flowvane.task.get", headers=headers, json={"task_id": root_id}
             )
             assert observed.status_code == 200
             assert calls == ["first"]
             other = jwt.encode({"sub": "bob"}, secret, algorithm="HS256")
             assert (
                 client.post(
-                    "/modules/apflow.task.get",
+                    "/modules/flowvane.task.get",
                     json={"task_id": root_id},
                     headers={"Authorization": f"Bearer {other}"},
                 ).status_code
                 == 403
             )
             cancelled = client.post(
-                "/modules/apflow.task.cancel", headers=headers, json={"task_ids": [root_id]}
+                "/modules/flowvane.task.cancel", headers=headers, json={"task_ids": [root_id]}
             )
             assert cancelled.status_code == 200, cancelled.text
             assert notified.wait(timeout=2), "Cancellation did not reach the running executor"
             final = client.post(
-                "/modules/apflow.task.get", headers=headers, json={"task_id": root_id}
+                "/modules/flowvane.task.get", headers=headers, json={"task_id": root_id}
             )
             assert final.status_code == 200
             assert final.json()["status"] == "cancelled"

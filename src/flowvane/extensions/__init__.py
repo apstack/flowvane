@@ -1,5 +1,5 @@
 """
-Extensions for apflow
+Extensions for flowvane
 
 Extensions contain production-ready implementations of task executors and other
 optional functionality. Each extension is available via an extra dependency.

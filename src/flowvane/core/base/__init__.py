@@ -1,5 +1,5 @@
 """
-Base classes for apflow
+Base classes for flowvane
 
 This module provides base class implementations that can be inherited
 to get common functionality. All base classes implement core interfaces.

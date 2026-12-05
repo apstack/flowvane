@@ -254,7 +254,7 @@ class WorkerRuntime:
             # Make the silent-starvation case observable: a constrained task this
             # node cannot satisfy is left pending. If no node in the cluster
             # advertises the required profile it will never run — surface it rather
-            # than hanging quietly. Configure APFLOW_NODE_EXECUTOR_TYPES /
+            # than hanging quietly. Configure FLOWVANE_NODE_EXECUTOR_TYPES /
             # config.node_capabilities so nodes advertise what they actually run.
             logger.warning(
                 "Task %s not eligible on node %s: placement_constraints=%s vs node "

@@ -1,14 +1,14 @@
 """
-Create and populate an apcore Registry with all apflow modules.
+Create and populate an apcore Registry with all flowvane modules.
 
-This is the main entry point for apcore integration. Call create_apflow_registry()
+This is the main entry point for apcore integration. Call create_flowvane_registry()
 to get a fully populated Registry that can be passed to apcore-mcp, apcore-a2a,
 or apcore-cli.
 
 Example:
-    from flowvane.bridge import create_apflow_registry
+    from flowvane.bridge import create_flowvane_registry
 
-    registry = create_apflow_registry(task_manager, task_creator, task_repository)
+    registry = create_flowvane_registry(task_manager, task_creator, task_repository)
 
     # Expose via MCP
     from apcore_surfaces.mcp import serve
@@ -83,22 +83,22 @@ def validate_required_modules(
             raise RuntimeError(f"Required module schema version mismatch: {module_id}")
 
 
-def create_apflow_registry(
+def create_flowvane_registry(
     task_manager: Any,
     task_creator: Any,
     task_repository: Any,
-    namespace: str = "apflow",
+    namespace: str = "flowvane",
     *,
     required_modules: list[str] | None = None,
     required_schema_versions: dict[str, str] | None = None,
 ) -> Registry:
-    """Create and populate an apcore Registry with all apflow modules.
+    """Create and populate an apcore Registry with all flowvane modules.
 
     Args:
         task_manager: TaskManager instance for task execution.
         task_creator: TaskCreator instance for task creation.
         task_repository: TaskRepository instance for task CRUD.
-        namespace: Module ID prefix (default: "apflow").
+        namespace: Module ID prefix (default: "flowvane").
 
     Returns:
         Populated apcore Registry.
@@ -167,11 +167,13 @@ def create_apflow_registry(
     for action, module in task_modules.items():
         module_id = f"{namespace}.{action}"
         setattr(module, "module_id", module_id)
+        # Surfaces projects these tags into the A2A Agent Card.
+        setattr(module, "tags", getattr(module, "tags", None) or [action.partition(".")[0]])
         try:
             client.register(module_id, module)
             logger.debug(f"Registered task module: {module_id}")
         except Exception as e:
-            # These are apflow's own built-in capabilities, not optional
+            # These are flowvane's own built-in capabilities, not optional
             # extensions like the discovered executor modules above — a
             # failure here (most commonly a discovered executor's id
             # colliding with this reserved task.*/schedule.* namespace) must
@@ -184,3 +186,6 @@ def create_apflow_registry(
     logger.info(f"apcore Registry populated with {total} modules (namespace: {namespace})")
 
     return registry
+
+
+create_apflow_registry = create_flowvane_registry

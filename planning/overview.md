@@ -6,12 +6,12 @@
 ## Module Overview
 | # | Module | Description | Status | Progress |
 |---|---|---|---|---|
-| 1 | [Training integration](./apflow-training-integration-findings/overview.md) | All fourteen APF findings | completed | 7/7 |
+| 1 | [Training integration](./flowvane-training-integration-findings/overview.md) | All fourteen APF findings | completed | 7/7 |
 
 ## Module Dependencies
 ```mermaid
 graph TD
- apflow-training-integration-findings
+ flowvane-training-integration-findings
 ```
 
 ## Recommended Implementation Order

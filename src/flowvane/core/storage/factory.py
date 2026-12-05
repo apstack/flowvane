@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy import create_engine, Engine
 from sqlalchemy import event as sa_event
+from flowvane._environment import get_environment
 from flowvane.core.storage.sqlalchemy.models import Base
 from flowvane.core.storage.dialects.registry import get_dialect_config
 from flowvane.core.storage.migrate import MigrationManager
@@ -183,11 +184,11 @@ def get_max_sessions() -> int:
     Returns:
         Maximum number of concurrent sessions (default: 50)
     """
-    max_sessions = os.getenv("APFLOW_MAX_SESSIONS", "50")
+    max_sessions = get_environment("FLOWVANE_MAX_SESSIONS", "50")
     try:
         return int(max_sessions)
     except ValueError:
-        logger.warning(f"Invalid APFLOW_MAX_SESSIONS value: {max_sessions}, using default 50")
+        logger.warning(f"Invalid FLOWVANE_MAX_SESSIONS value: {max_sessions}, using default 50")
         return 50
 
 
@@ -198,11 +199,11 @@ def get_session_timeout() -> int:
     Returns:
         Session timeout in seconds (default: 1800 = 30 minutes)
     """
-    timeout = os.getenv("APFLOW_SESSION_TIMEOUT", "1800")
+    timeout = get_environment("FLOWVANE_SESSION_TIMEOUT", "1800")
     try:
         return int(timeout)
     except ValueError:
-        logger.warning(f"Invalid APFLOW_SESSION_TIMEOUT value: {timeout}, using default 1800")
+        logger.warning(f"Invalid FLOWVANE_SESSION_TIMEOUT value: {timeout}, using default 1800")
         return 1800
 
 
@@ -618,7 +619,7 @@ def _get_database_url_from_env() -> Optional[str]:
     """
     Get database URL from environment variables
 
-    Checks DATABASE_URL first, then APFLOW_DATABASE_URL
+    Checks DATABASE_URL first, then FLOWVANE_DATABASE_URL
 
     Returns:
         Database URL string or None if not set
@@ -628,8 +629,8 @@ def _get_database_url_from_env() -> Optional[str]:
     if db_url:
         return db_url
 
-    # Check APFLOW_DATABASE_URL (project-specific)
-    db_url = os.getenv("APFLOW_DATABASE_URL")
+    # Check FLOWVANE_DATABASE_URL (project-specific)
+    db_url = get_environment("FLOWVANE_DATABASE_URL")
     if db_url:
         return db_url
 
@@ -672,49 +673,36 @@ def _get_default_db_path() -> str:
     """
     Get default database path with project-aware priority.
 
-    Priority order (only for SQLite file path, not for DATABASE_URL):
-    1. Project-local .data/apflow.db (if exists)
-    2. Legacy ~/.aiperceivable/data/apflow.db (if exists - backward compatible)
-    3. Project-local .data/apflow.db (default for new projects)
-    4. Global ~/.aiperceivable/data/apflow.db (if not in project)
-
-    Note: If DATABASE_URL or APFLOW_DATABASE_URL is set, this function is not used.
-          Use those environment variables for explicit path/connection control.
-
-    Returns:
-        Database path string
+    Prefer existing project-local files, then existing home-directory files.
+    New databases use the FlowVane filename and home-directory layout.
+    An explicit connection URL takes precedence.
     """
     from flowvane.core.utils.project_detection import get_project_data_dir
 
-    # Check if in project context
-    project_data_dir = get_project_data_dir()
-    if project_data_dir:
-        new_path = project_data_dir / "apflow.db"
-        old_path = Path.home() / ".aiperceivable" / "data" / "apflow.db"
+    project_dir = get_project_data_dir()
+    home = Path.home()
+    global_path = home / ".apstack" / "data" / "flowvane.db"
+    candidates = [
+        global_path,
+        home / ".aiperceivable" / "data" / "apflow.db",
+    ]
+    if project_dir:
+        candidates[:0] = [project_dir / "flowvane.db", project_dir / "apflow.db"]
+    for path in candidates:
+        if path.is_file():
+            if path != candidates[0]:
+                logger.debug(
+                    f"Database path: {path}. To rename it, consider copying to {candidates[0]}"
+                )
+            else:
+                logger.debug(f"Database path: {path}")
+            return str(path)
 
-        # Priority: new location exists, or old exists (backward compat), or create new
-        if new_path.exists():
-            logger.debug(f"Database path: {new_path} (project-local)")
-            return str(new_path)
-        elif old_path.exists():
-            logger.debug(
-                f"Database path: {old_path} (legacy location). "
-                f"Please consider copying to: {new_path}"
-            )
-            return str(old_path)
-        else:
-            # New project - use new location
-            project_data_dir.mkdir(parents=True, exist_ok=True)
-            logger.debug(f"Database path: {new_path} (new project-local)")
-            return str(new_path)
-
-    # Not in project - use global location
-    home_dir = Path.home()
-    data_dir = home_dir / ".aiperceivable" / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-    db_path = str(data_dir / "apflow.db")
-    logger.debug(f"Database path: {db_path} (global)")
-    return db_path
+    path = candidates[0]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    location = "project-local" if project_dir else "global"
+    logger.debug(f"Database path: {path} ({location})")
+    return str(path)
 
 
 def create_session(
@@ -756,7 +744,7 @@ def create_session(
         session = create_session(path=":memory:")
 
         # SQLite file
-        session = create_session(path="./data/apflow.db")
+        session = create_session(path="./data/flowvane.db")
 
         # PostgreSQL with connection string (recommended for library usage)
         session = create_session(
@@ -919,7 +907,7 @@ def get_default_session(
 
     Args:
         connection_string: Full database connection string. If provided, uses it directly.
-            If None, checks DATABASE_URL or APFLOW_DATABASE_URL environment variable.
+            If None, checks DATABASE_URL or FLOWVANE_DATABASE_URL environment variable.
             Examples:
             - PostgreSQL: "postgresql://user:password@host:port/dbname" (automatically converted to postgresql+asyncpg:// for async mode)
             - PostgreSQL: "postgresql+asyncpg://user:password@host:port/dbname?sslmode=require"
@@ -929,12 +917,12 @@ def get_default_session(
                   or "postgresql+psycopg2://..." for sync mode.
         path: Database file path (SQLite only, used when connection_string is None).
             If None:
-              - Checks DATABASE_URL or APFLOW_DATABASE_URL environment variable first
+              - Checks DATABASE_URL or FLOWVANE_DATABASE_URL environment variable first
               - If PostgreSQL URL, uses PostgreSQL
               - Otherwise, uses project-aware default path priority:
-                * Project-local .data/apflow.db (if in project)
-                * Global ~/.aiperceivable/data/apflow.db (if not in project)
-              - Otherwise, uses persistent database at ~/.aiperceivable/data/apflow.db
+                * Project-local .data/flowvane.db (if in project)
+                * Global ~/.apstack/data/flowvane.db (if not in project)
+              - Otherwise, uses persistent database at ~/.apstack/data/flowvane.db
         async_mode: Whether to use async mode. If None:
                    - For PostgreSQL: defaults to True (async mode)
                    - For SQLite: defaults to False (sync mode, since SQLite doesn't support async drivers)

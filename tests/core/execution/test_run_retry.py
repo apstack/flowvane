@@ -167,7 +167,7 @@ async def test_unknown_outcome_requires_admin_replay_evidence(sync_db_session: S
         await module.execute(approved, Context.create(identity=Identity(id="alice")))
     assert denied.value.code == "ACL_DENIED"
     receipt = await module.execute(
-        approved, Context.create(identity=Identity(id="alice", roles=("apflow.admin",)))
+        approved, Context.create(identity=Identity(id="alice", roles=("flowvane.admin",)))
     )
     assert receipt["run_id"] != identifiers[0]
     original = await RunGetModule(repository).execute({"run_id": identifiers[0]})
@@ -594,7 +594,7 @@ async def test_retry_checks_unknown_physical_invocation_without_task_error_proje
             "replay_safe": True,
             "evidence_ref": "provider:verified-safe",
         },
-        Context.create(identity=Identity(id="alice", roles=("apflow.admin",))),
+        Context.create(identity=Identity(id="alice", roles=("flowvane.admin",))),
     )
     assert receipt["run_id"] != root.id
     sync_db_session.refresh(root)

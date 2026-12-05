@@ -55,13 +55,13 @@ class TestDistributedConfigFromEnv:
             assert config.enabled is False
 
     def test_from_env_enabled(self) -> None:
-        """from_env() reads APFLOW_CLUSTER_ENABLED."""
+        """from_env() reads FLOWVANE_CLUSTER_ENABLED."""
         from flowvane.core.distributed.config import DistributedConfig
 
         env = {
-            "APFLOW_CLUSTER_ENABLED": "true",
-            "APFLOW_NODE_ID": "worker-42",
-            "APFLOW_NODE_ROLE": "worker",
+            "FLOWVANE_CLUSTER_ENABLED": "true",
+            "FLOWVANE_NODE_ID": "worker-42",
+            "FLOWVANE_NODE_ROLE": "worker",
         }
         with patch.dict(os.environ, env, clear=True):
             config = DistributedConfig.from_env()
@@ -78,12 +78,12 @@ class TestDistributedConfigFromEnv:
             assert DistributedConfig.from_env().scheduling_enabled is False
 
     def test_from_env_scheduling_enabled(self) -> None:
-        """from_env() reads APFLOW_CLUSTER_SCHEDULING and the scheduler poll interval."""
+        """from_env() reads FLOWVANE_CLUSTER_SCHEDULING and the scheduler poll interval."""
         from flowvane.core.distributed.config import DistributedConfig
 
         env = {
-            "APFLOW_CLUSTER_SCHEDULING": "true",
-            "APFLOW_SCHEDULER_POLL_INTERVAL": "15",
+            "FLOWVANE_CLUSTER_SCHEDULING": "true",
+            "FLOWVANE_SCHEDULER_POLL_INTERVAL": "15",
         }
         with patch.dict(os.environ, env, clear=True):
             config = DistributedConfig.from_env()
@@ -95,9 +95,9 @@ class TestDistributedConfigFromEnv:
         from flowvane.core.distributed.config import DistributedConfig
 
         env = {
-            "APFLOW_CLUSTER_ENABLED": "true",
-            "APFLOW_MAX_PARALLEL_TASKS": "16",
-            "APFLOW_HEARTBEAT_INTERVAL": "5",
+            "FLOWVANE_CLUSTER_ENABLED": "true",
+            "FLOWVANE_MAX_PARALLEL_TASKS": "16",
+            "FLOWVANE_HEARTBEAT_INTERVAL": "5",
         }
         with patch.dict(os.environ, env, clear=True):
             config = DistributedConfig.from_env()

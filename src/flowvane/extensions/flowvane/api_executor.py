@@ -75,7 +75,7 @@ from flowvane.logger import get_logger
 logger = get_logger(__name__)
 
 
-class ApFlowApiInputSchema(BaseModel):
+class FlowVaneApiInputSchema(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "anyOf": [{"required": ["base_url"]}, {"required": ["connection_profile"]}]
@@ -91,7 +91,7 @@ class ApFlowApiInputSchema(BaseModel):
         default=None, description="Credential reference authorized by the profile"
     )
     method: str = Field(
-        description='Registry module ID or task method alias (e.g., "apflow.task.get", "tasks.create")'
+        description='Registry module ID or task method alias (e.g., "flowvane.task.get", "tasks.create")'
     )
     params: Dict[str, Any] = Field(description="Method parameters dict (required)")
     auth_token: Optional[str] = Field(
@@ -120,7 +120,7 @@ class ApFlowApiInputSchema(BaseModel):
     )
 
 
-class ApFlowApiOutputSchema(BaseModel):
+class FlowVaneApiOutputSchema(BaseModel):
     success: bool = Field(description="Whether the API call was successful")
     result: Optional[Dict[str, Any]] = Field(
         default=None, description="API response result data (only present on success)"
@@ -171,7 +171,7 @@ class ApFlowApiOutputSchema(BaseModel):
 
 
 @executor_register()
-class ApFlowApiExecutor(BaseTask):
+class FlowVaneApiExecutor(BaseTask):
     """
     Executor for calling other FlowVane API instances
 
@@ -197,7 +197,7 @@ class ApFlowApiExecutor(BaseTask):
     id = "apflow_api_executor"
     name = "FlowVane API Executor"
     description = "Call other FlowVane API instances for distributed execution"
-    tags = ["apflow", "api", "distributed", "orchestration"]
+    tags = ["flowvane", "api", "distributed", "orchestration"]
     examples = [
         "Call remote FlowVane instance",
         "Distributed task execution",
@@ -207,16 +207,16 @@ class ApFlowApiExecutor(BaseTask):
     # Cancellation support: Can be cancelled by stopping HTTP request
     cancelable: bool = True
 
-    inputs_schema: type[BaseModel] | Dict[str, Any] | None = ApFlowApiInputSchema
+    inputs_schema: type[BaseModel] | Dict[str, Any] | None = FlowVaneApiInputSchema
     result_format = "envelope"
     outputs_schema: type[BaseModel] | Dict[str, Any] | None = executor_result_schema(
-        ApFlowApiOutputSchema.model_json_schema()
+        FlowVaneApiOutputSchema.model_json_schema()
     )
 
     @property
     def type(self) -> str:
         """Extension type identifier for categorization"""
-        return "apflow"
+        return "flowvane"
 
     async def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         """Separate provider business output from execution failure metadata."""
@@ -286,9 +286,9 @@ class ApFlowApiExecutor(BaseTask):
 
         module_id = method
         if method.startswith("tasks."):
-            module_id = f"apflow.task.{method.removeprefix('tasks.')}"
+            module_id = f"flowvane.task.{method.removeprefix('tasks.')}"
         elif method.startswith(("task.", "schedule.")):
-            module_id = f"apflow.{method}"
+            module_id = f"flowvane.{method}"
         api_url = f"{base_url.rstrip('/')}/modules/{quote(module_id, safe='.')}"
 
         logger.info("Calling FlowVane API %s on %s", method, redact_public_data(base_url))
@@ -451,7 +451,7 @@ class ApFlowApiExecutor(BaseTask):
                 retryable=False,
                 delivery_state="unknown" if status == "reconciliation_required" else "responded",
                 category="cancelled" if status == "cancelled" else "unknown",
-                origin="apflow",
+                origin="flowvane",
             )
             outcome.update(error=message, error_info=info)
         return outcome
@@ -479,7 +479,7 @@ class ApFlowApiExecutor(BaseTask):
         timeout: float,
         headers: Optional[Dict[str, Any]],
         profile_id: str | None = None,
-        get_module_id: str = "apflow.task.get",
+        get_module_id: str = "flowvane.task.get",
     ) -> Dict[str, Any]:
         """
         Wait for task completion by polling task status with production-grade retry logic
@@ -765,3 +765,6 @@ class ApFlowApiExecutor(BaseTask):
                 "id": "demo-request-id",
                 "_demo_sleep": 0.2,  # Simulate API call latency
             }
+
+
+ApFlowApiExecutor = FlowVaneApiExecutor

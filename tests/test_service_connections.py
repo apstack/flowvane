@@ -133,13 +133,13 @@ def test_connection_accepts_null_headers_and_redacts_echoed_secret(connection_co
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("executor_kind", ["http", "apflow"])
+@pytest.mark.parametrize("executor_kind", ["http", "flowvane"])
 async def test_outbound_failure_redaction_preserves_execution_metadata(
     connection_config: None, monkeypatch: pytest.MonkeyPatch, executor_kind: str
 ) -> None:
     from flowvane.core.execution.error_info import http_error_info, validate_error_info
     from flowvane.core.execution.result_protocol import normalize_executor_result
-    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
     from flowvane.extensions.http.rest_executor import RestExecutor
 
     secret = "test-key"
@@ -154,7 +154,7 @@ async def test_outbound_failure_redaction_preserves_execution_metadata(
         executor = RestExecutor()
         monkeypatch.setattr(executor, "_execute_request", AsyncMock(return_value=response))
     else:
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
         monkeypatch.setattr(executor, "_execute_remote", AsyncMock(return_value=response))
     result = await executor.execute({})
     envelope = normalize_executor_result(result, "envelope")
@@ -171,7 +171,7 @@ async def test_profile_cannot_bypass_policy_with_legacy_private_switch(
 ) -> None:
     from flowvane.core.utils.network_security import validate_url_not_private
 
-    monkeypatch.setenv("APFLOW_REST_ALLOW_PRIVATE_URLS", "1")
+    monkeypatch.setenv("FLOWVANE_REST_ALLOW_PRIVATE_URLS", "1")
     with pytest.raises(ValidationError):
         await validate_url_not_private(
             "http://169.254.169.254/api/", "test", profile_id="world", method="POST"
@@ -179,14 +179,14 @@ async def test_profile_cannot_bypass_policy_with_legacy_private_switch(
 
 
 def test_outbound_schema_advertises_profile_as_alternative_target() -> None:
-    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
     from flowvane.extensions.http.rest_executor import RestExecutor
 
     assert RestExecutor().get_input_schema()["anyOf"] == [
         {"required": ["url"]},
         {"required": ["connection_profile"]},
     ]
-    assert ApFlowApiExecutor().get_input_schema()["anyOf"] == [
+    assert FlowVaneApiExecutor().get_input_schema()["anyOf"] == [
         {"required": ["base_url"]},
         {"required": ["connection_profile"]},
     ]
@@ -233,14 +233,16 @@ def test_trace_and_request_headers_use_execution_copy() -> None:
 
 
 def test_executor_auth_schemas_mark_credentials_sensitive() -> None:
-    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
     from flowvane.extensions.http.rest_executor import RestExecutor
 
     schema = RestExecutor().get_input_schema()
     for field in ("token", "password", "value"):
         assert schema["properties"]["auth"]["anyOf"][0]["properties"][field]["x-sensitive"] is True
     assert schema["properties"]["headers"]["x-sensitive"] is True
-    assert ApFlowApiExecutor().get_input_schema()["properties"]["auth_token"]["x-sensitive"] is True
+    assert (
+        FlowVaneApiExecutor().get_input_schema()["properties"]["auth_token"]["x-sensitive"] is True
+    )
 
 
 @pytest.mark.asyncio
@@ -272,17 +274,17 @@ async def test_rest_executor_injects_credential_and_rejects_redirect(
 @pytest.mark.asyncio
 async def test_api_executor_uses_connection_profile(connection_config: None) -> None:
     import httpx
-    from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+    from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
 
     profile = get_config_manager().get("network.profiles")[0]
     profile["base_url"] = "http://127.0.0.1:4000/"
-    profile["allowed_path_prefixes"] = ["/modules/apflow.task.get"]
+    profile["allowed_path_prefixes"] = ["/modules/flowvane.task.get"]
     client = AsyncMock()
     client.post.return_value = httpx.Response(200, json={"id": "task"})
     transport = MagicMock()
     transport.__aenter__.return_value = client
     with patch("httpx.AsyncClient", return_value=transport):
-        output = await ApFlowApiExecutor().execute(
+        output = await FlowVaneApiExecutor().execute(
             {"connection_profile": "world", "method": "task.get", "params": {"task_id": "task"}}
         )
     assert output["result"]["success"] is True
@@ -377,7 +379,7 @@ def _execute_credential_profile(service: CredentialService) -> str:
     _, client, headers = service
     inputs = {"connection_profile": "world", "method": "POST"}
     created = client.post(
-        "/modules/apflow.task.create",
+        "/modules/flowvane.task.create",
         headers=headers,
         json={
             "name": "Credential roundtrip",
@@ -396,7 +398,7 @@ def _execute_credential_profile(service: CredentialService) -> str:
     with patch("httpx.AsyncClient") as constructor:
         constructor.return_value.__aenter__.return_value = transport
         executed = client.post(
-            "/modules/apflow.task.execute", headers=headers, json={"task_id": identifier}
+            "/modules/flowvane.task.execute", headers=headers, json={"task_id": identifier}
         )
     assert executed.status_code == 200 and executed.json()["status"] == "completed", executed.text
     assert (
@@ -412,7 +414,7 @@ def _assert_credential_public_reads(service: CredentialService, task_id: str) ->
     from flowvane.cli import _build_cli
 
     _, client, headers = service
-    public = client.post("/modules/apflow.task.get", headers=headers, json={"task_id": task_id})
+    public = client.post("/modules/flowvane.task.get", headers=headers, json={"task_id": task_id})
     assert public.status_code == 200
     assert public.json()["inputs"] == {"connection_profile": "world", "method": "POST"}
     assert "synthetic-credential" not in public.text
@@ -432,18 +434,20 @@ def test_service_credentials_stay_out_of_storage_rest_cli_copy_and_archive(
     inputs = {"connection_profile": "world", "method": "POST"}
     identifier = _execute_credential_profile(credential_service)
     _assert_credential_public_reads(credential_service, identifier)
-    copied = client.post("/modules/apflow.task.copy", headers=headers, json={"task_id": identifier})
+    copied = client.post(
+        "/modules/flowvane.task.copy", headers=headers, json={"task_id": identifier}
+    )
     assert copied.status_code == 200, copied.text
     copy_id = copied.json()["root_task_id"]
     _assert_credential_public_reads(credential_service, copy_id)
     completed = client.post(
-        "/modules/apflow.task.update",
+        "/modules/flowvane.task.update",
         headers=headers,
         json={"task_id": copy_id, "status": "completed"},
     )
     assert completed.status_code == 200, completed.text
     archived = client.post(
-        "/modules/apflow.task.archive", headers=headers, json={"task_id": copy_id}
+        "/modules/flowvane.task.archive", headers=headers, json={"task_id": copy_id}
     )
     assert archived.status_code == 200, archived.text
     _assert_credential_public_reads(credential_service, archived.json()["root_task_id"])
@@ -471,7 +475,7 @@ def test_authenticated_service_rejects_inline_credentials_before_persistence(
 
     application, client, headers = credential_service
     created = client.post(
-        "/modules/apflow.task.create", headers=headers, json={"name": "Clean definition"}
+        "/modules/flowvane.task.create", headers=headers, json={"name": "Clean definition"}
     )
     assert created.status_code == 200
     identifier = created.json()["id"]
@@ -484,7 +488,7 @@ def test_authenticated_service_rejects_inline_credentials_before_persistence(
     }
     request_headers = {**headers, **({"Accept": "text/event-stream"} if streaming else {})}
     rejected = client.post(
-        f"/modules/apflow.task.{operation}", headers=request_headers, json=requests[operation]
+        f"/modules/flowvane.task.{operation}", headers=request_headers, json=requests[operation]
     )
     assert rejected.status_code == (200 if streaming else 422), rejected.text
     assert '"code": "INVALID_INPUT"' in rejected.text or '"code":"INVALID_INPUT"' in rejected.text

@@ -1,3 +1,3 @@
 """
-Tests for apflow scheduler module
+Tests for flowvane scheduler module
 """

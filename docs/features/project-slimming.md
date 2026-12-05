@@ -1,5 +1,5 @@
 ---
-description: Feature specification for slimming apflow by removing obsolete modules and relying on the apcore ecosystem.
+description: Feature specification for slimming flowvane by removing obsolete modules and relying on the apcore ecosystem.
 ---
 
 # Feature Spec: Project Slimming (F-001)
@@ -25,16 +25,16 @@ adapters.
 ### Directories to Delete (Complete List)
 
 ```
-src/apflow/api/a2a/                # Legacy self-built A2A package
-src/apflow/api/mcp/                # Legacy self-built MCP package
-src/apflow/api/graphql/            # Legacy GraphQL package
-src/apflow/api/docs/               # Legacy docs UI package
-src/apflow/cli/                    # Legacy multi-file CLI package
-src/apflow/extensions/crewai/      # Entire directory (4 files)
-src/apflow/extensions/llm/         # Entire directory (2 files)
-src/apflow/extensions/generate/    # Entire directory (8 files)
-src/apflow/extensions/grpc/        # Entire directory (2 files)
-src/apflow/extensions/tools/       # Entire directory (3 files)
+src/flowvane/api/a2a/                # Legacy self-built A2A package
+src/flowvane/api/mcp/                # Legacy self-built MCP package
+src/flowvane/api/graphql/            # Legacy GraphQL package
+src/flowvane/api/docs/               # Legacy docs UI package
+src/flowvane/cli/                    # Legacy multi-file CLI package
+src/flowvane/extensions/crewai/      # Entire directory (4 files)
+src/flowvane/extensions/llm/         # Entire directory (2 files)
+src/flowvane/extensions/generate/    # Entire directory (8 files)
+src/flowvane/extensions/grpc/        # Entire directory (2 files)
+src/flowvane/extensions/tools/       # Entire directory (3 files)
 ```
 
 ### Test Directories to Delete
@@ -75,20 +75,20 @@ Step-by-step changes:
    - `mcp` (empty, comments only)
    - `standard` (meta extra referencing deleted extras)
    - old `all` definition if it references deleted extras
-8. Add `apcore-mcp>=0.11.0`, `apcore-a2a>=0.3.0`, `apcore-cli>=0.3.0` to core `dependencies` (not optional — MCP, A2A, CLI are standard features of apflow).
+8. Add `apcore-mcp>=0.11.0`, `apcore-a2a>=0.3.0`, `apcore-cli>=0.3.0` to core `dependencies` (not optional — MCP, A2A, CLI are standard features of flowvane).
 9. In `dev`, remove: `"apdev[dev]>=0.1.6"`, `"jsonfinder>=0.4.0"`, `"memory-profiler>=0.61.0"`, `"psutil>=5.9.0"`.
-10. Preserve `[project.scripts] apflow = "apflow.cli:main"` as the supported CLI entry point; remove only obsolete script entries such as `apflow-server`.
+10. Preserve `[project.scripts] flowvane = "flowvane.cli:main"` as the supported CLI entry point; remove only obsolete script entries such as `flowvane-server`.
 11. Update `[tool.black]` `target-version` to `['py311', 'py312']`.
 12. Update `[tool.ruff]` `target-version` to `"py311"`.
 13. Update `[tool.mypy]` `python_version` to `"3.11"`.
 
-**`src/apflow/__init__.py`**
+**`src/flowvane/__init__.py`**
 
 1. Keep `__version__` aligned with the package version in `pyproject.toml`.
 2. Update module docstring:
    ```python
    """
-   apflow - AI-Perceivable Distributed Orchestration
+   flowvane - AI-Perceivable Distributed Orchestration
 
    A distributed task orchestration engine where every capability is
    AI-perceivable via the apcore module standard.
@@ -110,19 +110,19 @@ Step-by-step changes:
 
 After deletion, search for and fix any remaining references to deleted modules:
 
-**Search pattern: `from apflow.extensions.crewai`**
-- Location: `src/apflow/core/execution/task_executor.py` (lazy import for CrewAI executor type detection)
+**Search pattern: `from flowvane.extensions.crewai`**
+- Location: `src/flowvane/core/execution/task_executor.py` (lazy import for CrewAI executor type detection)
 - Action: Remove the lazy import block. The executor registry handles type resolution; no special-casing needed.
 
-**Search pattern: `from apflow.api.a2a`, `from apflow.api.mcp`, `from apflow.api.graphql`**
+**Search pattern: `from flowvane.api.a2a`, `from flowvane.api.mcp`, `from flowvane.api.graphql`**
 - Location: Possibly in test conftest files or deleted legacy tests.
 - Action: Remove references to deleted legacy protocol packages. Keep imports from
-  the current `apflow.api` REST/combined server package.
+  the current `flowvane.api` REST/combined server package.
 
-**Search pattern: `from apflow.cli.main`**
+**Search pattern: `from flowvane.cli.main`**
 - Location: Possibly in legacy CLI tests.
 - Action: Remove references to the deleted legacy CLI package. Keep imports from
-  the current `apflow.cli` module.
+  the current `flowvane.cli` module.
 
 **Search pattern: `crewai` in `pyproject.toml`**
 - Action: Ensure no remaining references in extras or dependency lists.
@@ -161,28 +161,28 @@ After all deletions:
 ```python
 def test_preserved_imports():
     """All preserved public imports still work."""
-    from apflow import ExecutableTask, BaseTask, TaskManager
-    from apflow import StreamingCallbacks, create_session
-    from apflow import executor_register, storage_register, hook_register
-    from apflow.core.execution.task_creator import TaskCreator
-    from apflow.core.storage.sqlalchemy.task_repository import TaskRepository
-    from apflow.core.extensions.scanner import ExtensionScanner
+    from flowvane import ExecutableTask, BaseTask, TaskManager
+    from flowvane import StreamingCallbacks, create_session
+    from flowvane import executor_register, storage_register, hook_register
+    from flowvane.core.execution.task_creator import TaskCreator
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+    from flowvane.core.extensions.scanner import ExtensionScanner
 
 def test_deleted_imports_fail():
     """Deleted module imports raise ImportError."""
     with pytest.raises(ImportError):
-        from apflow.api.a2a import agent
+        from flowvane.api.a2a import agent
     with pytest.raises(ImportError):
-        from apflow.cli.main import main
+        from flowvane.cli.main import main
     with pytest.raises(ImportError):
-        from apflow.extensions.crewai import CrewaiExecutor
+        from flowvane.extensions.crewai import CrewaiExecutor
     with pytest.raises(ImportError):
-        from apflow.extensions.generate import GenerateExecutor
+        from flowvane.extensions.generate import GenerateExecutor
     with pytest.raises(ImportError):
-        from apflow.extensions.grpc import GrpcExecutor
+        from flowvane.extensions.grpc import GrpcExecutor
 
 def test_pip_install_succeeds():
-    """pip install apflow succeeds with only core + apcore deps."""
+    """pip install flowvane succeeds with only core + apcore deps."""
     # Verify via subprocess: pip install . --dry-run
     # Check no duckdb-engine, no crewai, no fastapi in resolved deps
 
@@ -198,9 +198,9 @@ def test_remaining_tests_pass():
 
 1. All listed directories are deleted from the source tree.
 2. `pyproject.toml` has no references to deleted modules or their dependencies.
-3. `pip install apflow` succeeds with only core + apcore dependencies.
-4. `pip install apflow` does not install removed optional integration dependencies such as duckdb-engine, crewai, litellm, rich, typer, strawberry-graphql, grpclib, protobuf, beautifulsoup4, or trafilatura. The thin CLI remains part of core, so `click` is expected; HTTP server dependencies may arrive transitively through apcore protocol adapters.
+3. `pip install flowvane` succeeds with only core + apcore dependencies.
+4. `pip install flowvane` does not install removed optional integration dependencies such as duckdb-engine, crewai, litellm, rich, typer, strawberry-graphql, grpclib, protobuf, beautifulsoup4, or trafilatura. The thin CLI remains part of core, so `click` is expected; HTTP server dependencies may arrive transitively through apcore protocol adapters.
 5. Remaining test suite passes (tests for deleted modules are also removed).
-6. No `from apflow.extensions.crewai`, `from apflow.extensions.llm`, `from apflow.extensions.generate`, `from apflow.extensions.grpc`, or `from apflow.extensions.tools` imports exist in preserved source code.
+6. No `from flowvane.extensions.crewai`, `from flowvane.extensions.llm`, `from flowvane.extensions.generate`, `from flowvane.extensions.grpc`, or `from flowvane.extensions.tools` imports exist in preserved source code.
 7. `__version__` matches the package version in `pyproject.toml`.
-8. The `apflow` console script is preserved as the supported CLI entry point.
+8. The `flowvane` console script is preserved as the supported CLI entry point.

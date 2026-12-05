@@ -29,7 +29,7 @@ from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Async drivers apflow may bind a session to, mapped to their synchronous
+# Async drivers flowvane may bind a session to, mapped to their synchronous
 # equivalents. The distributed managers run synchronously (PostgreSQL via
 # psycopg2), so an async-bound engine must be rebound to a sync driver.
 _SYNC_DRIVERS = {
@@ -47,7 +47,7 @@ def _ensure_sync_engine(bind: "Engine | Connection") -> "Engine":
     """Return a synchronous Engine for the distributed managers.
 
     The distributed managers use synchronous sessions (``with sf() as s: s.commit()``).
-    apflow defaults ``postgresql://`` connections to the async ``asyncpg`` driver, so a
+    flowvane defaults ``postgresql://`` connections to the async ``asyncpg`` driver, so a
     cluster app's bound engine is typically async. Wrapping an async engine in a plain
     ``sessionmaker`` and committing synchronously raises ``MissingGreenlet``; instead we
     build a sync (psycopg2) engine over the same database. A sync engine is returned
@@ -120,7 +120,7 @@ class DistributedRuntime:
         instead of building the multi-argument constructor by hand.
 
         Distributed mode is synchronous (PostgreSQL via psycopg2). The app's session
-        may be bound to an async engine (apflow defaults ``postgresql://`` to asyncpg),
+        may be bound to an async engine (flowvane defaults ``postgresql://`` to asyncpg),
         so the bound engine is coerced to a synchronous one via
         :func:`_ensure_sync_engine` before the managers' ``sessionmaker`` is built.
 

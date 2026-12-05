@@ -213,7 +213,7 @@ async def test_worker_uses_persisted_identity_not_task_inputs(
             id="identity-root",
             name="Identity root",
             user_id="alice",
-            inputs={"roles": ["apflow.admin"]},
+            inputs={"roles": ["flowvane.admin"]},
             execution_identity={"id": "alice", "type": "user", "roles": ["operator"], "attrs": {}},
         )
         session.add(task)
@@ -512,11 +512,11 @@ async def test_worker_observes_background_recovery_error_with_redacted_diagnosti
     from flowvane.core.storage.sqlalchemy.models import TaskLease
 
     secret = "synthetic\\pass'word"
-    monkeypatch.setenv("APFLOW_TEST_BACKGROUND_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_BACKGROUND_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_BACKGROUND_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_BACKGROUND_SECRET"}]
     )
 
     async def execute(task: TaskModel) -> dict[str, Any]:
@@ -566,11 +566,11 @@ async def test_worker_failure_redacts_cached_error_and_events(
     from flowvane.core.storage.sqlalchemy.models import TaskEvent
 
     secret = "synthetic-worker-failure-secret"
-    monkeypatch.setenv("APFLOW_TEST_WORKER_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_WORKER_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_WORKER_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_WORKER_SECRET"}]
     )
 
     async def execute(task: TaskModel) -> dict[str, Any]:

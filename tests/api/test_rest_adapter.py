@@ -76,7 +76,7 @@ class StreamingEcho:
 def client() -> TestClient:
     registry = Registry()
     registry.register("echo", EchoModule())
-    return TestClient(build_rest_app(registry, title="apflow-test", version="9.9.9"))
+    return TestClient(build_rest_app(registry, title="flowvane-test", version="9.9.9"))
 
 
 def test_healthz_ok(client: TestClient) -> None:
@@ -87,7 +87,7 @@ def test_healthz_ok(client: TestClient) -> None:
 
 def test_root_reports_module_count(client: TestClient) -> None:
     body = client.get("/").json()
-    assert body["name"] == "apflow-test"
+    assert body["name"] == "flowvane-test"
     assert body["modules"] == 1
     assert body["docs"] == "/docs"
 

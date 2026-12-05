@@ -54,8 +54,8 @@ def _require_jwt_key(auth: bool, face: str) -> None:
 
     if not resolve_verification_key(get_config_manager()):
         raise click.ClickException(
-            f"{face} --auth requires a JWT verification key. Set APFLOW_API_JWT_SECRET "
-            "for HS256, or APFLOW_API_JWT_PUBLIC_KEY / api.jwt_public_key_path for "
+            f"{face} --auth requires a JWT verification key. Set FLOWVANE_API_JWT_SECRET "
+            "for HS256, or FLOWVANE_API_JWT_PUBLIC_KEY / api.jwt_public_key_path for "
             "RS256 (matching api.jwt_algorithm)."
         )
 
@@ -146,16 +146,16 @@ def _build_cli() -> click.Group:
     # apcore-cli returns a _LazyGroup (not a plain click.Group), so we resolve it
     # via get_command() rather than accessing .commands directly.
     # get_command() also triggers _build_group_map() and caches the lazy group in
-    # _group_cache["apflow"], so we can safely remove "apflow" from _group_map
+    # _group_cache["flowvane"], so we can safely remove "flowvane" from _group_map
     # to suppress the redundant module group in --help output.
-    # The group remains accessible as `flowvane apflow <cmd>` via the cache.
-    module_grp = cli.get_command(click.Context(cli), "apflow")
+    # The group remains accessible as `flowvane flowvane <cmd>` via the cache.
+    module_grp = cli.get_command(click.Context(cli), "flowvane")
     if module_grp is not None:
         for grp in _build_module_subgroups(module_grp):
             cli.add_command(grp)
         group_map = getattr(cli, "_group_map", None)
         if isinstance(group_map, dict):
-            group_map.pop("apflow", None)
+            group_map.pop("flowvane", None)
 
     return cli
 
@@ -407,7 +407,7 @@ def mcp(
         pass
 
     from apcore_surfaces.mcp import InMemoryApprovalStore
-    from flowvane.bridge.protocol import ApflowMCP
+    from flowvane.bridge.protocol import FlowVaneMCP
 
     from flowvane.api.auth import build_mcp_authenticator
 
@@ -416,7 +416,7 @@ def mcp(
     # authenticator wired, rejecting every request. auth=False → both off.
     authenticator = build_mcp_authenticator() if auth else None
 
-    server = ApflowMCP(
+    server = FlowVaneMCP(
         app.registry,
         name="FlowVane",
         observability=metrics,
@@ -649,7 +649,7 @@ def scheduler(
         setup_logging(log_level)
 
     # The scheduler's direct-DB path uses the global pooled session, which binds
-    # its connection on first use from APFLOW_DATABASE_URL / config — not from
+    # its connection on first use from FLOWVANE_DATABASE_URL / config — not from
     # --db. Initialize the pool against the requested DB up front so --db is
     # honored end to end rather than silently connecting to the default database.
     if db:

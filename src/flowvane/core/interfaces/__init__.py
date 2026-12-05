@@ -1,5 +1,5 @@
 """
-Core interfaces for apflow
+Core interfaces for flowvane
 
 This module defines the core interfaces that all implementations must follow.
 Interfaces are abstract contracts that define what methods must be implemented.

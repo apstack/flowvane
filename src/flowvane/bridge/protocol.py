@@ -1,10 +1,11 @@
 """Preserve public accounting data and redact secrets on protocol outputs."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from dataclasses import replace
 from typing import Any
 
-from apcore import Context, Executor, Registry, redact_sensitive
-from apcore.errors import ModuleError
+from apcore import Context, Executor, Registry, StreamCompletion, StreamExecution, redact_sensitive
+from apcore.errors import ApprovalPendingError, ModuleError
 from apcore.middleware import Middleware
 from apcore.pipeline import ExecutionStrategy, PipelineTrace
 from apcore_surfaces.mcp import APCoreMCP
@@ -41,7 +42,17 @@ def _public_error(error: ModuleError) -> ModuleError:
     payload = redact_public_data(ModuleError.to_dict(error))
     cause = payload.pop("cause", None)
     timestamp = payload.pop("timestamp", error.timestamp)
-    public = ModuleError(**payload, cause=Exception(cause) if cause is not None else None)
+    if isinstance(error, ApprovalPendingError):
+        details = payload.get("details", {})
+        # Surfaces binds its private resume credential to the exact Core decision.
+        # Keep that typed decision for the transport and omit it from public diagnostics.
+        public = ApprovalPendingError(
+            error.result, details.get("module_id") or "", trace_id=payload.get("trace_id")
+        )
+        details.pop("approval_id", None)
+        public.details = details
+    else:
+        public = ModuleError(**payload, cause=Exception(cause) if cause is not None else None)
     public.timestamp = timestamp
     return public
 
@@ -87,6 +98,40 @@ def _restore_accounting(source: Any, target: Any) -> Any:
     return target
 
 
+class _PublicStream:
+    """Project chunks and the completion of one Core stream through the same redactor."""
+
+    def __init__(
+        self, execution: StreamExecution, redact: Callable[[dict[str, Any]], dict[str, Any]]
+    ) -> None:
+        self._execution = execution
+        self._redact = redact
+
+    @property
+    def chunks(self) -> AsyncIterator[dict[str, Any]]:
+        return self
+
+    def __aiter__(self) -> AsyncIterator[dict[str, Any]]:
+        return self
+
+    async def __anext__(self) -> dict[str, Any]:
+        try:
+            return self._redact(await anext(self._execution.chunks))
+        except ModuleError as error:
+            raise _public_error(error) from None
+
+    async def completion(self) -> StreamCompletion:
+        result = await self._execution.completion()
+        return (
+            replace(result, output=self._redact(result.output))
+            if result.output is not None
+            else result
+        )
+
+    async def aclose(self) -> None:
+        await self._execution.aclose()
+
+
 class PublicExecutor:
     """Delegate policy and execution while sanitizing every result and stream chunk."""
 
@@ -104,8 +149,10 @@ class PublicExecutor:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._executor, name)
 
-    def _redact(self, module_id: str, output: dict[str, Any]) -> dict[str, Any]:
-        definition = self.registry.get_definition(module_id)
+    def _redact(
+        self, module_id: str, output: dict[str, Any], version_hint: str | None = None
+    ) -> dict[str, Any]:
+        definition = self.registry.get_definition(module_id, version_hint)
         schema = definition.output_schema if definition is not None else None
         public = redact_public_data(output, schema)
         masked = redact_sensitive(public, schema or {})
@@ -122,7 +169,7 @@ class PublicExecutor:
             result = await self._executor.call_async(module_id, inputs, context, version_hint)
         except ModuleError as error:
             raise _public_error(error) from None
-        return self._redact(module_id, result)
+        return self._redact(module_id, result, version_hint)
 
     async def stream(
         self,
@@ -134,13 +181,25 @@ class PublicExecutor:
         source = self._executor.stream(module_id, inputs, context, version_hint)
         try:
             async for chunk in source:
-                yield self._redact(module_id, chunk)
+                yield self._redact(module_id, chunk, version_hint)
         except ModuleError as error:
             raise _public_error(error) from None
         finally:
             close = getattr(source, "aclose", None)
             if close is not None:
                 await close()
+
+    def stream_with_completion(
+        self,
+        module_id: str,
+        inputs: dict[str, Any] | None = None,
+        context: Context | None = None,
+        version_hint: str | None = None,
+    ) -> _PublicStream:
+        execution = self._executor.stream_with_completion(module_id, inputs, context, version_hint)
+        return _PublicStream(
+            execution, lambda output: self._redact(module_id, output, version_hint)
+        )
 
     async def call_async_with_trace(
         self,
@@ -157,11 +216,11 @@ class PublicExecutor:
             )
         except ModuleError as error:
             raise _public_error(error) from None
-        return self._redact(module_id, output), trace
+        return self._redact(module_id, output, version_hint), trace
 
 
-class ApflowMCP(APCoreMCP):
-    """Use apflow's schema and credential redaction instead of token-name matching."""
+class FlowVaneMCP(APCoreMCP):
+    """Use flowvane's schema and credential redaction instead of token-name matching."""
 
     def __init__(self, backend: object, **options: Any) -> None:
         super().__init__(backend, **{**options, "redact_output": False})
@@ -178,3 +237,6 @@ class ApflowMCP(APCoreMCP):
                 # SDK handlers share these tools and read their current schema.
                 tool.output_schema = public_output_schema(tool.output_schema)
         return components
+
+
+ApflowMCP = FlowVaneMCP

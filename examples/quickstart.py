@@ -1,5 +1,5 @@
 """
-apflow Quickstart — End-to-End Example
+flowvane Quickstart — End-to-End Example
 
 This example shows the complete workflow:
 1. Register custom executors

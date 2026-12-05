@@ -184,7 +184,7 @@ def generate_example(executor_id: str) -> str:
         },
         "apflow_api_executor": {
             "id": "550e8400-e29b-41d4-a716-446655440003",
-            "name": "Call apflow API",
+            "name": "Call flowvane API",
             "schemas": {"method": "apflow_api_executor"},
             "inputs": {"endpoint": "/tasks", "payload": {"limit": 10}},
         },

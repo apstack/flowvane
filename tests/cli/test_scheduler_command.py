@@ -1,4 +1,4 @@
-"""Tests for the `apflow scheduler` command (flowvane.cli.scheduler).
+"""Tests for the `flowvane scheduler` command (flowvane.cli.scheduler).
 
 The command wraps the internal scheduler's run loop. These cover that CLI
 options map onto SchedulerConfig and that --db binds the global session pool
@@ -56,7 +56,7 @@ def test_scheduler_db_binds_pool_before_running(monkeypatch) -> None:
 
 def test_scheduler_log_level_calls_setup_logging(monkeypatch) -> None:
     """Regression: --log-level only called
-    logging.getLogger("apflow").setLevel(...) with no handler ever attached,
+    logging.getLogger("flowvane").setLevel(...) with no handler ever attached,
     so DEBUG/INFO messages were silently dropped — flowvane.logger.setup_logging()
     (which correctly wires logging.basicConfig()) was never invoked, making
     it dead code. (Review CRITICAL #16)

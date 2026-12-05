@@ -14,9 +14,9 @@ class TestGetConnectionString:
         assert result == f"sqlite:///{path}"
 
     def test_file_path(self):
-        result = SQLiteDialect.get_connection_string("apflow.db")
+        result = SQLiteDialect.get_connection_string("flowvane.db")
         assert result.startswith("sqlite:///")
-        assert result.endswith("apflow.db")
+        assert result.endswith("flowvane.db")
         # Should be absolute path
         assert "/" in result.replace("sqlite:///", "")
 

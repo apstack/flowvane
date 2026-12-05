@@ -105,7 +105,7 @@ async def _serve_all_async(
     import uvicorn
     from apcore_surfaces.a2a import async_serve as a2a_async_serve
     from apcore import Executor
-    from flowvane.bridge.protocol import ApflowMCP, PublicExecutor
+    from flowvane.bridge.protocol import FlowVaneMCP, PublicExecutor
 
     base_url = f"http://{host}:{port}"
     # The webhook route is lifted to the top level alongside the other REST routes
@@ -161,7 +161,7 @@ async def _serve_all_async(
 
     # The MCP transport session manager lives for the duration of this block, so
     # uvicorn must run inside it (per apcore_surfaces.mcp.async_serve's documented pattern).
-    mcp_server = ApflowMCP(
+    mcp_server = FlowVaneMCP(
         (
             Executor.from_registry(registry, approval_handler=approval_handler)
             if approval_handler is not None

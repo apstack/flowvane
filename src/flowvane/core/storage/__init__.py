@@ -1,5 +1,5 @@
 """
-Storage module for apflow
+Storage module for flowvane
 
 Provides database session factory with default SQLite (embedded, zero-config) and optional PostgreSQL support.
 """

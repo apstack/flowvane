@@ -35,7 +35,7 @@ logger = get_logger(__name__)
 
 # iCalendar format constants
 ICAL_VERSION = "2.0"
-ICAL_PRODID = "-//APFlow//Task Scheduler//EN"
+ICAL_PRODID = "-//FlowVane//Task Scheduler//EN"
 ICAL_LINE_LENGTH = 75  # RFC 5545 recommends lines no longer than 75 octets
 
 
@@ -89,10 +89,10 @@ def generate_uid(task_id: str, next_run: Optional[datetime] = None) -> str:
 
     The UID should be globally unique and stable for the same task/run.
     """
-    base = f"apflow-{task_id}"
+    base = f"flowvane-{task_id}"
     if next_run:
         base += f"-{format_datetime(next_run)}"
-    return f"{base}@apflow.local"
+    return f"{base}@flowvane.local"
 
 
 class ICalExporter:
@@ -271,7 +271,7 @@ class ICalExporter:
             lines.append(fold_line(f"URL:{url}"))
 
         # Categories
-        lines.append("CATEGORIES:APFlow,Task")
+        lines.append("CATEGORIES:FlowVane,Task")
         if schedule_type:
             lines.append(f"CATEGORIES:{schedule_type.upper()}")
 
@@ -290,9 +290,9 @@ class ICalExporter:
                 # Note: UNTIL is included in RRULE, not separate
 
         # Custom properties
-        lines.append(f"X-APFLOW-TASK-ID:{task_id}")
+        lines.append(f"X-FLOWVANE-TASK-ID:{task_id}")
         if schedule_type:
-            lines.append(f"X-APFLOW-SCHEDULE-TYPE:{schedule_type}")
+            lines.append(f"X-FLOWVANE-SCHEDULE-TYPE:{schedule_type}")
 
         lines.append("END:VEVENT")
 

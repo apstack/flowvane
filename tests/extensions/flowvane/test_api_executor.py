@@ -1,21 +1,21 @@
 """
-Test ApFlowApiExecutor
+Test FlowVaneApiExecutor
 
-Tests for apflow API executor functionality.
+Tests for flowvane API executor functionality.
 """
 
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
-from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
 
 
 class TestApFlowApiExecutor:
-    """Test ApFlowApiExecutor functionality"""
+    """Test FlowVaneApiExecutor functionality"""
 
     def test_discovery_presents_flowvane_with_the_existing_executor_id(self) -> None:
-        assert ApFlowApiExecutor.id == "apflow_api_executor"
-        assert ApFlowApiExecutor.name == "FlowVane API Executor"
+        assert FlowVaneApiExecutor.id == "apflow_api_executor"
+        assert FlowVaneApiExecutor.name == "FlowVane API Executor"
 
     @pytest.fixture(autouse=True)
     def _mock_dns_resolution(self):
@@ -33,7 +33,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_api_call(self):
         """Test executing an API call"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -60,7 +60,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_api_call_with_auth(self):
         """Test executing API call with authentication"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -88,7 +88,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_api_error_response(self):
         """Test handling API error response"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         mock_response = MagicMock()
         mock_response.status_code = 404
@@ -113,7 +113,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_missing_base_url(self):
         """Test error when base_url is missing"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         with pytest.raises(ValueError, match="base_url is required"):
             await executor.execute({"method": "tasks.execute", "params": {}})
@@ -121,7 +121,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_missing_method(self):
         """Test error when method is missing"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         with pytest.raises(ValueError, match="method is required"):
             await executor.execute({"base_url": "http://localhost:8000", "params": {}})
@@ -129,7 +129,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_timeout_error(self):
         """Test handling timeout errors"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         with patch("httpx.AsyncClient") as mock_client:
             mock_client_instance = AsyncMock()
@@ -152,7 +152,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_wait_for_completion(self):
         """Test waiting for task completion"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         # Mock initial execute response
         mock_execute_response = MagicMock()
@@ -201,7 +201,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_wait_for_completion_timeout(self):
         """Test timeout while waiting for task completion"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         async def skip_url_validation(*args, **kwargs):
             return None
@@ -251,7 +251,7 @@ class TestApFlowApiExecutor:
             with (
                 patch.object(loop, "time", side_effect=mock_time),
                 patch(
-                    "flowvane.extensions.apflow.api_executor.validate_url_not_private",
+                    "flowvane.extensions.flowvane.api_executor.validate_url_not_private",
                     side_effect=skip_url_validation,
                 ),
             ):
@@ -274,7 +274,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_non_200_status(self):
         """Test handling non-200 HTTP status codes"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         mock_response = MagicMock()
         mock_response.status_code = 500
@@ -302,7 +302,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_request_error(self):
         """Test handling request errors"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         with patch("httpx.AsyncClient") as mock_client:
             mock_client_instance = AsyncMock()
@@ -326,7 +326,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_cancellation_before_request(self):
         """Test cancellation before making request"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
         executor.cancellation_checker = lambda: True
 
         result = await executor.execute(
@@ -344,7 +344,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_execute_different_api_methods(self):
         """Test different API methods"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         methods = ["tasks.create", "tasks.get", "tasks.update", "tasks.delete", "tasks.list"]
 
@@ -367,14 +367,14 @@ class TestApFlowApiExecutor:
                 call_args = mock_client_instance.post.call_args
                 assert (
                     call_args[0][0]
-                    == f"http://localhost:8000/modules/apflow.task.{method.removeprefix('tasks.')}"
+                    == f"http://localhost:8000/modules/flowvane.task.{method.removeprefix('tasks.')}"
                 )
                 assert call_args[1]["json"] == {}
 
     @pytest.mark.asyncio
     async def test_execute_with_custom_headers(self):
         """Test executing API call with custom headers"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -407,7 +407,7 @@ class TestApFlowApiExecutor:
         infrastructure (e.g. the cloud metadata endpoint) via this executor.
         (Review CRITICAL #57)
         """
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -444,7 +444,7 @@ class TestApFlowApiExecutor:
         loop's outbound requests in _wait_for_task_completion. (Review
         CRITICAL #57)
         """
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         mock_execute_response = MagicMock()
         mock_execute_response.status_code = 200
@@ -479,7 +479,7 @@ class TestApFlowApiExecutor:
         streaming mode was never implemented, so a caller requesting it got no
         indication their request was ignored. (Review CRITICAL #58)
         """
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
 
         with pytest.raises(ValueError, match="use_streaming"):
             await executor.execute(
@@ -494,7 +494,7 @@ class TestApFlowApiExecutor:
     @pytest.mark.asyncio
     async def test_get_input_schema(self):
         """Test input schema generation"""
-        executor = ApFlowApiExecutor()
+        executor = FlowVaneApiExecutor()
         schema = executor.get_input_schema()
 
         assert schema["type"] == "object"
@@ -512,7 +512,7 @@ class TestApFlowApiExecutor:
         client.post.return_value = httpx.Response(200, json=payload)
         with patch("httpx.AsyncClient") as constructor:
             constructor.return_value.__aenter__.return_value = client
-            result = await ApFlowApiExecutor().execute(
+            result = await FlowVaneApiExecutor().execute(
                 {"base_url": "https://remote.example", "method": "tasks.execute", "params": {}}
             )
         assert result["result"]["success"] is False
@@ -530,7 +530,7 @@ class TestApFlowApiExecutor:
         ]
         with patch("httpx.AsyncClient") as constructor:
             constructor.return_value.__aenter__.return_value = client
-            result = await ApFlowApiExecutor().execute(
+            result = await FlowVaneApiExecutor().execute(
                 {
                     "base_url": "https://remote.example",
                     "method": "tasks.execute",
@@ -561,7 +561,7 @@ class TestApFlowApiExecutor:
         ]
         with patch("httpx.AsyncClient") as constructor:
             constructor.return_value.__aenter__.return_value = client
-            result = await ApFlowApiExecutor().execute(
+            result = await FlowVaneApiExecutor().execute(
                 {
                     "base_url": "https://remote.example",
                     "method": "tasks.execute",
@@ -584,7 +584,7 @@ class TestApFlowApiExecutor:
         ]
         with patch("httpx.AsyncClient") as constructor:
             constructor.return_value.__aenter__.return_value = client
-            result = await ApFlowApiExecutor().execute(
+            result = await FlowVaneApiExecutor().execute(
                 {
                     "base_url": "https://remote.example",
                     "method": "training.task.execute",
@@ -605,7 +605,7 @@ class TestApFlowApiExecutor:
         client.post.return_value = httpx.Response(200, json={"status": "failed"})
         with patch("httpx.AsyncClient") as constructor:
             constructor.return_value.__aenter__.return_value = client
-            result = await ApFlowApiExecutor().execute(
+            result = await FlowVaneApiExecutor().execute(
                 {
                     "base_url": "https://remote.example",
                     "method": "tasks.get",

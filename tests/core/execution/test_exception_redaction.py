@@ -30,11 +30,11 @@ async def test_executor_failure_redacts_configured_credentials(
     boundary: str,
 ) -> None:
     secret = "synthetic-exception-credential"
-    monkeypatch.setenv("APFLOW_TEST_ERROR_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_ERROR_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_ERROR_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_ERROR_SECRET"}]
     )
 
     class FailingExecutor(BaseTask):
@@ -55,7 +55,7 @@ async def test_executor_failure_redacts_configured_credentials(
 
     registry = get_registry()
     registry.register(FailingExecutor(), executor_class=FailingExecutor)
-    logger = logging.getLogger("apflow.core.execution.task_manager")
+    logger = logging.getLogger("flowvane.core.execution.task_manager")
     logger.addHandler(caplog.handler)
     try:
         repository = TaskRepository(sync_db_session)
@@ -99,11 +99,11 @@ async def test_executor_failure_redacts_escaped_credentials(
     representation: str,
 ) -> None:
     secret = "synthetic\\páss'word\"\nend"
-    monkeypatch.setenv("APFLOW_TEST_ERROR_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_ERROR_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_ERROR_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_ERROR_SECRET"}]
     )
 
     class FailingExecutor(BaseTask):
@@ -127,7 +127,7 @@ async def test_executor_failure_redacts_escaped_credentials(
 
     registry = get_registry()
     registry.register(FailingExecutor(), executor_class=FailingExecutor)
-    logger = logging.getLogger("apflow.core.execution.task_manager")
+    logger = logging.getLogger("flowvane.core.execution.task_manager")
     logger.addHandler(caplog.handler)
     try:
         repository = TaskRepository(sync_db_session)
@@ -159,11 +159,11 @@ async def test_error_metadata_redaction_preserves_retry_and_usage(
     sync_db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     secret = "test-key"
-    monkeypatch.setenv("APFLOW_TEST_ERROR_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_ERROR_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_ERROR_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_ERROR_SECRET"}]
     )
     calls: list[int] = []
 

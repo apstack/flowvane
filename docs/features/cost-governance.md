@@ -339,13 +339,13 @@ The default registry namespace exposes the same operations through REST and CLI:
 
 | REST module (`POST /modules/<id>`) | Local CLI | Required input |
 |---|---|---|
-| `apflow.budget.scope` | `flowvane budget scope` | `scope`; optional `limit_tokens` to configure |
-| `apflow.budget.reconcile` | `flowvane budget reconcile` | `scope`, `reservation_id`, `actual_tokens`, `evidence_ref` |
-| `apflow.usage.events` | `flowvane usage events` | Optional `after_index` (default 0), `limit` (1–1000, default 100) |
-| `apflow.usage.ack` | `flowvane usage ack` | `event_id` |
+| `flowvane.budget.scope` | `flowvane budget scope` | `scope`; optional `limit_tokens` to configure |
+| `flowvane.budget.reconcile` | `flowvane budget reconcile` | `scope`, `reservation_id`, `actual_tokens`, `evidence_ref` |
+| `flowvane.usage.events` | `flowvane usage events` | Optional `after_index` (default 0), `limit` (1–1000, default 100) |
+| `flowvane.usage.ack` | `flowvane usage ack` | `event_id` |
 
 CLI module commands operate on the local database selected by
-`APFLOW_DATABASE_URL`; use authenticated REST calls when operating a remote
+`FLOWVANE_DATABASE_URL`; use authenticated REST calls when operating a remote
 service. Public scope names are bound to the verified owner. Only administrators
 may select another `owner_id` or reconcile consumption on authenticated services.
 Local CLI identity/role assertions are not service authentication.
@@ -383,18 +383,18 @@ not export it as a session-wide default. Interactive approval remains available.
 Equivalent REST requests (add the verified Bearer token on authenticated services):
 
 ```bash
-curl -X POST localhost:8080/modules/apflow.budget.scope \
+curl -X POST localhost:8080/modules/flowvane.budget.scope \
   -H 'content-type: application/json' \
   -d '{"scope":"experiment-1","limit_tokens":10000}'
 
-curl -X POST localhost:8080/modules/apflow.usage.events \
+curl -X POST localhost:8080/modules/flowvane.usage.events \
   -H 'content-type: application/json' -d '{"after_index":0,"limit":100}'
 
-curl -X POST localhost:8080/modules/apflow.usage.ack \
+curl -X POST localhost:8080/modules/flowvane.usage.ack \
   -H 'content-type: application/json' -d '{"event_id":"EVENT_ID"}'
 
 # Requires an administrator on an authenticated service.
-curl -X POST localhost:8080/modules/apflow.budget.reconcile \
+curl -X POST localhost:8080/modules/flowvane.budget.reconcile \
   -H 'content-type: application/json' \
   -d '{"scope":"experiment-1","reservation_id":"INVOCATION_ID","actual_tokens":120,"evidence_ref":"receipt:provider-operation-1"}'
 ```

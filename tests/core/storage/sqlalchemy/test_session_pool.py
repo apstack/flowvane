@@ -83,7 +83,7 @@ class TestSessionPoolManager:
     def test_session_limit_enforcement(self, tmp_path, monkeypatch):
         """Test that session limit is enforced"""
         # Set a low limit for testing
-        monkeypatch.setenv("APFLOW_MAX_SESSIONS", "2")
+        monkeypatch.setenv("FLOWVANE_MAX_SESSIONS", "2")
 
         db_path = tmp_path / "test.db"
         manager = SessionPoolManager()
@@ -113,7 +113,7 @@ class TestSessionPoolManager:
     def test_expired_session_cleanup(self, tmp_path, monkeypatch):
         """Test that expired sessions are cleaned up"""
         # Set a very short timeout for testing
-        monkeypatch.setenv("APFLOW_SESSION_TIMEOUT", "1")
+        monkeypatch.setenv("FLOWVANE_SESSION_TIMEOUT", "1")
 
         db_path = tmp_path / "test.db"
         manager = SessionPoolManager()
@@ -247,7 +247,7 @@ class TestTaskTreeSession:
         """Test TaskTreeSession with default path"""
         # Set a test database path
         test_db_path = tmp_path / "default.db"
-        monkeypatch.setenv("APFLOW_DB_PATH", str(test_db_path))
+        monkeypatch.setenv("FLOWVANE_DB_PATH", str(test_db_path))
 
         async with create_task_tree_session() as session:
             assert session is not None
@@ -257,7 +257,7 @@ class TestTaskTreeSession:
     async def test_task_tree_session_error_handling(self, tmp_path, monkeypatch):
         """Test TaskTreeSession error handling for session limit"""
         # Set a very low limit
-        monkeypatch.setenv("APFLOW_MAX_SESSIONS", "1")
+        monkeypatch.setenv("FLOWVANE_MAX_SESSIONS", "1")
 
         db_path = tmp_path / "test.db"
         connection_string = f"sqlite:///{db_path}"
@@ -475,7 +475,7 @@ class TestSessionPoolWithTaskExecutor:
         from flowvane.core.types import TaskTreeNode
 
         # Set a low session limit
-        monkeypatch.setenv("APFLOW_MAX_SESSIONS", "2")
+        monkeypatch.setenv("FLOWVANE_MAX_SESSIONS", "2")
 
         db_path = tmp_path / "test.db"
         connection_string = f"sqlite:///{db_path}"

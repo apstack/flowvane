@@ -5,6 +5,6 @@ This feature provides capabilities to call other FlowVane API instances.
 Useful for distributed task execution, service orchestration, and load balancing.
 """
 
-from flowvane.extensions.apflow.api_executor import ApFlowApiExecutor
+from flowvane.extensions.flowvane.api_executor import FlowVaneApiExecutor
 
-__all__ = ["ApFlowApiExecutor"]
+__all__ = ["FlowVaneApiExecutor"]

@@ -1,3 +1,3 @@
 """
-Utility functions for apflow
+Utility functions for flowvane
 """

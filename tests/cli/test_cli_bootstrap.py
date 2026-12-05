@@ -217,7 +217,7 @@ class _FakeApp:
 
 
 def test_task_group_registered_at_top_level() -> None:
-    """apflow task <subcmd> must be reachable without going through `apflow apflow`."""
+    """flowvane task <subcmd> must be reachable without going through `flowvane flowvane`."""
     from flowvane.cli import _build_cli
 
     cli = _build_cli()
@@ -230,7 +230,7 @@ def test_task_group_registered_at_top_level() -> None:
 
 
 def test_schedule_group_registered_at_top_level() -> None:
-    """apflow schedule <subcmd> must be reachable without going through `apflow apflow`."""
+    """flowvane schedule <subcmd> must be reachable without going through `flowvane flowvane`."""
     from flowvane.cli import _build_cli
 
     cli = _build_cli()
@@ -243,7 +243,7 @@ def test_schedule_group_registered_at_top_level() -> None:
 
 
 def test_apflow_module_group_hidden_from_top_level_help() -> None:
-    """The 'apflow' module group must not appear in top-level help once task/schedule are promoted."""
+    """The 'flowvane' module group must not appear in top-level help once task/schedule are promoted."""
     from click.testing import CliRunner
 
     from flowvane.cli import _build_cli
@@ -254,8 +254,8 @@ def test_apflow_module_group_hidden_from_top_level_help() -> None:
         "Groups:" not in result.output
     ), "Groups section should be hidden after task/schedule promotion"
     # But the group must still be reachable for backward compat
-    apflow_grp = cli.get_command(click.Context(cli), "apflow")
-    assert apflow_grp is not None, "apflow module group must remain accessible via get_command"
+    apflow_grp = cli.get_command(click.Context(cli), "flowvane")
+    assert apflow_grp is not None, "flowvane module group must remain accessible via get_command"
 
 
 @pytest.mark.parametrize(
@@ -278,6 +278,6 @@ def test_management_groups_expose_commands_and_preserve_generic_entry(
     assert group in root_help.output
     for subcommand, option in subcommands.items():
         promoted = runner.invoke(cli, [group, subcommand, "--help"])
-        generic = runner.invoke(cli, ["apflow", f"{group}.{subcommand}", "--help"])
+        generic = runner.invoke(cli, ["flowvane", f"{group}.{subcommand}", "--help"])
         assert promoted.exit_code == generic.exit_code == 0
         assert option in promoted.output and option in generic.output

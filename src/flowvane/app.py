@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-class ApflowApp:
+class FlowVaneApp:
     """Initialized FlowVane application with all components wired."""
 
     def __init__(
@@ -51,20 +51,20 @@ class ApflowApp:
 
 def create_app(
     connection_string: Optional[str] = None,
-    namespace: str = "apflow",
+    namespace: str = "flowvane",
     cluster: bool = False,
-) -> ApflowApp:
-    """Create and initialize the full apflow application stack.
+) -> FlowVaneApp:
+    """Create and initialize the full flowvane application stack.
 
     Bootstraps: session → TaskManager → TaskCreator → TaskRepository → Registry.
 
     Args:
         connection_string: Database connection string. If None, uses defaults
-            (APFLOW_DATABASE_URL env var, or SQLite file).
-        namespace: apcore module namespace (default: "apflow").
+            (FLOWVANE_DATABASE_URL env var, or SQLite file).
+        namespace: apcore module namespace (default: "flowvane").
 
     Returns:
-        ApflowApp with all components ready to use.
+        FlowVaneApp with all components ready to use.
 
     Example:
         app = create_app()
@@ -78,7 +78,7 @@ def create_app(
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
     from flowvane.core.execution.task_creator import TaskCreator
     from flowvane.core.execution.task_manager import TaskManager
-    from flowvane.bridge import create_apflow_registry
+    from flowvane.bridge import create_flowvane_registry
     from flowvane.durability import CheckpointManager, CircuitBreakerRegistry, RetryManager
     from flowvane.governance import BudgetManager, PolicyEngine
 
@@ -137,7 +137,7 @@ def create_app(
     set_durability_enabled(True)
 
     # Create apcore registry
-    registry = create_apflow_registry(
+    registry = create_flowvane_registry(
         task_manager=task_manager,
         task_creator=task_creator,
         task_repository=task_repository,
@@ -190,7 +190,7 @@ def create_app(
         distributed_runtime = DistributedRuntime.from_session(session, dist_config)
         logger.info(f"Distributed runtime initialized (node: {dist_config.node_id})")
 
-    return ApflowApp(
+    return FlowVaneApp(
         session=session,
         task_manager=task_manager,
         task_creator=task_creator,
@@ -202,9 +202,9 @@ def create_app(
 
 def create_cli_registry() -> "Registry":
     """Discover CLI metadata without opening or migrating a database."""
-    from flowvane.bridge import create_apflow_registry
+    from flowvane.bridge import create_flowvane_registry
 
-    application: list[ApflowApp] = []
+    application: list[FlowVaneApp] = []
 
     class LazyComponent:
         def __init__(self, name: str) -> None:
@@ -215,8 +215,11 @@ def create_cli_registry() -> "Registry":
                 application.append(create_app())
             return getattr(getattr(application[0], self.name), name)
 
-    return create_apflow_registry(
+    return create_flowvane_registry(
         task_manager=LazyComponent("task_manager"),
         task_creator=LazyComponent("task_creator"),
         task_repository=LazyComponent("task_repository"),
     )
+
+
+ApflowApp = FlowVaneApp

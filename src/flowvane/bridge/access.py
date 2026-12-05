@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from fnmatch import fnmatchcase
 from functools import lru_cache
 from pathlib import Path
@@ -11,6 +12,12 @@ from apcore.errors import ModuleError
 
 from flowvane.core.config_manager import get_config_manager
 from flowvane.core.execution.context import execution_context as execution_context
+
+
+def _current_module_id(identifier: str) -> str:
+    if identifier.startswith("apflow."):
+        return "flowvane." + identifier.removeprefix("apflow.")
+    return identifier
 
 
 def task_owner(context: Any) -> str | None:
@@ -27,7 +34,7 @@ def task_owner(context: Any) -> str | None:
 def is_administrator(context: Any) -> bool:
     """Only configured roles from a verified identity grant administrative access."""
     roles = getattr(getattr(context, "identity", None), "roles", ())
-    allowed = get_config_manager().get("security.admin_roles", ["apflow.admin"])
+    allowed = get_config_manager().get("security.admin_roles", ["flowvane.admin"])
     return bool(set(roles or ()) & set(allowed))
 
 
@@ -36,6 +43,7 @@ def authorize_capability(
 ) -> None:
     """Apply deployment capability restrictions to both public execution paths."""
     task_owner(context)
+    module_id = _current_module_id(module_id)
     configuration = get_config_manager()
     acl_path = configuration.get("security.acl_path")
     if acl_path:
@@ -45,17 +53,21 @@ def authorize_capability(
         projection = GovernanceProjection.of(inputs) if inputs is not None else None
         caller_id = getattr(context, "caller_id", None)
         chain = getattr(context, "call_chain", [])
-        if inputs is not None and chain and chain[-1] != module_id:
+        if inputs is not None and chain and _current_module_id(chain[-1]) != module_id:
             caller_id = chain[-1]
+        if isinstance(caller_id, str):
+            caller_id = _current_module_id(caller_id)
         if not acl.check(caller_id, module_id, context, projection=projection):
             raise ModuleError(code="ACL_DENIED", message=f"Capability '{module_id}' is forbidden")
     allowed = configuration.get("security.allowed_modules", [])
-    if allowed and not any(fnmatchcase(module_id, pattern) for pattern in allowed):
+    if allowed and not any(
+        fnmatchcase(module_id, _current_module_id(pattern)) for pattern in allowed
+    ):
         raise ModuleError(code="ACL_DENIED", message=f"Capability '{module_id}' is disabled")
     role_rules = configuration.get("security.module_roles", {})
     roles = set(getattr(getattr(context, "identity", None), "roles", ()) or ())
     for pattern, required in role_rules.items():
-        if fnmatchcase(module_id, pattern) and not roles.intersection(required):
+        if fnmatchcase(module_id, _current_module_id(pattern)) and not roles.intersection(required):
             raise ModuleError(code="ACL_DENIED", message=f"Capability '{module_id}' is forbidden")
 
 
@@ -64,12 +76,23 @@ def _load_acl(path: str, modified_at: int) -> Any:
     """Use apcore's policy contract, refreshing when deployment policy changes."""
     from apcore.acl import ACL
 
-    return ACL.load(path)
+    from apcore.acl_loader import read_acl_file
+
+    rules, default_effect, audit_config = read_acl_file(path)
+    rules = [
+        replace(
+            rule,
+            callers=[_current_module_id(caller) for caller in rule.callers],
+            targets=[_current_module_id(target) for target in rule.targets],
+        )
+        for rule in rules
+    ]
+    return ACL(rules=rules, default_effect=default_effect, audit_config=audit_config)
 
 
 def module_namespace(module: Any, action: str) -> str:
     """Use the registered capability namespace for receipts and policy checks."""
-    identifier = getattr(module, "module_id", f"apflow.{action}")
+    identifier = getattr(module, "module_id", f"flowvane.{action}")
     return identifier.removesuffix(f".{action}")
 
 
@@ -143,7 +166,7 @@ async def authorize_task_inputs(
     module_id: str | None = None,
 ) -> dict[str, Any]:
     """Scope queries and validate every referenced row before operating on a tree."""
-    authorize_capability(module_id or f"apflow.{action}", context, inputs=inputs)
+    authorize_capability(module_id or f"flowvane.{action}", context, inputs=inputs)
     owner = task_owner(context)
     scoped = dict(inputs)
     if owner is None or is_administrator(context):

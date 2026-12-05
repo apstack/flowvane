@@ -5,10 +5,10 @@ task-supplied URLs (e.g. rest_executor, apflow_api_executor).
 
 import asyncio
 import ipaddress
-import os
 import socket
 from urllib.parse import urlparse
 
+from flowvane._environment import get_environment
 from flowvane.core.execution.errors import ValidationError
 
 # Default cap on how long DNS resolution may take, so a slow/black-holed
@@ -30,7 +30,7 @@ async def validate_url_not_private(
     Resolves the hostname to IP addresses and checks against private, loopback,
     link-local, and reserved ranges to prevent SSRF attacks.
 
-    Can be bypassed by setting env var APFLOW_REST_ALLOW_PRIVATE_URLS=1.
+    Can be bypassed by setting env var FLOWVANE_REST_ALLOW_PRIVATE_URLS=1.
 
     Note (residual, by design): this validates the resolved IPs, but the caller's
     HTTP client re-resolves DNS independently at connect time, so a DNS-rebinding
@@ -56,7 +56,7 @@ async def validate_url_not_private(
         profile = get_connection_profile(profile_id)
         validate_profile_target(url, method, profile)
         allow_private = profile.get("allow_private") is True
-    elif os.environ.get("APFLOW_REST_ALLOW_PRIVATE_URLS") == "1":
+    elif get_environment("FLOWVANE_REST_ALLOW_PRIVATE_URLS") == "1":
         return
 
     parsed = urlparse(url)

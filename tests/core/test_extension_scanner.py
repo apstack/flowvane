@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from flowvane.core.extensions.scanner import ExtensionScanner, ExecutorMetadata
 
 # The 4 core executors in v2
@@ -148,6 +150,20 @@ class TestExtensionScanner:
         assert first_scan_count == second_scan_count
         assert ExtensionScanner._scanned is True
 
+    def test_scan_discards_cached_executor_with_an_incorrect_module_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        cache_file = tmp_path / "executors.json"
+        monkeypatch.setattr(ExtensionScanner, "_cache_file", cache_file)
+        ExtensionScanner.scan_builtin_executors(force_rescan=True)
+
+        cached = json.loads(cache_file.read_text())
+        cached["apflow_api_executor"]["module_path"] = "flowvane.api_executor"
+        cache_file.write_text(json.dumps(cached))
+
+        metadata = ExtensionScanner.scan_builtin_executors()["apflow_api_executor"]
+        assert metadata.module_path == "flowvane.extensions.flowvane.api_executor"
+
     def test_force_rescan_bypasses_cache(self) -> None:
         """Verify force_rescan parameter bypasses cache."""
         ExtensionScanner.scan_builtin_executors()
@@ -200,6 +216,16 @@ class TestExtensionScanner:
         module_path = ExtensionScanner._file_to_module_path(test_file)
 
         assert module_path == "flowvane.extensions.http.rest_executor"
+
+    def test_file_to_module_path_conversion_with_nested_apflow_in_installed_package(self) -> None:
+        path = Path(
+            "/venv/lib/python3.12/site-packages/flowvane/extensions/flowvane/api_executor.py"
+        )
+
+        assert (
+            ExtensionScanner._file_to_module_path(path)
+            == "flowvane.extensions.flowvane.api_executor"
+        )
 
     def test_scanner_is_singleton(self) -> None:
         """Verify scanner uses singleton pattern."""

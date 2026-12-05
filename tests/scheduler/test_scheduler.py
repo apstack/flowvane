@@ -764,14 +764,14 @@ class TestICalHelpers:
     def test_generate_uid(self):
         """Test UID generation"""
         uid = generate_uid("task123")
-        assert "apflow-task123" in uid
-        assert "@apflow.local" in uid
+        assert "flowvane-task123" in uid
+        assert "@flowvane.local" in uid
 
     def test_generate_uid_with_run_time(self):
         """Test UID generation with run time"""
         run_time = datetime(2024, 6, 15, 9, 0, 0, tzinfo=timezone.utc)
         uid = generate_uid("task123", run_time)
-        assert "apflow-task123" in uid
+        assert "flowvane-task123" in uid
         assert "20240615T090000Z" in uid
 
     def test_generate_ical_feed_url(self):
@@ -831,7 +831,7 @@ class TestICalExporter:
         # Check content
         assert "SUMMARY:Test Task" in ical
         assert "DTSTART:20240615T090000Z" in ical
-        assert "X-APFLOW-TASK-ID:task123" in ical
+        assert "X-FLOWVANE-TASK-ID:task123" in ical
 
     def test_export_task_without_next_run(self):
         """Test that tasks without next_run_at are skipped"""

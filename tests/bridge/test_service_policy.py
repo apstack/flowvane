@@ -39,11 +39,13 @@ def test_native_acl_approval_does_not_silently_allow(
 
     policy = tmp_path / "acl.yaml"
     policy.write_text(
-        'version: "1.0"\ndefault_effect: deny\nrules:\n  - callers: ["*"]\n    targets: ["apflow.rest_executor"]\n    effect: allow\n    approval: required\n'
+        'version: "1.0"\ndefault_effect: deny\nrules:\n  - callers: ["*"]\n    targets: ["flowvane.rest_executor"]\n    effect: allow\n    approval: required\n'
     )
     get_config_manager().set("security.acl_path", str(policy))
     with pytest.raises(ModuleError) as failure:
-        authorize_capability("apflow.rest_executor", Context.create(identity=Identity(id="alice")))
+        authorize_capability(
+            "flowvane.rest_executor", Context.create(identity=Identity(id="alice"))
+        )
     assert failure.value.code == "ACL_DENIED"
 
 
@@ -51,15 +53,15 @@ def test_native_acl_approval_does_not_silently_allow(
 async def test_custom_namespace_authorization_and_receipts_are_consistent(
     sync_db_session: Any, policy_configuration: None
 ) -> None:
-    from flowvane.bridge.registry_setup import create_apflow_registry
+    from flowvane.bridge.registry_setup import create_flowvane_registry
     from flowvane.core.execution.task_creator import TaskCreator
     from flowvane.core.execution.task_manager import TaskManager
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     repository = TaskRepository(sync_db_session)
     arguments = (TaskManager(sync_db_session), TaskCreator(sync_db_session), repository)
-    training = create_apflow_registry(*arguments, namespace="training")
-    other = create_apflow_registry(*arguments, namespace="other")
+    training = create_flowvane_registry(*arguments, namespace="training")
+    other = create_flowvane_registry(*arguments, namespace="other")
     context = Context.create(identity=Identity(id="alice"))
     get_config_manager().set("security.allowed_modules", ["training.*", "other.*"])
     request = {"name": "created", "idempotency_key": "same-operation"}
@@ -149,13 +151,13 @@ async def test_native_acl_receives_inner_arguments_at_real_execution_boundary(
 
     policy = tmp_path / "execution-acl.yaml"
     policy.write_text(
-        'version: "1.0"\ndefault_effect: deny\nrules:\n  - callers: ["apflow.task.execute"]\n    targets: ["apflow.policy_probe_executor"]\n    effect: allow\n    conditions:\n      arguments:\n        has_all_keys: ["url"]\n'
+        'version: "1.0"\ndefault_effect: deny\nrules:\n  - callers: ["flowvane.task.execute"]\n    targets: ["flowvane.policy_probe_executor"]\n    effect: allow\n    conditions:\n      arguments:\n        has_all_keys: ["url"]\n'
     )
     get_config_manager().set("security.acl_path", str(policy))
     registry = get_registry()
     registry.register(PolicyProbe(), executor_class=PolicyProbe)
     context = Context.create(identity=Identity(id="alice"))
-    context.call_chain = ["apflow.task.execute"]
+    context.call_chain = ["flowvane.task.execute"]
     token = execution_context.set(context)
     try:
         task = await TaskRepository(sync_db_session).create_task(
@@ -184,7 +186,7 @@ async def test_reconciliation_rejects_invalid_evidence_before_changing_dispatch(
     task = await repository.create_task(name="unknown", user_id="alice", status="failed")
     sync_db_session.add(TaskDispatch(task_id=task.id, state="reconciliation_required"))
     sync_db_session.commit()
-    context = Context.create(identity=Identity(id="operator", roles=("apflow.admin",)))
+    context = Context.create(identity=Identity(id="operator", roles=("flowvane.admin",)))
     with pytest.raises(ModuleError) as failure:
         await TaskReconcileModule(repository).execute(
             {"task_id": task.id, "replay_safe": True, "evidence_ref": evidence}, context
@@ -204,7 +206,7 @@ async def test_budget_admin_reconciliation_is_scoped_and_audited(sync_db_session
     repository = TaskRepository(sync_db_session)
     alice = Context.create(identity=Identity(id="alice"))
     bob = Context.create(identity=Identity(id="bob"))
-    admin = Context.create(identity=Identity(id="operator", roles=("apflow.admin",)))
+    admin = Context.create(identity=Identity(id="operator", roles=("flowvane.admin",)))
     scopes = BudgetScopeModule(repository)
     await scopes.execute({"scope": "experiment", "limit_tokens": 100}, alice)
     with pytest.raises(ModuleError):
@@ -247,7 +249,7 @@ async def test_native_acl_budget_policy_sees_public_arguments(
 
     policy = tmp_path / "budget-acl.yaml"
     policy.write_text(
-        'version: "1.0"\ndefault_effect: deny\nrules:\n  - callers: ["*"]\n    targets: ["apflow.budget.scope"]\n    effect: allow\n    conditions:\n      arguments:\n        has_all_keys: ["scope"]\n'
+        'version: "1.0"\ndefault_effect: deny\nrules:\n  - callers: ["*"]\n    targets: ["flowvane.budget.scope"]\n    effect: allow\n    conditions:\n      arguments:\n        has_all_keys: ["scope"]\n'
     )
     get_config_manager().set("security.acl_path", str(policy))
     result = await BudgetScopeModule(TaskRepository(sync_db_session)).execute(
@@ -269,7 +271,7 @@ async def test_dispatch_definition_guard_covers_children_and_administrators(
     child = await repository.create_task(name="child", user_id="alice", parent_id=root.id)
     sync_db_session.add(TaskDispatch(task_id=root.id, state="running"))
     sync_db_session.commit()
-    administrator = Context.create(identity=Identity(id="operator", roles=("apflow.admin",)))
+    administrator = Context.create(identity=Identity(id="operator", roles=("flowvane.admin",)))
     with pytest.raises(ModuleError) as failure:
         await TaskUpdateModule(repository).execute(
             {"task_id": child.id, "inputs": {"modified": True}}, administrator
@@ -304,7 +306,7 @@ async def test_reconciliation_missing_root_does_not_accept_orphan_dispatch(
 
     sync_db_session.add(TaskDispatch(task_id="missing-root", state="reconciliation_required"))
     sync_db_session.commit()
-    context = Context.create(identity=Identity(id="operator", roles=("apflow.admin",)))
+    context = Context.create(identity=Identity(id="operator", roles=("flowvane.admin",)))
     with pytest.raises(ModuleError) as failure:
         await TaskReconcileModule(TaskRepository(sync_db_session)).execute(
             {"task_id": "missing-root", "replay_safe": True, "evidence_ref": "receipt:1"}, context
@@ -321,21 +323,21 @@ async def test_budget_scope_public_errors_are_client_errors(sync_db_session: Any
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     registry = Registry()
-    registry.register("apflow.budget.scope", BudgetScopeModule(TaskRepository(sync_db_session)))
+    registry.register("flowvane.budget.scope", BudgetScopeModule(TaskRepository(sync_db_session)))
     executor = Executor.from_registry(registry)
     context = Context.create(identity=Identity(id="alice"))
     missing_status, missing = await _execute(
-        executor, "apflow.budget.scope", {"scope": "missing"}, context
+        executor, "flowvane.budget.scope", {"scope": "missing"}, context
     )
     assert missing_status == 404
     assert missing["error"]["code"] == "MODULE_NOT_FOUND"
     assert (
         await _execute(
-            executor, "apflow.budget.scope", {"scope": "experiment", "limit_tokens": 100}, context
+            executor, "flowvane.budget.scope", {"scope": "experiment", "limit_tokens": 100}, context
         )
     )[0] == 200
     conflict_status, conflict = await _execute(
-        executor, "apflow.budget.scope", {"scope": "experiment", "limit_tokens": 200}, context
+        executor, "flowvane.budget.scope", {"scope": "experiment", "limit_tokens": 200}, context
     )
     assert conflict_status == 422
     assert conflict["error"]["code"] == "INVALID_INPUT"

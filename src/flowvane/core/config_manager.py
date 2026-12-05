@@ -1,27 +1,27 @@
 """
-Configuration manager for apflow.
+Configuration manager for flowvane.
 
 Loads configuration from: defaults → YAML file → environment variables.
 Uses a simple get(key, default) interface for future apcore Config migration.
 
 Configuration file search order:
-1. APFLOW_CONFIG env var (explicit path)
-2. ./apflow.yaml (project-local)
-3. ~/.aiperceivable/apflow/apflow.yaml (user-global)
+1. FLOWVANE_CONFIG env var (explicit path)
+2. ./flowvane.yaml (project-local)
+3. ~/.apstack/flowvane/flowvane.yaml (user-global)
 
 Environment variable override:
-  YAML key "api.server_url" → env var "APFLOW_API_SERVER_URL"
-  (prefix APFLOW_, dots become underscores, uppercase)
+  YAML key "api.server_url" → env var "FLOWVANE_API_SERVER_URL"
+  (prefix FLOWVANE_, dots become underscores, uppercase)
 """
 
 from __future__ import annotations
 
-import os
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Union
 
+from flowvane._environment import get_environment
 from flowvane.core.config.registry import ConfigRegistry, get_config
 from flowvane.core.types import TaskPostHook, TaskPreHook
 from flowvane.logger import get_logger
@@ -49,7 +49,7 @@ _DEFAULTS: Dict[str, Any] = {
     "storage.path": None,
     "storage.connection_string": None,
     "security.require_identity": False,
-    "security.admin_roles": ["apflow.admin"],
+    "security.admin_roles": ["flowvane.admin", "apflow.admin"],
     "security.allowed_modules": [],
     "security.module_roles": {},
     "security.acl_path": None,
@@ -78,8 +78,8 @@ def _flatten_dict(data: Dict[str, Any], prefix: str = "") -> Dict[str, Any]:
 
 
 def _key_to_env(key: str) -> str:
-    """Convert dot-separated key to env var name: "api.server_url" → "APFLOW_API_SERVER_URL"."""
-    return "APFLOW_" + key.replace(".", "_").upper()
+    """Convert dot-separated key to env var name: "api.server_url" → "FLOWVANE_API_SERVER_URL"."""
+    return "FLOWVANE_" + key.replace(".", "_").upper()
 
 
 @dataclass
@@ -88,7 +88,7 @@ class ConfigManager:
 
     Interface is get(key, default) — compatible with future apcore Config migration.
     When apcore Config adds namespace support, migration is:
-      config.get("api.server_url") → apcore_config.get("apflow.api.server_url")
+      config.get("api.server_url") → apcore_config.get("flowvane.api.server_url")
     """
 
     _registry: ConfigRegistry = field(default_factory=get_config)
@@ -106,22 +106,20 @@ class ConfigManager:
     def _auto_load_yaml(self) -> None:
         """Search for and load config YAML file."""
         # Priority 1: explicit path from env
-        explicit = os.environ.get("APFLOW_CONFIG")
+        explicit = get_environment("FLOWVANE_CONFIG")
         if explicit and Path(explicit).is_file():
             self._load_yaml(explicit)
             return
 
-        # Priority 2: project-local
-        local_path = Path("apflow.yaml")
-        if local_path.is_file():
-            self._load_yaml(str(local_path))
-            return
-
-        # Priority 3: user-global
-        global_path = Path.home() / ".aiperceivable" / "apflow" / "apflow.yaml"
-        if global_path.is_file():
-            self._load_yaml(str(global_path))
-            return
+        for path in (
+            Path("flowvane.yaml"),
+            Path("apflow.yaml"),
+            Path.home() / ".apstack" / "flowvane" / "flowvane.yaml",
+            Path.home() / ".aiperceivable" / "apflow" / "apflow.yaml",
+        ):
+            if path.is_file():
+                self._load_yaml(str(path))
+                return
 
     def _load_yaml(self, path: str) -> None:
         """Load YAML config file and merge into _data."""
@@ -138,10 +136,10 @@ class ConfigManager:
             logger.warning(f"Failed to load config from {path}: {e}")
 
     def _apply_env_overrides(self) -> None:
-        """Override config values from APFLOW_* environment variables."""
+        """Override config values from FLOWVANE_* environment variables."""
         for key, current_value in list(self._data.items()):
             env_name = _key_to_env(key)
-            env_value = os.environ.get(env_name)
+            env_value = get_environment(env_name)
             if env_value is not None:
                 self._data[key] = self._coerce(env_value, current_value, key)
 

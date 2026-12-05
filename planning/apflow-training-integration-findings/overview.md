@@ -24,4 +24,4 @@ Python, SQLAlchemy SQLite/PostgreSQL, apcore bridges, httpx, Click; pytest, ruff
 Total: 7; completed: 7; in_progress: 0; pending: 0.
 
 ## Reference Documents
-[Source findings](/Users/tercelyi/Workspace/corefirst/corefirst-world/docs/apflow-training-integration-findings.md) · [Plan](./plan.md)
+[Source findings](/Users/tercelyi/Workspace/corefirst/corefirst-world/docs/flowvane-training-integration-findings.md) · [Plan](./plan.md)

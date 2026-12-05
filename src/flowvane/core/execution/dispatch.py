@@ -122,7 +122,7 @@ async def _accept_locked(database: Any, session: Any, task_id: str, context: Any
             "type": identity.type,
             "roles": list(identity.roles),
             "attrs": {
-                "apflow_namespace": getattr(context, "data", {}).get("apflow_namespace", "apflow")
+                "apflow_namespace": getattr(context, "data", {}).get("apflow_namespace", "flowvane")
             },
         }
     )
@@ -390,7 +390,7 @@ class TaskDispatcher:
 
     async def _run(self, task_id: str, token: str, principal: dict[str, Any] | None) -> None:
         identity = None if principal is None else Identity(**principal)
-        namespace = (principal or {}).get("attrs", {}).get("apflow_namespace", "apflow")
+        namespace = (principal or {}).get("attrs", {}).get("apflow_namespace", "flowvane")
         context = Context.create(
             identity=identity,
             data={

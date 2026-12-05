@@ -23,11 +23,11 @@ from typing import Dict, Any, Optional, Self, TypeVar
 from enum import auto, StrEnum
 import re as _re
 import uuid
-import os
 from datetime import datetime, timezone
 from decimal import Decimal
 from copy import deepcopy
 
+from flowvane._environment import get_environment
 from flowvane.core.storage.sqlalchemy.invariants import register_storage_invariants
 
 
@@ -39,12 +39,12 @@ class Base(DeclarativeBase):
 TaskModelType = TypeVar("TaskModelType", bound="TaskModel")
 
 # Table name configuration - supports environment variable override
-# Default: "apflow_tasks" (apflow tasks)
-# Can be overridden via APFLOW_TASK_TABLE_NAME environment variable
-TASK_TABLE_NAME = os.getenv("APFLOW_TASK_TABLE_NAME", "apflow_tasks")
+# Default: "apflow_tasks" (flowvane tasks)
+# Can be overridden via FLOWVANE_TASK_TABLE_NAME environment variable
+TASK_TABLE_NAME = get_environment("FLOWVANE_TASK_TABLE_NAME", "apflow_tasks")
 if not _re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", TASK_TABLE_NAME):
     raise ValueError(
-        f"Invalid APFLOW_TASK_TABLE_NAME: '{TASK_TABLE_NAME}'. "
+        f"Invalid FLOWVANE_TASK_TABLE_NAME: '{TASK_TABLE_NAME}'. "
         f"Must be a valid SQL identifier (letters, digits, underscores)."
     )
 
@@ -231,7 +231,7 @@ class TaskModel(Base):
     Note: A2A Protocol Task fields (artifacts, history, kind, metadata) are execution-level
     and should NOT be stored in TaskModel. They are managed by A2A Protocol TaskStore.
 
-    Table name: Configurable via APFLOW_TASK_TABLE_NAME environment variable.
+    Table name: Configurable via FLOWVANE_TASK_TABLE_NAME environment variable.
     Default: "apflow_tasks" - prefixed to distinguish from A2A Protocol's "tasks" table.
     This table stores both task definitions (orchestration) and execution results.
     """
@@ -647,7 +647,7 @@ class SchemaMigration(Base):
     """
     Schema migration history tracking table
 
-    Records which migrations have been applied and when, including the apflow version
+    Records which migrations have been applied and when, including the flowvane version
     at the time of application. This enables tracking upgrade history and diagnosing
     version-related issues.
     """

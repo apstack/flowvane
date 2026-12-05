@@ -55,7 +55,7 @@ def test_demo_sleep_scale_roundtrip():
 def test_clear_resets_demo_sleep_scale(monkeypatch: pytest.MonkeyPatch):
     """Regression: clear() never reset _demo_sleep_scale, breaking its own
     'clear all configuration' contract. (Review CRITICAL #18)"""
-    monkeypatch.setenv("APFLOW_DEMO_SLEEP_SCALE", "1.0")
+    monkeypatch.setenv("FLOWVANE_DEMO_SLEEP_SCALE", "1.0")
     cm = get_config_manager()
     cm.set_demo_sleep_scale(5.0)
     assert cm.get_demo_sleep_scale() == 5.0

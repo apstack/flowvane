@@ -11,7 +11,7 @@ This document defines the exception handling standards for FlowVane.
 ## Exception Hierarchy
 
 ```
-ApflowError (RuntimeError)
+FlowVaneError (RuntimeError)
 ├── BusinessError (expected/user errors)
 │   ├── ValidationError
 │   └── ConfigurationError
@@ -130,7 +130,7 @@ except Exception as e:
 ### Our Pattern
 - `BusinessError` for user/config errors (like FastAPI's validation errors)
 - `SystemError` for unexpected errors (rare, most propagate naturally)
-- `ApflowError` as base for framework-specific exceptions
+- `FlowVaneError` as base for framework-specific exceptions
 - TaskManager acts as central exception handler
 
 ## Migration Notes

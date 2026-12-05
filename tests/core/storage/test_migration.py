@@ -317,7 +317,7 @@ class TestMigrationVersionTracking:
     """Test migration version tracking"""
 
     def test_recorded_migrations_have_apflow_version(self, sync_db_session, migration_manager):
-        """Test that recorded migrations include apflow version"""
+        """Test that recorded migrations include flowvane version"""
         engine = sync_db_session.get_bind()
         migration_manager.run_pending(engine)
 

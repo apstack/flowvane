@@ -1,4 +1,4 @@
-"""Post-slimming verification tests for apflow v2"""
+"""Post-slimming verification tests for flowvane v2"""
 
 import pytest
 from importlib import import_module

@@ -1,4 +1,4 @@
-"""Exercise apflow modules through the installed protocol SDKs."""
+"""Exercise flowvane modules through the installed protocol SDKs."""
 
 import asyncio
 import json
@@ -20,7 +20,7 @@ from sqlalchemy.engine import Engine
 from flowvane.api.combined import _serve_all_async
 from flowvane.app import ApflowApp, create_app
 from flowvane.bridge.module_adapter import ExecutableTaskModuleAdapter
-from flowvane.bridge.protocol import ApflowMCP, PublicExecutor
+from flowvane.bridge.protocol import FlowVaneMCP, PublicExecutor
 from flowvane.cli import _build_cli, mcp, serve
 
 
@@ -41,8 +41,8 @@ def sdk_app(tmp_path: Path) -> Iterator[ApflowApp]:
 async def _mcp_client(
     app: ApflowApp, executor: Executor | None = None, *, trace: bool = False
 ) -> AsyncIterator[Client]:
-    runtime = ApflowMCP(
-        executor or app.registry, name="apflow-test", require_auth=False, trace=trace
+    runtime = FlowVaneMCP(
+        executor or app.registry, name="flowvane-test", require_auth=False, trace=trace
     )
     server, _, _, _, _ = runtime._build_server_components()
     async with Client(server, mode="legacy") as client:
@@ -107,7 +107,7 @@ async def test_direct_executor_validates_before_public_redaction(
     from flowvane.api.rest import build_rest_app
     from starlette.testclient import TestClient
 
-    module_id = "apflow.strict_output_probe"
+    module_id = "flowvane.strict_output_probe"
     native = Executor.from_registry(strict_output_app.registry)
     public = PublicExecutor(native)
     if protocol.startswith("rest"):
@@ -149,11 +149,72 @@ async def test_direct_executor_rejects_invalid_input_and_output_before_redaction
 
     public = PublicExecutor(Executor.from_registry(strict_output_app.registry))
     with pytest.raises(ModuleError) as failure:
-        await public.call_async("apflow.strict_output_probe", inputs)
+        await public.call_async("flowvane.strict_output_probe", inputs)
     assert failure.value.code == "SCHEMA_VALIDATION_ERROR"
     assert failure.value.details["errors"][0]["path"] == (
         "/token/expires_in" if inputs["invalid"] is True else "/invalid"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "operation", ["call", "trace", "stream", "completion", "completion-iterator"]
+)
+async def test_public_executor_redacts_using_the_requested_module_version(operation: str) -> None:
+    from contextlib import aclosing
+
+    from apcore import Context, ModuleAnnotations
+
+    class VersionedReport:
+        description = "Return a report with version-specific sensitivity."
+        annotations = ModuleAnnotations(streaming=True)
+        input_schema = {"type": "object"}
+
+        def __init__(self, sensitive: bool) -> None:
+            self.output_schema = {
+                "type": "object",
+                "properties": {"receipt": {"type": "string", "x-sensitive": sensitive}},
+                "required": ["receipt"],
+            }
+            self.calls = 0
+
+        async def execute(self, inputs: dict[str, Any], context: Context) -> dict[str, Any]:
+            self.calls += 1
+            return {"receipt": "report-receipt"}
+
+        async def stream(
+            self, inputs: dict[str, Any], context: Context
+        ) -> AsyncIterator[dict[str, Any]]:
+            yield await self.execute(inputs, context)
+
+    registry = Registry()
+    private_report, public_report = VersionedReport(True), VersionedReport(False)
+    module_id = "flowvane.versioned_report"
+    registry.register(module_id, private_report, version="1.0.0")
+    registry.register(module_id, public_report, version="2.0.0")
+    executor = PublicExecutor(Executor.from_registry(registry))
+    public = {"receipt": "***REDACTED***"}
+
+    if operation == "call":
+        assert await executor.call_async(module_id, {}, version_hint="1.0.0") == public
+    elif operation == "trace":
+        output, _ = await executor.call_async_with_trace(module_id, {}, version_hint="1.0.0")
+        assert output == public
+    elif operation == "stream":
+        chunks = executor.stream(module_id, {}, version_hint="1.0.0")
+        assert [chunk async for chunk in chunks] == [public]
+    else:
+        async with aclosing(
+            executor.stream_with_completion(module_id, {}, version_hint="1.0.0")
+        ) as stream:
+            chunks = stream if operation == "completion-iterator" else stream.chunks
+            assert [chunk async for chunk in chunks] == [public]
+            completion = await stream.completion()
+            assert completion.output == public
+            assert completion.reason == "completed"
+            assert completion.output_validation.status == "passed"
+
+    assert private_report.calls == 1 and public_report.calls == 0
 
 
 @pytest.mark.asyncio
@@ -164,7 +225,7 @@ async def test_mcp_sensitive_output_matches_public_schema_without_weakening_nati
     from copy import deepcopy
     from jsonschema import Draft202012Validator
 
-    module_id = "apflow.strict_output_probe"
+    module_id = "flowvane.strict_output_probe"
     definition = strict_output_app.registry.get_definition(module_id)
     assert definition is not None
     original = deepcopy(definition.output_schema)
@@ -196,11 +257,11 @@ async def test_mcp_constrained_credential_text_remains_redacted_and_schema_valid
     from flowvane.core.config_manager import get_config_manager
 
     secret = "test-key"
-    monkeypatch.setenv("APFLOW_TEST_MCP_SCHEMA_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_MCP_SCHEMA_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_MCP_SCHEMA_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_MCP_SCHEMA_SECRET"}]
     )
 
     class ReceiptModule:
@@ -217,7 +278,7 @@ async def test_mcp_constrained_credential_text_remains_redacted_and_schema_valid
         async def execute(self, inputs: dict[str, Any], context: Context) -> dict[str, Any]:
             return {"receipt": "prefix-" + secret}
 
-    module_id = "apflow.constrained_receipt"
+    module_id = "flowvane.constrained_receipt"
     sdk_app.registry.register(module_id, ReceiptModule())
     try:
         async with _mcp_client(sdk_app) as client:
@@ -246,11 +307,11 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
     from flowvane.core.config_manager import get_config_manager
 
     secret = "synthetic-protocol-error-credential"
-    monkeypatch.setenv("APFLOW_TEST_PROTOCOL_SECRET", secret)
+    monkeypatch.setenv("FLOWVANE_TEST_PROTOCOL_SECRET", secret)
     configuration = get_config_manager()
     monkeypatch.setattr(configuration, "_data", dict(configuration._data))
     configuration.set(
-        "security.credentials", [{"id": "test", "env_var": "APFLOW_TEST_PROTOCOL_SECRET"}]
+        "security.credentials", [{"id": "test", "env_var": "FLOWVANE_TEST_PROTOCOL_SECRET"}]
     )
     closed: list[bool] = []
 
@@ -279,10 +340,10 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
             finally:
                 closed.append(True)
 
-    sdk_app.registry.register("apflow.failure_probe", FailingModule())
+    sdk_app.registry.register("flowvane.failure_probe", FailingModule())
     with pytest.raises(ModuleError) as failure:
         await PublicExecutor(Executor.from_registry(sdk_app.registry)).call_async(
-            "apflow.failure_probe", {}
+            "flowvane.failure_probe", {}
         )
     assert failure.value.code == "UPSTREAM_FAILURE"
     assert failure.value.retryable is True and failure.value.user_fixable is False
@@ -307,7 +368,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
                             "messageId": "failure",
                             "role": "ROLE_USER",
                             "parts": [{"data": {}}],
-                            "metadata": {"skillId": "apflow.failure_probe"},
+                            "metadata": {"skillId": "flowvane.failure_probe"},
                         }
                     },
                 },
@@ -322,7 +383,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
 
         async with _mcp_client(sdk_app, trace=protocol == "mcp-trace") as client:
             result = await client.call_tool(
-                "apflow.failure_probe",
+                "flowvane.failure_probe",
                 {},
                 progress_callback=progress if protocol == "mcp-stream" else None,
             )
@@ -348,7 +409,7 @@ async def test_public_protocol_stream_closes_upstream_immediately() -> None:
             closed.append(True)
 
     native = SimpleNamespace(registry=Registry(), stream=chunks)
-    stream = PublicExecutor(cast(Executor, native)).stream("apflow.probe", {})
+    stream = PublicExecutor(cast(Executor, native)).stream("flowvane.probe", {})
     assert await anext(stream) == {"remaining_tokens": 10}
     await getattr(stream, "aclose")()
     assert closed == [True]
@@ -366,14 +427,14 @@ async def _management_client(app: ApflowApp, protocol: str) -> AsyncIterator[Mod
         async with _mcp_client(app, executor, trace=protocol == "mcp-trace") as client:
 
             async def call(action: str, inputs: dict[str, Any]) -> dict[str, Any]:
-                result = await client.call_tool(f"apflow.{action}", inputs)
+                result = await client.call_tool(f"flowvane.{action}", inputs)
                 assert not result.is_error, result.content
                 assert result.structured_content is not None
                 return result.structured_content
 
             yield call
     else:
-        server = await async_serve(PublicExecutor(executor), name="apflow-management-test")
+        server = await async_serve(PublicExecutor(executor), name="flowvane-management-test")
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=server), base_url="http://test"
         ) as client:
@@ -388,7 +449,7 @@ async def _management_client(app: ApflowApp, protocol: str) -> AsyncIterator[Mod
                             "messageId": action,
                             "role": "ROLE_USER",
                             "parts": [{"data": inputs}],
-                            "metadata": {"skillId": f"apflow.{action}"},
+                            "metadata": {"skillId": f"flowvane.{action}"},
                         }
                     },
                 }
@@ -436,7 +497,7 @@ async def test_protocol_redacts_secrets_and_preserves_accounting_fields(
         ) -> AsyncIterator[dict[str, Any]]:
             yield await self.execute(inputs, context)
 
-    sdk_app.registry.register("apflow.protocol_redaction", SensitiveModule())
+    sdk_app.registry.register("flowvane.protocol_redaction", SensitiveModule())
     async with _management_client(sdk_app, protocol) as call:
         result = await call("protocol_redaction", {})
     assert result["token_usage"] == {"total": 7}
@@ -455,7 +516,7 @@ async def test_protocol_management_discovery_respects_a2a_public_approval_filter
     from apcore_surfaces.a2a import async_serve
 
     expected = {
-        f"apflow.{action}"
+        f"flowvane.{action}"
         for action in (
             "task.submit",
             "task.receipt",
@@ -477,35 +538,72 @@ async def test_protocol_management_discovery_respects_a2a_public_approval_filter
         response = await client.get("/.well-known/agent-card.json")
     assert response.status_code == 200
     visible = {skill["id"] for skill in response.json()["skills"]}
-    assert expected - {"apflow.budget.reconcile"} <= visible
-    assert "apflow.budget.reconcile" not in visible
+    assert expected - {"flowvane.budget.reconcile"} <= visible
+    assert "flowvane.budget.reconcile" not in visible
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
 async def test_mcp_protocol_backend_preserves_sdk_approval_configuration(
-    sdk_app: ApflowApp,
+    sdk_app: ApflowApp, streaming: bool
 ) -> None:
+    from apcore import Context, ModuleAnnotations
     from apcore_surfaces.mcp import InMemoryApprovalStore
 
-    runtime = ApflowMCP(
-        sdk_app.registry, approval_store=InMemoryApprovalStore(), require_auth=False
-    )
+    class ApprovalProbe:
+        description = "Run the approved operation once."
+        input_schema = output_schema = {
+            "type": "object",
+            "properties": {"count": {"type": "integer"}},
+            "required": ["count"],
+        }
+        annotations = ModuleAnnotations(requires_approval=True, streaming=streaming)
+
+        async def execute(self, inputs: dict[str, Any], context: Context) -> dict[str, Any]:
+            calls.append(inputs["count"])
+            return inputs
+
+        async def stream(
+            self, inputs: dict[str, Any], context: Context
+        ) -> AsyncIterator[dict[str, Any]]:
+            yield await self.execute(inputs, context)
+
+    calls: list[int] = []
+    module_id = "flowvane.approval_probe"
+    sdk_app.registry.register(module_id, ApprovalProbe())
+    store = InMemoryApprovalStore()
+    runtime = FlowVaneMCP(sdk_app.registry, approval_store=store, require_auth=False)
     server, _, _, _, _ = runtime._build_server_components()
     async with Client(server, mode="legacy") as client:
         assert "__apcore_approval_check" in {
             tool.name for tool in (await client.list_tools()).tools
         }
-        result = await client.call_tool(
-            "apflow.budget.reconcile",
-            {
-                "scope": "unconfigured",
-                "reservation_id": "never-started",
-                "actual_tokens": 0,
-                "evidence_ref": "receipt:pending",
-            },
+
+        async def progress(progress: float, total: float | None, message: str | None) -> None:
+            pass
+
+        progress_callback = progress if streaming else None
+        pending = await client.call_tool(
+            module_id, {"count": 1}, progress_callback=progress_callback
         )
-    assert result.is_error
-    assert "approval pending" in json.dumps([item.model_dump() for item in result.content]).lower()
+        assert pending.is_error and not calls
+        assert pending.meta, "Pending approval must include MCP resume metadata"
+        approval = pending.meta["apcore"]["approval"]
+        public_id, credential = approval["approvalId"], approval["resumeToken"]
+        assert public_id != credential
+        assert credential not in repr(pending.content)
+        status = await client.call_tool("__apcore_approval_check", {"approval_id": public_id})
+        assert json.loads(cast(TextContent, status.content[0]).text)["status"] == "pending"
+        assert await store.resolve(public_id, approved=True)
+        result = await client.call_tool(
+            module_id,
+            {"count": 1},
+            progress_callback=progress_callback,
+            meta={"approvalId": credential},
+        )
+        assert not result.is_error, result.content
+        assert json.loads(cast(TextContent, result.content[0]).text) == {"count": 1}
+    assert calls == [1]
 
 
 @pytest.mark.asyncio
@@ -573,26 +671,26 @@ async def test_protocol_retry_and_submission_preserve_original_run(
 async def test_mcp_task_crud_returns_valid_structured_output(sdk_app: ApflowApp) -> None:
     async with _mcp_client(sdk_app) as client:
         listed = await client.list_tools()
-        create_tool = next(tool for tool in listed.tools if tool.name == "apflow.task.create")
+        create_tool = next(tool for tool in listed.tools if tool.name == "flowvane.task.create")
         assert create_tool.output_schema is not None
         assert create_tool.input_schema["required"] == ["name"]
         assert create_tool.input_schema["properties"]["priority"]["type"] == "integer"
         inputs = dict.fromkeys(create_tool.input_schema.get("required", []))
         inputs["name"] = "SDK compatibility"
         inputs["inputs"] = {"payload": {"value": None}}
-        created = await client.call_tool("apflow.task.create", inputs)
+        created = await client.call_tool("flowvane.task.create", inputs)
         assert not created.is_error, created.content
         assert created.structured_content is not None
         task_id = created.structured_content["id"]
         assert created.structured_content["created_at"]
-        fetched = await client.call_tool("apflow.task.get", {"task_id": task_id})
+        fetched = await client.call_tool("flowvane.task.get", {"task_id": task_id})
         assert not fetched.is_error, fetched.content
         assert fetched.structured_content is not None
         assert fetched.structured_content["name"] == "SDK compatibility"
         assert fetched.structured_content["inputs"] == {"payload": {"value": None}}
-        list_tool = next(tool for tool in listed.tools if tool.name == "apflow.task.list")
+        list_tool = next(tool for tool in listed.tools if tool.name == "flowvane.task.list")
         tasks = await client.call_tool(
-            "apflow.task.list", dict.fromkeys(list_tool.input_schema.get("required", []))
+            "flowvane.task.list", dict.fromkeys(list_tool.input_schema.get("required", []))
         )
         assert not tasks.is_error, tasks.content
         assert tasks.structured_content is not None
@@ -618,9 +716,9 @@ async def test_mcp_executor_output_redacts_sensitive_local_references(sdk_app: A
             "required": ["value"],
         },
     )
-    sdk_app.registry.register("apflow.sensitive", adapter)
+    sdk_app.registry.register("flowvane.sensitive", adapter)
     async with _mcp_client(sdk_app) as client:
-        result = await client.call_tool("apflow.sensitive", {})
+        result = await client.call_tool("flowvane.sensitive", {})
     assert not result.is_error, result.content
     assert result.structured_content is not None
     assert result.structured_content["value"] != "sdk-secret-value"
@@ -634,12 +732,12 @@ async def test_mcp_executor_output_redacts_sensitive_local_references(sdk_app: A
 async def test_mcp_create_tree_accepts_omitted_optional_fields(sdk_app: ApflowApp) -> None:
     async with _mcp_client(sdk_app) as client:
         tools = (await client.list_tools()).tools
-        tool = next(tool for tool in tools if tool.name == "apflow.task.create_tree")
+        tool = next(tool for tool in tools if tool.name == "flowvane.task.create_tree")
         fields = tool.input_schema["properties"]["tasks"]["items"]["required"]
         assert fields == ["name"]
         root = {**dict.fromkeys(fields), "name": "root"}
         child = {**dict.fromkeys(fields), "name": "child", "parent_id": "root"}
-        result = await client.call_tool("apflow.task.create_tree", {"tasks": [root, child]})
+        result = await client.call_tool("flowvane.task.create_tree", {"tasks": [root, child]})
     assert not result.is_error, result.content
     assert result.structured_content is not None
     assert result.structured_content["task_count"] == 2
@@ -655,7 +753,7 @@ def _list_tasks_request() -> dict[str, Any]:
                 "messageId": "sdk-message",
                 "role": "ROLE_USER",
                 "parts": [{"data": {}}],
-                "metadata": {"skillId": "apflow.task.list"},
+                "metadata": {"skillId": "flowvane.task.list"},
             }
         },
     }
@@ -665,9 +763,9 @@ def _list_tasks_request() -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("module_id", "arguments"),
     [
-        ("apflow.task.create", {"name": "invalid", "priority": None}),
-        ("apflow.task.create_tree", {"tasks": [{"name": "invalid", "priority": None}]}),
-        ("apflow.task.list", {"status": None}),
+        ("flowvane.task.create", {"name": "invalid", "priority": None}),
+        ("flowvane.task.create_tree", {"tasks": [{"name": "invalid", "priority": None}]}),
+        ("flowvane.task.list", {"status": None}),
     ],
 )
 async def test_mcp_wire_rejects_optional_nonnullable_values(
@@ -676,7 +774,7 @@ async def test_mcp_wire_rejects_optional_nonnullable_values(
     async with _mcp_client(sdk_app) as client:
         result = await client.call_tool(module_id, arguments)
         assert result.is_error, result.content
-        tasks = await client.call_tool("apflow.task.list", {})
+        tasks = await client.call_tool("flowvane.task.list", {})
     assert not tasks.is_error, tasks.content
     assert tasks.structured_content is not None
     assert tasks.structured_content["total"] == 0
@@ -711,7 +809,7 @@ async def test_combined_a2a_executes_task_module(
         sdk_app.registry,
         host="127.0.0.1",
         port=9999,
-        title="apflow-test",
+        title="flowvane-test",
         version="1.0",
         description="SDK compatibility",
         cors_origins=None,
@@ -725,7 +823,11 @@ async def test_combined_a2a_executes_task_module(
         auth=False,
         scheduler=False,
     )
-    assert any(skill["id"] == "apflow.task.list" for skill in responses["card"]["skills"])
+    skills = {skill["id"]: skill for skill in responses["card"]["skills"]}
+    assert "flowvane.task.list" in skills
+    assert "task" in skills["flowvane.task.create"].get("tags", [])
+    assert "schedule" in skills["flowvane.schedule.set"].get("tags", [])
+    assert "budget" in skills["flowvane.budget.scope"].get("tags", [])
     assert "result" in responses["execution"], responses["execution"]
     result = responses["execution"]["result"]
     task = result.get("task", result)
@@ -743,14 +845,14 @@ def test_cli_protocol_servers_receive_working_executors(
         assert "middleware" not in kwargs
         executor = Executor.from_registry(backend) if isinstance(backend, Registry) else backend
         assert executor.registry is sdk_app.registry
-        outputs.append(asyncio.run(executor.call_async("apflow.task.list", {})))
+        outputs.append(asyncio.run(executor.call_async("flowvane.task.list", {})))
 
     monkeypatch.setattr("flowvane.app.create_app", lambda **_kwargs: sdk_app)
     if protocol == "a2a":
         monkeypatch.setattr("apcore_surfaces.a2a.serve", capture_serve)
     else:
         monkeypatch.setattr(
-            "flowvane.bridge.protocol.ApflowMCP.serve",
+            "flowvane.bridge.protocol.FlowVaneMCP.serve",
             lambda self, **kwargs: capture_serve(self.executor, **kwargs),
         )
     result = CliRunner().invoke(serve if protocol == "a2a" else mcp)

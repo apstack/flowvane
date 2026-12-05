@@ -1,4 +1,4 @@
-"""Typed error helpers for apflow bridge module handlers.
+"""Typed error helpers for flowvane bridge module handlers.
 
 Handlers must raise apcore ModuleError subclasses (not raw Python exceptions):
 apcore wraps any non-ModuleError into a MODULE_EXECUTE_ERROR, which the REST/MCP/A2A

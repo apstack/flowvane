@@ -72,7 +72,7 @@ def _make_runtime(
 class TestFromSessionEngineCoercion:
     """from_session must hand the sync distributed managers a sync engine.
 
-    apflow defaults ``postgresql://`` to the async asyncpg driver, so a cluster
+    flowvane defaults ``postgresql://`` to the async asyncpg driver, so a cluster
     app's bound engine is async; wrapping it in a sync sessionmaker would raise
     MissingGreenlet at the first commit.
     """
@@ -475,7 +475,7 @@ class TestWorkerRuntimeStart:
         runtime = _make_runtime(task_executor=None)
         runtime._task_executor = None
 
-        with caplog.at_level(logging.WARNING, logger="apflow.core.distributed.runtime"):
+        with caplog.at_level(logging.WARNING, logger="flowvane.core.distributed.runtime"):
             runtime._start_worker_runtime()
 
         assert runtime._worker_runtime is None
@@ -485,7 +485,7 @@ class TestWorkerRuntimeStart:
         self, runtime_no_executor: DistributedRuntime, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Worker runtime is not started when no task_executor is configured."""
-        with caplog.at_level(logging.WARNING, logger="apflow.core.distributed.runtime"):
+        with caplog.at_level(logging.WARNING, logger="flowvane.core.distributed.runtime"):
             runtime_no_executor._start_worker_runtime()
 
         assert runtime_no_executor._worker_runtime is None
@@ -496,7 +496,7 @@ class TestDistributedRuntimeFromSession:
     """Construction-seam tests for ``DistributedRuntime.from_session``.
 
     These exercise the REAL ``__init__`` contract (not ``__new__``), which is the
-    contract the ``apflow worker`` command and cluster bootstrap must satisfy.
+    contract the ``flowvane worker`` command and cluster bootstrap must satisfy.
     A regression here is exactly what made ``WorkerRuntime(config)`` /
     ``DistributedRuntime(dist_config)`` raise ``TypeError`` at the call sites.
 

@@ -1,5 +1,5 @@
 """
-Bridge between apflow's AST extension scanner and apcore module registration.
+Bridge between flowvane's AST extension scanner and apcore module registration.
 
 Uses ExtensionScanner to discover all @executor_register decorated classes,
 then wraps each as an ExecutableTaskModuleAdapter for apcore.
@@ -41,8 +41,9 @@ def discover_executor_modules() -> list[ExecutableTaskModuleAdapter]:
     try:
         from importlib.metadata import entry_points
 
-        eps = entry_points(group="apflow.executors")
-        for ep in eps:
+        eps = {ep.name: ep for ep in entry_points(group="apflow.executors")}
+        eps.update({ep.name: ep for ep in entry_points(group="flowvane.executors")})
+        for ep in eps.values():
             try:
                 register_fn = ep.load()
                 register_fn()  # Expected to call @function_executor or @executor_register
@@ -51,7 +52,7 @@ def discover_executor_modules() -> list[ExecutableTaskModuleAdapter]:
     except Exception as e:
         # Surface group-level discovery failures (e.g. broken distribution metadata)
         # rather than silently dropping all entry-point executors.
-        logger.warning(f"Failed to enumerate 'apflow.executors' entry points: {e}")
+        logger.warning(f"Failed to enumerate 'flowvane.executors' entry points: {e}")
 
     registry = get_registry()
     seen_ids = {adapter.executor_id for adapter in adapters}

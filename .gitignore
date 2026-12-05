@@ -45,7 +45,7 @@ docs/_build/
 site/
 # Generated at build time from README.md (see .github/workflows/docs.yml)
 docs/index.md
-docs/assets/apflow-logo.svg
+docs/assets/flowvane-logo.svg
 
 # Database
 *.db
@@ -66,4 +66,3 @@ Thumbs.db
 
 # Extension scanner cache
 .executor_cache.json
-

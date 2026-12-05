@@ -116,15 +116,15 @@ async def test_cancel_module_notifies_runtime_executor(sync_db_session: Session)
 
 
 def test_yaml_preserves_security_policy_maps(tmp_path: Path) -> None:
-    path = tmp_path / "apflow.yaml"
+    path = tmp_path / "flowvane.yaml"
     path.write_text(
-        "security:\n  module_roles:\n    apflow.rest_executor: [trainer]\n"
-        "service:\n  required_schema_versions:\n    apflow.training: '1'\n"
+        "security:\n  module_roles:\n    flowvane.rest_executor: [trainer]\n"
+        "service:\n  required_schema_versions:\n    flowvane.training: '1'\n"
     )
     configuration = ConfigManager()
     configuration._load_yaml(str(path))
-    assert configuration.get("security.module_roles") == {"apflow.rest_executor": ["trainer"]}
-    assert configuration.get("service.required_schema_versions") == {"apflow.training": "1"}
+    assert configuration.get("security.module_roles") == {"flowvane.rest_executor": ["trainer"]}
+    assert configuration.get("service.required_schema_versions") == {"flowvane.training": "1"}
 
 
 @pytest.mark.asyncio

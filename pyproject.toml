@@ -9,7 +9,7 @@ description = "FlowVane — AI-Perceivable Distributed Orchestration"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [
-    {name = "aiperceivable", email = "team@aiperceivable.com"}
+    {name = "APStack"}
 ]
 license = {text = "Apache-2.0"}
 keywords = ["ai", "agent", "middleware", "production", "durable-execution", "cost-governance", "apcore"]
@@ -45,7 +45,7 @@ dependencies = [
 flowvane = "flowvane.cli:main"
 apflow = "flowvane.cli:main"
 
-[project.entry-points."apflow.executors"]
+[project.entry-points."flowvane.executors"]
 # Third-party packages register executors here:
 # my_executor = "my_package.executors:register"
 

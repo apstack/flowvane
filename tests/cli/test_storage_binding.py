@@ -59,7 +59,7 @@ def test_run_cli_retry_is_idempotent_and_preserves_old_outcomes(
     assert first.exit_code == repeated.exit_code == 0, first.output + repeated.output
     receipt = json.loads(first.output)
     assert json.loads(repeated.output) == receipt
-    generic = runner.invoke(command, ["apflow", "run.retry", *arguments[2:]], input=selection)
+    generic = runner.invoke(command, ["flowvane", "run.retry", *arguments[2:]], input=selection)
     assert generic.exit_code == 0 and json.loads(generic.output) == receipt
     assert receipt["run_id"] != task.id
     assert receipt["retry_of_run_id"] == task.id

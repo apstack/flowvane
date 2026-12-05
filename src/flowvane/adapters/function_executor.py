@@ -43,7 +43,7 @@ def function_executor(
     override: bool = False,
     result_format: ResultFormat = "raw",
 ) -> Callable:
-    """Decorator that registers an async/sync function as an apflow executor.
+    """Decorator that registers an async/sync function as an flowvane executor.
 
     The generated executor is discoverable by the bridge and automatically
     exposed via MCP/A2A/CLI. The decorated function itself is returned unchanged.

@@ -6,7 +6,7 @@ during task execution, following best practices from FastAPI and other
 production frameworks.
 
 Exception Hierarchy:
-    ApflowError (base)
+    FlowVaneError (base)
         ├── BusinessError (user/expected errors, no stack trace)
         │   ├── ValidationError (input validation failures)
         │   ├── ConfigurationError (config/environment issues)
@@ -40,7 +40,7 @@ from flowvane.core.execution.error_info import (
 )
 
 
-class ApflowError(RuntimeError):
+class FlowVaneError(RuntimeError):
     """
     Base exception for all AiPartnerUpFlow-specific errors.
 
@@ -97,7 +97,7 @@ class ApflowError(RuntimeError):
             super().__init__(message)
 
 
-class BusinessError(ApflowError):
+class BusinessError(FlowVaneError):
     """
     Base exception for expected/user-facing failures.
 
@@ -192,7 +192,7 @@ class AuthenticationError(BusinessError):
     pass
 
 
-class SystemError(ApflowError):
+class SystemError(FlowVaneError):
     """
     Base exception for unexpected system-level errors.
 
@@ -226,3 +226,6 @@ class StorageError(SystemError):
     """
 
     pass
+
+
+ApflowError = FlowVaneError

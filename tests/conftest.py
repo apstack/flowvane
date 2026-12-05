@@ -1,5 +1,5 @@
 """
-Test configuration and fixtures for apflow
+Test configuration and fixtures for flowvane
 """
 
 import os
@@ -18,7 +18,7 @@ project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-# Set DATABASE_URL to a unique SQLite file for the whole test session before any apflow or DB-related imports
+# Set DATABASE_URL to a unique SQLite file for the whole test session before any flowvane or DB-related imports
 test_db_file = f"{project_root}/.data/apflow_{uuid.uuid4().hex[:8]}.test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{test_db_file}"
 # DATABASE_URL set for test session
@@ -99,7 +99,7 @@ def pytest_configure(config):
 
 def _get_test_database_url() -> Optional[str]:
     """Get test database URL from environment variable"""
-    return os.getenv("APFLOW_TEST_DATABASE_URL") or os.getenv("TEST_DATABASE_URL")
+    return os.getenv("FLOWVANE_TEST_DATABASE_URL") or os.getenv("TEST_DATABASE_URL")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -651,7 +651,7 @@ def use_test_db_session(sync_db_session, temp_db_path):
     # Set database URL environment variable to ensure all code paths use the test database
     # This is crucial for SQLite file-based tests where multiple engine creations must point to the same file
     old_test_db_url = os.environ.get("TEST_DATABASE_URL")
-    old_apflow_db_url = os.environ.get("APFLOW_DATABASE_URL")
+    old_apflow_db_url = os.environ.get("FLOWVANE_DATABASE_URL")
     old_db_url = os.environ.get("DATABASE_URL")
 
     test_db_url = _get_test_database_url()
@@ -700,9 +700,9 @@ def use_test_db_session(sync_db_session, temp_db_path):
         del os.environ["DATABASE_URL"]
 
     if old_apflow_db_url is not None:
-        os.environ["APFLOW_DATABASE_URL"] = old_apflow_db_url
-    elif "APFLOW_DATABASE_URL" in os.environ:
-        del os.environ["APFLOW_DATABASE_URL"]
+        os.environ["FLOWVANE_DATABASE_URL"] = old_apflow_db_url
+    elif "FLOWVANE_DATABASE_URL" in os.environ:
+        del os.environ["FLOWVANE_DATABASE_URL"]
 
     if old_test_db_url is not None:
         os.environ["TEST_DATABASE_URL"] = old_test_db_url
@@ -1171,13 +1171,13 @@ def disable_executor_restrictions():
     """
     Fixture to disable executor restrictions for all tests.
 
-    When APFLOW_EXTENSIONS is set in .env, it restricts executor access.
+    When FLOWVANE_EXTENSIONS is set in .env, it restricts executor access.
     This fixture clears it for all tests to allow test executors to run.
 
     This is automatically applied to all tests (autouse=True) to prevent
     permission errors when using custom test executors.
 
-    Tests can still explicitly set APFLOW_EXTENSIONS using patch.dict
+    Tests can still explicitly set FLOWVANE_EXTENSIONS using patch.dict
     to test permission checking behavior specifically.
     """
     from unittest.mock import patch
@@ -1186,9 +1186,9 @@ def disable_executor_restrictions():
     # Save the original environment
     original_env = copy.copy(os.environ)
 
-    # Remove APFLOW_EXTENSIONS from environment for tests
+    # Remove FLOWVANE_EXTENSIONS from environment for tests
     # This allows all registered executors to be used
-    env_to_patch = {k: v for k, v in original_env.items() if k != "APFLOW_EXTENSIONS"}
+    env_to_patch = {k: v for k, v in original_env.items() if k != "FLOWVANE_EXTENSIONS"}
 
     with patch.dict(os.environ, env_to_patch, clear=True):
         yield

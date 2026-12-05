@@ -25,14 +25,19 @@ Open http://localhost:8000/explorer to see all available tools.
 
 The included Compose file starts the unified server on container port `8000`:
 
+On an existing Compose deployment, set `FLOWVANE_DATA_VOLUME` to the name of
+your existing volume before starting the renamed service. This keeps the
+original SQLite files attached. Update remote MCP, A2A, and REST callers to use
+module IDs such as `flowvane.task.create`.
+
 ```bash
 docker compose up -d
 
 # Optional: publish a different host port
-APFLOW_API_PORT=9000 docker compose up -d
+FLOWVANE_API_PORT=9000 docker compose up -d
 
 # Optional: use PostgreSQL storage
-APFLOW_DATABASE_URL=postgresql+asyncpg://user:pass@db-host/apflow docker compose up -d
+FLOWVANE_DATABASE_URL=postgresql+asyncpg://user:pass@db-host/flowvane docker compose up -d
 ```
 
 For distributed execution, start worker nodes separately with
@@ -114,14 +119,14 @@ CLI module commands use local storage, not the HTTP server. Select the same
 database as your service or standalone dispatcher:
 
 Ensure `storage.connection_string` and `DATABASE_URL` do not select a different
-database; they take precedence over `APFLOW_DATABASE_URL`. See
+database; they take precedence over `FLOWVANE_DATABASE_URL`. See
 [configuration precedence](../architecture/configuration.md#service-deployment-configuration).
 
 ```bash
-export APFLOW_DATABASE_URL=sqlite:////absolute/path/apflow.db
+export FLOWVANE_DATABASE_URL=sqlite:////absolute/path/flowvane.db
 
 # Run in another terminal if no REST/unified server dispatcher is active.
-flowvane dispatcher --db "$APFLOW_DATABASE_URL"
+flowvane dispatcher --db "$FLOWVANE_DATABASE_URL"
 ```
 
 Create an idempotent draft using the built-in local aggregate executor:
@@ -187,35 +192,35 @@ Configuring a scope does not automatically enroll tasks. See
 for task binding, bounded executors, reconciliation, and event deduplication.
 Pricing, credits, and wallets belong to the consuming application.
 
-<a id="6-let-ai-agents-use-apflow"></a>
+<a id="6-let-ai-agents-use-flowvane"></a>
 
 ## 6. Let AI Agents Use FlowVane
 
 Registered operations are exposed as MCP tools and A2A skills with the same IDs:
 
 ```
-apflow.task.create_tree   — Create multi-step workflow
-apflow.task.execute       — Execute a task
-apflow.task.submit        — Accept a root for durable background execution
-apflow.task.receipt       — Recover an idempotent creation receipt
-apflow.run.get            — Inspect an accepted Run
-apflow.run.retry          — Create a new retry Run
-apflow.budget.scope       — Configure or inspect a shared token budget
-apflow.budget.reconcile   — Settle usage using provider evidence
-apflow.usage.events       — Read immutable consumption events
-apflow.usage.ack          — Acknowledge a durably processed event
-apflow.task.copy          — Clone with modifications
-apflow.task.link          — Reference completed workflow
-apflow.task.cancel        — Cancel running tasks
-apflow.task.tree          — View full tree structure
-apflow.schedule.set       — Configure a task's schedule
+flowvane.task.create_tree   — Create multi-step workflow
+flowvane.task.execute       — Execute a task
+flowvane.task.submit        — Accept a root for durable background execution
+flowvane.task.receipt       — Recover an idempotent creation receipt
+flowvane.run.get            — Inspect an accepted Run
+flowvane.run.retry          — Create a new retry Run
+flowvane.budget.scope       — Configure or inspect a shared token budget
+flowvane.budget.reconcile   — Settle usage using provider evidence
+flowvane.usage.events       — Read immutable consumption events
+flowvane.usage.ack          — Acknowledge a durably processed event
+flowvane.task.copy          — Clone with modifications
+flowvane.task.link          — Reference completed workflow
+flowvane.task.cancel        — Cancel running tasks
+flowvane.task.tree          — View full tree structure
+flowvane.schedule.set       — Configure a task's schedule
 ... plus other management modules and discovered executors
 ```
 
 Start `flowvane mcp` for an MCP client such as Claude/Cursor, or `flowvane serve`
 for A2A. Use `flowvane serve --all` to expose REST, MCP, and A2A together. Discovery
 and invocation follow the configured ACL and approval policy; approval-required
-skills such as `apflow.budget.reconcile` are omitted from the public A2A card.
+skills such as `flowvane.budget.reconcile` are omitted from the public A2A card.
 
 An A2A task ID identifies a protocol invocation. Use the module's returned
 `run_id` to inspect the FlowVane Run. Completion of a `task.submit` call means the

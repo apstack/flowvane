@@ -540,7 +540,7 @@ def generate_cron_config(
     """
     # Parse cron expression to standard crontab format
     # Assumes schedule_expression is already in cron format
-    return f"{schedule_expression} curl -X POST {webhook_url} # apflow task {task_id}"
+    return f"{schedule_expression} curl -X POST {webhook_url} # flowvane task {task_id}"
 
 
 def generate_kubernetes_cronjob(
@@ -564,7 +564,7 @@ def generate_kubernetes_cronjob(
         Kubernetes CronJob manifest as dict
     """
     # Sanitize name for Kubernetes (lowercase, alphanumeric, hyphens only)
-    k8s_name = f"apflow-{task_id[:8]}".lower().replace("_", "-")
+    k8s_name = f"flowvane-{task_id[:8]}".lower().replace("_", "-")
 
     return {
         "apiVersion": "batch/v1",
@@ -573,11 +573,11 @@ def generate_kubernetes_cronjob(
             "name": k8s_name,
             "namespace": namespace,
             "labels": {
-                "app": "apflow",
+                "app": "flowvane",
                 "task-id": task_id,
             },
             "annotations": {
-                "apflow.io/task-name": task_name,
+                "flowvane.io/task-name": task_name,
             },
         },
         "spec": {

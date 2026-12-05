@@ -1,4 +1,4 @@
-"""Tests for apflow app bootstrap and CLI entry points."""
+"""Tests for flowvane app bootstrap and CLI entry points."""
 
 from click.testing import CliRunner
 import tomllib
@@ -28,11 +28,11 @@ class TestCreateApp:
     def test_registry_has_task_modules(self):
         app = create_app(connection_string="sqlite:///:memory:")
         modules = list(app.registry.list())
-        assert "apflow.task.create" in modules
-        assert "apflow.task.execute" in modules
-        assert "apflow.task.list" in modules
-        assert "apflow.task.get" in modules
-        assert "apflow.task.delete" in modules
+        assert "flowvane.task.create" in modules
+        assert "flowvane.task.execute" in modules
+        assert "flowvane.task.list" in modules
+        assert "flowvane.task.get" in modules
+        assert "flowvane.task.delete" in modules
 
 
 class TestCLI:

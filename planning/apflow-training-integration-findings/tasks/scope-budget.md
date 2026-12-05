@@ -1,7 +1,7 @@
 # Scope reservations and failed usage accounting
 
 ## Goal
-APF-12: Extend BudgetManager with shared scope ledger, atomic per-attempt reservations and settlement; unknown usage holds reservation pending reconciliation; keep application quality/round decisions outside apflow.
+APF-12: Extend BudgetManager with shared scope ledger, atomic per-attempt reservations and settlement; unknown usage holds reservation pending reconciliation; keep application quality/round decisions outside flowvane.
 
 ## Files Involved
 Modify existing governance/budget.py, models.py, task_manager.py; budget tests. New boundary files require the justification in plan.md Reuse Report.
@@ -9,8 +9,8 @@ Modify existing governance/budget.py, models.py, task_manager.py; budget tests. 
 ## Steps
 1. Reuse the relevant EXTEND/REUSE utilities and EXISTING_CONFIG from plan.md; inspect callers and existing pytest fixtures before edits.
 2. Add failing regression tests for the reviewed behavior, including null/missing input, authorization and concurrency where relevant. Use EXISTING_TEST_SCAFFOLDING: SQLite fixtures, MockTransport and API/CLI clients.
-3. Run the focused tests with `PYTHONPATH=src /private/tmp/apflow-findings-deps/bin/python -m pytest <tests> -q` and record the red failure.
-4. Extend BudgetManager with shared scope ledger, atomic per-attempt reservations and settlement; unknown usage holds reservation pending reconciliation; keep application quality/round decisions outside apflow.
+3. Run the focused tests with `PYTHONPATH=src /private/tmp/flowvane-findings-deps/bin/python -m pytest <tests> -q` and record the red failure.
+4. Extend BudgetManager with shared scope ledger, atomic per-attempt reservations and settlement; unknown usage holds reservation pending reconciliation; keep application quality/round decisions outside flowvane.
 5. Run new and adjacent regression tests, refactor for clarity, then run lint/type checks. Avoid replacing working existing mechanisms or adding teaching policy.
 
 ## Acceptance Criteria

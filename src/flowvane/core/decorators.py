@@ -1,7 +1,7 @@
 """
-Unified decorators for apflow
+Unified decorators for flowvane
 
-This module provides a single entry point for all decorators used in apflow.
+This module provides a single entry point for all decorators used in flowvane.
 Similar to Flask's app decorators (@app.before_request, @app.route, etc.), this module
 provides a clean, unified API for registering hooks and extensions. Decorators are the
 recommended way to register hooks; ConfigManager is only an optional imperative path for

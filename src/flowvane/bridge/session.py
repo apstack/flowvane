@@ -41,7 +41,7 @@ class SessionBoundModule:
         from apcore import Context
 
         bound = copy.copy(context) if context is not None else Context.create()
-        identifier = getattr(self._module, "module_id", "apflow.task.unknown")
+        identifier = getattr(self._module, "module_id", "flowvane.task.unknown")
         bound.data = {**bound.data, "apflow_namespace": identifier.rsplit(".", 2)[0]}
         return bound
 

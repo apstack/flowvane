@@ -1,7 +1,7 @@
 """
 Tests for database path resolution with project-aware priority.
 
-Note: DATABASE_URL and APFLOW_DATABASE_URL take precedence over file paths.
+Note: DATABASE_URL and FLOWVANE_DATABASE_URL take precedence over file paths.
 These tests focus on the file path resolution when connection strings are not set.
 """
 
@@ -18,7 +18,7 @@ from flowvane.core.storage.factory import _get_default_db_path
 def reset_logging():
     """Reset logging configuration to ensure clean state for tests."""
     # Get the factory logger and ensure DEBUG level is not permanently set
-    factory_logger = logging.getLogger("apflow.core.storage.factory")
+    factory_logger = logging.getLogger("flowvane.core.storage.factory")
     original_level = factory_logger.level
     original_handlers = factory_logger.handlers.copy()
 
@@ -64,12 +64,12 @@ class TestDefaultDbPathPriority:
     """
 
     def test_new_project_uses_project_local_path(self, temp_project_with_pyproject, mock_home_dir):
-        """Test that new projects without existing db use project-local .data/apflow.db."""
+        """Test that new projects without existing db use project-local .data/flowvane.db."""
         with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
             with patch("pathlib.Path.home", return_value=mock_home_dir):
                 with patch.dict(os.environ, {}, clear=True):
                     result = _get_default_db_path()
-                    expected = str(temp_project_with_pyproject / ".data" / "apflow.db")
+                    expected = str(temp_project_with_pyproject / ".data" / "flowvane.db")
                     assert result == expected
 
     def test_existing_project_local_db_is_used(self, temp_project_with_pyproject, mock_home_dir):
@@ -77,7 +77,7 @@ class TestDefaultDbPathPriority:
         # Create project-local database
         data_dir = temp_project_with_pyproject / ".data"
         data_dir.mkdir()
-        project_db = data_dir / "apflow.db"
+        project_db = data_dir / "flowvane.db"
         project_db.touch()
 
         with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
@@ -91,9 +91,9 @@ class TestDefaultDbPathPriority:
     ):
         """Test backward compatibility: legacy database is used when project-local doesn't exist."""
         # Create legacy database location
-        legacy_dir = mock_home_dir / ".aiperceivable" / "data"
+        legacy_dir = mock_home_dir / ".apstack" / "data"
         legacy_dir.mkdir(parents=True)
-        legacy_db = legacy_dir / "apflow.db"
+        legacy_db = legacy_dir / "flowvane.db"
         legacy_db.touch()
 
         with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
@@ -109,12 +109,12 @@ class TestDefaultDbPathPriority:
         # Create both databases
         data_dir = temp_project_with_pyproject / ".data"
         data_dir.mkdir()
-        project_db = data_dir / "apflow.db"
+        project_db = data_dir / "flowvane.db"
         project_db.touch()
 
-        legacy_dir = mock_home_dir / ".aiperceivable" / "data"
+        legacy_dir = mock_home_dir / ".apstack" / "data"
         legacy_dir.mkdir(parents=True)
-        legacy_db = legacy_dir / "apflow.db"
+        legacy_db = legacy_dir / "flowvane.db"
         legacy_db.touch()
 
         with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
@@ -129,7 +129,7 @@ class TestDefaultDbPathPriority:
             with patch("pathlib.Path.home", return_value=mock_home_dir):
                 with patch.dict(os.environ, {}, clear=True):
                     result = _get_default_db_path()
-                    expected = str(mock_home_dir / ".aiperceivable" / "data" / "apflow.db")
+                    expected = str(mock_home_dir / ".apstack" / "data" / "flowvane.db")
                     assert result == expected
 
     def test_global_location_directory_is_created(self, temp_non_project_dir, mock_home_dir):
@@ -140,7 +140,7 @@ class TestDefaultDbPathPriority:
                     _get_default_db_path()
 
                     # Verify directory was created
-                    expected_dir = mock_home_dir / ".aiperceivable" / "data"
+                    expected_dir = mock_home_dir / ".apstack" / "data"
                     assert expected_dir.exists()
                     assert expected_dir.is_dir()
 
@@ -168,7 +168,7 @@ class TestDefaultDbPathPriority:
         # Create project-local database
         data_dir = temp_project_with_pyproject / ".data"
         data_dir.mkdir()
-        project_db = data_dir / "apflow.db"
+        project_db = data_dir / "flowvane.db"
         project_db.touch()
 
         with patch("pathlib.Path.cwd", return_value=subdir):
@@ -207,12 +207,12 @@ class TestDatabasePathLogging:
         import logging
 
         # Simulate environment pollution from previous test
-        factory_logger = logging.getLogger("apflow.core.storage.factory")
+        factory_logger = logging.getLogger("flowvane.core.storage.factory")
         # Set to WARNING level to simulate pollution
         factory_logger.setLevel(logging.WARNING)
 
         # Now verify that caplog.at_level() properly overrides this
-        with caplog.at_level(logging.DEBUG, logger="apflow.core.storage.factory"):
+        with caplog.at_level(logging.DEBUG, logger="flowvane.core.storage.factory"):
             with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
                 with patch("pathlib.Path.home", return_value=mock_home_dir):
                     with patch.dict(os.environ, {}, clear=True):
@@ -229,7 +229,7 @@ class TestDatabasePathLogging:
         """Test that debug log is emitted when using project-local path."""
         import logging
 
-        with caplog.at_level(logging.DEBUG, logger="apflow.core.storage.factory"):
+        with caplog.at_level(logging.DEBUG, logger="flowvane.core.storage.factory"):
             with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
                 with patch("pathlib.Path.home", return_value=mock_home_dir):
                     with patch.dict(os.environ, {}, clear=True):
@@ -248,12 +248,12 @@ class TestDatabasePathLogging:
         import logging
 
         # Create legacy database
-        legacy_dir = mock_home_dir / ".aiperceivable" / "data"
+        legacy_dir = mock_home_dir / ".apstack" / "data"
         legacy_dir.mkdir(parents=True)
-        legacy_db = legacy_dir / "apflow.db"
+        legacy_db = legacy_dir / "flowvane.db"
         legacy_db.touch()
 
-        with caplog.at_level(logging.DEBUG, logger="apflow.core.storage.factory"):
+        with caplog.at_level(logging.DEBUG, logger="flowvane.core.storage.factory"):
             with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
                 with patch("pathlib.Path.home", return_value=mock_home_dir):
                     with patch.dict(os.environ, {}, clear=True):
@@ -285,7 +285,7 @@ class TestDatabasePathEdgeCases:
                 with patch.dict(os.environ, {}, clear=True):
                     result = _get_default_db_path()
                     # Should work without errors
-                    assert "apflow.db" in result
+                    assert "flowvane.db" in result
 
     def test_handles_multiple_project_markers(self, tmp_path, mock_home_dir):
         """Test behavior when both pyproject.toml and .git exist."""
@@ -298,15 +298,15 @@ class TestDatabasePathEdgeCases:
             with patch("pathlib.Path.home", return_value=mock_home_dir):
                 with patch.dict(os.environ, {}, clear=True):
                     result = _get_default_db_path()
-                    expected = str(project_dir / ".data" / "apflow.db")
+                    expected = str(project_dir / ".data" / "flowvane.db")
                     assert result == expected
 
     def test_empty_env_var_is_ignored(self, temp_project_with_pyproject, mock_home_dir):
-        """Test that empty APFLOW_DB_PATH environment variable is treated as not set."""
+        """Test that empty FLOWVANE_DB_PATH environment variable is treated as not set."""
         with patch("pathlib.Path.cwd", return_value=temp_project_with_pyproject):
             with patch("pathlib.Path.home", return_value=mock_home_dir):
-                with patch.dict(os.environ, {"APFLOW_DB_PATH": ""}, clear=False):
+                with patch.dict(os.environ, {"FLOWVANE_DB_PATH": ""}, clear=False):
                     result = _get_default_db_path()
                     # Empty string is falsy, so should use default logic
-                    expected = str(temp_project_with_pyproject / ".data" / "apflow.db")
-                    assert result == expected or ".aiperceivable" in result
+                    expected = str(temp_project_with_pyproject / ".data" / "flowvane.db")
+                    assert result == expected or ".apstack" in result

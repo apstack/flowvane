@@ -1,5 +1,5 @@
 """
-Core type definitions for apflow
+Core type definitions for flowvane
 
 This module contains core data structures and types that are shared across
 different layers (execution, storage, api) to avoid circular dependencies.

@@ -298,28 +298,13 @@ class ExtensionScanner:
             >>> _file_to_module_path(path)
             "flowvane.extensions.http.rest_executor"
         """
-        parts = file_path.parts
+        parts = file_path.with_suffix("").parts
+        for index in reversed(range(len(parts) - 2)):
+            if parts[index : index + 2] == ("flowvane", "extensions"):
+                return ".".join(parts[index:])
 
-        try:
-            # Find the "flowvane" that is the Python package root (right after "src")
-            # e.g., /path/to/apflow/src/flowvane/extensions/apflow/... -> use index after "src"
-            flowvane_indices = [i for i, part in enumerate(parts) if part == "flowvane"]
-
-            if not flowvane_indices:
-                raise ValueError("No 'flowvane' in path")
-
-            # Prefer the "flowvane" immediately after "src" (standard Python layout)
-            flowvane_index = flowvane_indices[-1]
-            for idx in flowvane_indices:
-                if idx > 0 and parts[idx - 1] == "src":
-                    flowvane_index = idx
-                    break
-
-            module_parts = parts[flowvane_index:-1] + (file_path.stem,)
-            return ".".join(module_parts)
-        except ValueError:
-            logger.warning(f"Could not determine module path for {file_path}")
-            return ""
+        logger.warning(f"Could not determine module path for {file_path}")
+        return ""
 
     @classmethod
     def _detect_dependencies(cls, module_path: str) -> List[str]:
@@ -354,7 +339,7 @@ class ExtensionScanner:
         """
         Check if module has no external dependencies
 
-        Modules that only use standard library or core apflow are always available.
+        Modules that only use standard library or core flowvane are always available.
 
         Args:
             module_path: Python module path
@@ -362,7 +347,7 @@ class ExtensionScanner:
         Returns:
             True if module is always available (no external dependencies)
         """
-        always_available_categories = {"core", "stdio", "apflow", "mcp", "generate"}
+        always_available_categories = {"core", "stdio", "flowvane", "mcp", "generate"}
         parts = module_path.split(".")
 
         if "extensions" in parts:
@@ -422,9 +407,16 @@ class ExtensionScanner:
             with open(cls._cache_file, "r", encoding="utf-8") as f:
                 cache_data = json.load(f)
 
-            cls._metadata_cache = {
+            metadata = {
                 executor_id: ExecutorMetadata(**data) for executor_id, data in cache_data.items()
             }
+            # An installed package may still have cached paths from an older scanner.
+            if any(
+                executor.module_path != cls._file_to_module_path(Path(executor.file_path))
+                for executor in metadata.values()
+            ):
+                return False
+            cls._metadata_cache = metadata
 
             cls._scanned = True
             logger.debug(f"Loaded {len(cls._metadata_cache)} executors from cache")
@@ -523,7 +515,7 @@ class ExtensionScanner:
         Get all executor IDs belonging to a specific extension (by directory name)
 
         Args:
-            extension_name: Extension directory name (e.g., "http", "core", "apflow")
+            extension_name: Extension directory name (e.g., "http", "core", "flowvane")
 
         Returns:
             List of executor IDs belonging to the extension

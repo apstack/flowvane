@@ -44,7 +44,7 @@ class TestDiscoverExecutorModules:
         executor too, instead of skipping just the one broken module.
         (Review CRITICAL #10)
         """
-        metadata = SimpleNamespace(module_path="apflow.some.broken.module", class_name="Foo")
+        metadata = SimpleNamespace(module_path="flowvane.some.broken.module", class_name="Foo")
         with patch("importlib.import_module", side_effect=TypeError("bad decorator")):
             result = _create_adapter_from_metadata("broken_executor", metadata)
         assert result is None

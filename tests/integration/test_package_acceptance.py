@@ -233,22 +233,22 @@ def test_offline_wheel_installs_with_current_version_and_working_console_script(
 ) -> None:
     for build_dependency in ("build", "setuptools", "setuptools_scm", "wheel"):
         pytest.importorskip(build_dependency)
-    configuration = tmp_path / "apflow.yaml"
+    configuration = tmp_path / "flowvane.yaml"
     connection_string = f"sqlite:///{tmp_path / 'installed.db'}"
     configuration.write_text(json.dumps({"storage": {"connection_string": connection_string}}))
     environment = {
         **os.environ,
         "PIP_NO_INDEX": "1",
         "PIP_DISABLE_PIP_VERSION_CHECK": "1",
-        "APFLOW_CONFIG": str(configuration),
-        "APFLOW_STORAGE_CONNECTION_STRING": connection_string,
+        "FLOWVANE_CONFIG": str(configuration),
+        "FLOWVANE_STORAGE_CONNECTION_STRING": connection_string,
     }
     environment.pop("PYTHONPATH", None)
     wheel = build_local_wheel(tmp_path, environment)
     with ZipFile(wheel) as archive:
         members = archive.namelist()
     assert "flowvane/py.typed" in members
-    assert [name for name in members if name.startswith("apflow/")] == ["apflow/__init__.py"]
+    assert [name for name in members if name.startswith("flowvane/")] == ["flowvane/__init__.py"]
 
     installation = install_local_wheel(wheel, tmp_path, environment)
     output = run_checked(
@@ -261,26 +261,26 @@ import sys
 from importlib.metadata import version
 from importlib.util import find_spec
 
-import apflow
+import flowvane
 import flowvane
 
 assert "flowvane.core" not in sys.modules
-assert "apflow.core" not in sys.modules
-assert find_spec("apflow.core") is None
-assert apflow.__all__ == flowvane.__all__
-assert set(apflow.__all__) <= set(dir(apflow))
-from apflow import TaskManager, executor_register
+assert "flowvane.core" not in sys.modules
+assert find_spec("flowvane.core") is None
+assert flowvane.__all__ == flowvane.__all__
+assert set(flowvane.__all__) <= set(dir(flowvane))
+from flowvane import TaskManager, executor_register
 
 assert TaskManager is flowvane.TaskManager
 assert executor_register is flowvane.executor_register
 assert TaskManager.__module__.startswith("flowvane.")
-assert not any(name.startswith("apflow.") for name in sys.modules)
+assert not any(name.startswith("flowvane.") for name in sys.modules)
 print(json.dumps({
     "version": flowvane.__version__,
-    "legacy_version": apflow.__version__,
+    "legacy_version": flowvane.__version__,
     "metadata": version("flowvane"),
     "file": flowvane.__file__,
-    "legacy_file": apflow.__file__,
+    "legacy_file": flowvane.__file__,
 }))
 """,
         ],
@@ -296,7 +296,7 @@ print(json.dumps({
         [str(installation / "bin/flowvane"), "--version"], tmp_path, environment
     )
     assert expected in run_checked(
-        [str(installation / "bin/apflow"), "--version"], tmp_path, environment
+        [str(installation / "bin/flowvane"), "--version"], tmp_path, environment
     )
     assert "FlowVane" in run_checked(
         [str(installation / "bin/flowvane"), "--help"], tmp_path, environment
