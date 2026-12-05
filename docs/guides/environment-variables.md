@@ -4,7 +4,7 @@ description: Reference for FlowVane environment variables, YAML configuration, s
 
 # Environment Variables
 
-apflow can be configured entirely through environment variables. Each variable maps to a YAML config key with the `APFLOW_` prefix.
+FlowVane can be configured entirely through environment variables. Each variable maps to a YAML config key with the `APFLOW_` prefix.
 
 ## Configuration Priority
 

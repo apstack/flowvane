@@ -83,7 +83,7 @@ The `TaskModel` table name is configurable via environment variable to avoid con
 
 **Default**: `apflow_tasks`
 
-The table name uses the prefix `apflow_` (short for "apflow") to distinguish it from:
+FlowVane uses the existing `apflow_` table prefix to distinguish this table from:
 - A2A Protocol's default `tasks` table (for execution instances)
 - Other frameworks that might use `tasks` table
 
