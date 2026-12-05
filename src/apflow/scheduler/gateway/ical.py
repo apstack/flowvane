@@ -108,7 +108,7 @@ class ICalExporter:
 
     def __init__(
         self,
-        calendar_name: str = "APFlow Tasks",
+        calendar_name: str = "FlowVane Tasks",
         include_description: bool = True,
         include_url: bool = True,
         base_url: Optional[str] = None,
@@ -448,7 +448,7 @@ def generate_ical_feed_url(
     This URL can be added to calendar applications for live updates.
 
     Args:
-        base_url: Base URL of the apflow API
+        base_url: Base URL of the FlowVane API
         user_id: Optional user ID filter
         api_key: Optional API key for authentication
 

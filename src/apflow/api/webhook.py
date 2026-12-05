@@ -12,7 +12,7 @@ pure module face; it is injected via ``build_rest_app(extra_routes=...)``.
 
 Auth note: the REST surface carries no JWT today, so this endpoint is disabled
 by default and authenticates standalone via ``WebhookConfig`` (optional shared
-secret). Enable it explicitly (``apflow rest --webhook`` / ``serve --webhook``).
+secret). Enable it explicitly (``flowvane rest --webhook`` / ``serve --webhook``).
 """
 
 from __future__ import annotations

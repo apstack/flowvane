@@ -1,7 +1,7 @@
 """
-apflow API executor feature
+FlowVane API executor
 
-This feature provides capabilities to call other apflow API instances.
+This feature provides capabilities to call other FlowVane API instances.
 Useful for distributed task execution, service orchestration, and load balancing.
 """
 

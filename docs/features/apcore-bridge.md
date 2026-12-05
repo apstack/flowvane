@@ -1,5 +1,5 @@
 ---
-description: Feature specification for exposing apflow capabilities as apcore modules across MCP, A2A, CLI, and REST surfaces.
+description: Feature specification for exposing FlowVane capabilities as APCore modules across MCP, A2A, CLI, and REST surfaces.
 ---
 
 # Feature Spec: apcore Module Bridge (F-002)
@@ -13,7 +13,7 @@ description: Feature specification for exposing apflow capabilities as apcore mo
 
 ## Purpose
 
-Register apflow's capabilities as apcore Modules so that apcore-mcp, apcore-a2a, and apcore-cli expose them through the SDK protocol servers and apflow's public boundary adapters. Uses the existing AST extension scanner for zero-configuration discovery of executors.
+FlowVane registers its capabilities as APCore modules and exposes them through the unified APCore Surfaces SDK and its public protocol adapters. The AST extension scanner discovers executors automatically.
 
 ---
 
@@ -24,7 +24,7 @@ Register apflow's capabilities as apcore Modules so that apcore-mcp, apcore-a2a,
 **`src/apflow/bridge/__init__.py`**
 
 ```python
-"""apcore Module Bridge -- registers apflow capabilities as apcore Modules."""
+"""apcore Module Bridge -- registers FlowVane capabilities as apcore Modules."""
 
 from apflow.bridge.registry_setup import create_apflow_registry
 
@@ -105,7 +105,7 @@ Contains `create_apflow_registry()` function.
 
 `PublicExecutor` delegates execution, identity, ACL, and approval to apcore and
 sanitizes returned objects and stream chunks using the declared output schema
-and apflow's credential rules. `ApflowMCP` retains the SDK's configured execution
+and FlowVane's credential rules. `ApflowMCP` retains the SDK's configured execution
 pipeline and default sensitive-name masking, with exceptions for known integer
 accounting counters that have already passed schema and credential redaction.
 Declared sensitive fields and credentials remain redacted. The standalone and
@@ -208,7 +208,7 @@ curl -X POST localhost:8000/a2a/ \
 ```
 
 The returned A2A task/artifact contains the module result. An A2A task ID is a
-transport invocation ID, not an apflow Run ID. A completed `task.submit` protocol
+transport invocation ID, not a FlowVane Run ID. A completed `task.submit` protocol
 request confirms acceptance, not completion of the submitted workflow; observe
 the workflow through `run.get` / `task.get`.
 Protocol errors use their native envelopes: MCP returns `isError`, while A2A can
@@ -241,7 +241,7 @@ from apflow.app import create_app
 from apflow.bridge.protocol import ApflowMCP
 
 app = create_app()
-ApflowMCP(app.registry, name="apflow").serve(
+ApflowMCP(app.registry, name="FlowVane").serve(
     transport="streamable-http", host="127.0.0.1", port=8001
 )
 ```
@@ -250,12 +250,12 @@ For A2A, in a separate server process:
 
 ```python
 from apcore import Executor
-from apcore_a2a import serve
+from apcore_surfaces.a2a import serve
 from apflow.app import create_app
 from apflow.bridge.protocol import PublicExecutor
 
 app = create_app()
-serve(PublicExecutor(Executor.from_registry(app.registry)), name="apflow")
+serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
 ```
 
 These adapters preserve readable usage and budget integers while honoring
@@ -263,7 +263,7 @@ schema-sensitive fields and credential masking on returned objects and stream
 chunks. `ApflowMCP` wraps the executor after SDK initialization so its configured
 ACL, approval store, and middleware remain active. Configure authentication and
 authorization for your deployment; the minimal examples above do not configure
-an identity provider. Run `apflow dispatcher --db DATABASE_URL` separately for
+an identity provider. Run `flowvane dispatcher --db DATABASE_URL` separately for
 durable submissions, using the same database configuration as the embedded app.
 
 ---
@@ -347,7 +347,7 @@ def _create_adapter_from_metadata(
 
 ```python
 class TaskCreateModule:
-    description: str = "Create a new task in the apflow task engine."
+    description: str = "Create a new task in the FlowVane task engine."
     input_schema: Dict[str, Any]   # JSON Schema with: name (required), inputs, params,
                                     # parent_id, priority (0-3), dependencies, token_budget,
                                     # cost_policy, max_attempts (1-100), backoff_strategy
@@ -371,7 +371,7 @@ class TaskCreateModule:
 
 ```python
 class TaskExecuteModule:
-    description: str = "Execute an existing task in the apflow task engine."
+    description: str = "Execute an existing task in the FlowVane task engine."
     input_schema: Dict[str, Any]   # {task_id: required, minLength: 1}
     output_schema: Dict[str, Any]  # {task_id, status, result, token_usage}
 
@@ -392,7 +392,7 @@ class TaskExecuteModule:
 
 ```python
 class TaskListModule:
-    description: str = "List tasks from the apflow task engine with optional filtering."
+    description: str = "List tasks from the FlowVane task engine with optional filtering."
     input_schema: Dict[str, Any]   # {status: enum, user_id, limit: 1-1000 default 50, offset: >=0}
     output_schema: Dict[str, Any]  # {tasks: array, total: int}
 
@@ -436,7 +436,7 @@ class TaskGetModule:
 
 ```python
 class TaskDeleteModule:
-    description: str = "Delete a task from the apflow task engine."
+    description: str = "Delete a task from the FlowVane task engine."
     input_schema: Dict[str, Any]   # {task_id: required, minLength: 1}
     output_schema: Dict[str, Any]  # {task_id, deleted: bool}
 
@@ -463,7 +463,7 @@ def create_apflow_registry(
     task_repository: Any,
     namespace: str = "apflow",  # Non-empty, default "apflow"
 ) -> Registry:
-    """Create and populate an apcore Registry with all apflow modules.
+    """Create and populate an apcore Registry with all FlowVane modules.
     Logic:
     1. Create APCore() client.
     2. Access client.registry (APCore provides registry directly, no create_registry() needed).
@@ -652,7 +652,7 @@ async def test_registry_custom_namespace():
 
 1. `ApflowMCP` exposes registered modules using the MCP SDK; real MCP requests verify discovery, structured output, accounting counters, schema-sensitive fields, and credential redaction.
 2. A2A exposes the same registry through `PublicExecutor`; real JSON-RPC requests verify discovery, Run retries, durable submission, budget settlement, usage acknowledgement, and per-chunk redaction.
-3. `apcore-cli` generates commands for registered modules; real task create/get/list commands verify omitted defaults and JSON payload nulls.
+3. The APCore Surfaces CLI generates commands for registered modules; real task create/get/list commands verify omitted defaults and JSON payload nulls.
 4. Each module has valid JSON Schema for inputs and outputs (input_schema and output_schema are non-empty dicts with "type" key).
 5. Module registration is automatic: adding a new `@executor_register` decorated class causes it to appear in the registry without any code changes to the bridge.
 6. All built-in executor modules are registered: rest, send_email, aggregate_results, apflow_api (4 executors).

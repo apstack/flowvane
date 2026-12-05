@@ -1,10 +1,10 @@
 ---
-description: Current guide to apflow feature specifications, capability groups, and recommended reading paths.
+description: Current guide to FlowVane feature specifications, capability groups, and recommended reading paths.
 ---
 
 # Feature Specifications
 
-This section contains implementation-oriented feature specifications for apflow.
+This section contains implementation-oriented feature specifications for FlowVane.
 They explain why major capabilities exist, which modules they touch, and which
 tests cover important behavior.
 
@@ -16,7 +16,7 @@ documentation, start with [Task Orchestration](../guides/task-orchestration.md),
 
 ### Protocol Exposure
 
-apflow capabilities are registered once in the apcore Registry and exposed through
+FlowVane capabilities are registered once in the apcore Registry and exposed through
 multiple protocol faces:
 
 - [apcore Bridge](apcore-bridge.md) describes module registration and protocol reuse.
@@ -26,7 +26,7 @@ multiple protocol faces:
 - [REST / HTTP API](rest-api.md) describes the registry-driven REST/OpenAPI surface,
   unified server, streaming, auth, webhook trigger, and scheduler integration.
 - [Function Executor](function-executor.md) describes the decorator path for turning
-  Python functions into executable apflow modules.
+  Python functions into executable FlowVane modules.
 
 ### Orchestration and Scheduling
 

@@ -1,7 +1,7 @@
 """
 Task management modules for apcore registration.
 
-These duck-typed modules expose apflow's core task CRUD operations
+These duck-typed modules expose FlowVane's task CRUD operations
 so they appear as tools in MCP, skills in A2A, and commands in CLI.
 
 Note: Repository methods are async (AsyncSession). All execute() methods
@@ -193,9 +193,9 @@ _TASK_LIST_INPUT = {
 
 
 class TaskCreateModule:
-    """Create a new task in the apflow task engine."""
+    """Create a new task in the FlowVane task engine."""
 
-    description = "Create a new task in the apflow task engine."
+    description = "Create a new task in the FlowVane task engine."
     annotations = ModuleAnnotations()
 
     def __init__(self, task_creator: Any, task_repository: Any) -> None:
@@ -276,14 +276,14 @@ class TaskCreateModule:
 
 
 class TaskExecuteModule:
-    """Execute an existing task (and its tree) in the apflow task engine.
+    """Execute an existing task (and its tree) in the FlowVane task engine.
 
     A streaming module: ``stream()`` relays the engine's progress events
     (task_start / progress / task_completed / final) as they occur, then a
     terminal ``result`` event; ``execute()`` is the non-streaming equivalent.
     """
 
-    description = "Execute an existing task in the apflow task engine."
+    description = "Execute an existing task in the FlowVane task engine."
     annotations = ModuleAnnotations(destructive=True, requires_approval=True, streaming=True)
 
     def __init__(self, task_manager: Any) -> None:
@@ -393,9 +393,9 @@ class TaskExecuteModule:
 
 
 class TaskListModule:
-    """List tasks from the apflow task engine with optional filtering."""
+    """List tasks from the FlowVane task engine with optional filtering."""
 
-    description = "List tasks from the apflow task engine with optional filtering."
+    description = "List tasks from the FlowVane task engine with optional filtering."
     annotations = ModuleAnnotations(readonly=True, idempotent=True, paginated=True)
 
     def __init__(self, task_repository: Any) -> None:
@@ -498,9 +498,9 @@ class TaskGetModule:
 
 
 class TaskDeleteModule:
-    """Delete a task from the apflow task engine."""
+    """Delete a task from the FlowVane task engine."""
 
-    description = "Delete a task from the apflow task engine."
+    description = "Delete a task from the FlowVane task engine."
     annotations = ModuleAnnotations(destructive=True, requires_approval=True)
 
     def __init__(self, task_repository: Any) -> None:

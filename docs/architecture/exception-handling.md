@@ -1,12 +1,12 @@
 ---
-description: Exception-handling architecture for apflow task execution, logging, and failure propagation.
+description: Exception-handling architecture for FlowVane task execution, logging, and failure propagation.
 ---
 
 # Exception Handling Standards
 
 ## Overview
 
-This document defines the exception handling standards for apflow.
+This document defines the exception handling standards for FlowVane.
 
 ## Exception Hierarchy
 

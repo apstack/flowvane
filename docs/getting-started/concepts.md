@@ -1,12 +1,14 @@
 ---
-description: Core concepts for apflow tasks, task trees, dependencies, executors, AI-perceivable modules, and creation modes.
+description: Core concepts for FlowVane tasks, task trees, dependencies, executors, AI-perceivable modules, and creation modes.
 ---
 
 # Core Concepts
 
-## What is apflow?
+<a id="what-is-apflow"></a>
 
-apflow is an **AI-Perceivable Distributed Orchestration** engine. It coordinates complex multi-step workflows — and every capability is automatically discoverable by AI agents through MCP/A2A/CLI.
+## What is FlowVane?
+
+FlowVane coordinates multi-step workflows and exposes orchestration capabilities through MCP, A2A, and CLI.
 
 ## Tasks
 
@@ -70,7 +72,7 @@ Every capability (create, execute, copy, cancel, etc.) is registered as an **apc
 - **A2A** — Services invoke via HTTP
 - **CLI** — Humans operate from terminal
 
-This is what makes apflow "AI-Perceivable" — the orchestration engine is transparent to AI agents.
+AI agents use the same module contracts to discover and invoke FlowVane capabilities.
 
 ## Five Creation Modes
 

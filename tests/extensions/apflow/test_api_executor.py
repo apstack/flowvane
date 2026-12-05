@@ -13,6 +13,10 @@ from apflow.extensions.apflow.api_executor import ApFlowApiExecutor
 class TestApFlowApiExecutor:
     """Test ApFlowApiExecutor functionality"""
 
+    def test_discovery_presents_flowvane_with_the_existing_executor_id(self) -> None:
+        assert ApFlowApiExecutor.id == "apflow_api_executor"
+        assert ApFlowApiExecutor.name == "FlowVane API Executor"
+
     @pytest.fixture(autouse=True)
     def _mock_dns_resolution(self):
         """Mock DNS resolution to return a public IP for test URLs.

@@ -363,10 +363,10 @@ def _load_custom_task_model() -> None:
 
 def initialize_extensions() -> None:
     """
-    Initialize apflow extensions intelligently
+    Initialize FlowVane extensions
 
     """
-    logger.info("Initializing apflow extensions...")
+    logger.info("Initializing FlowVane extensions...")
 
     _load_all_extensions()
     # Load custom TaskModel

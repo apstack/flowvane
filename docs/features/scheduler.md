@@ -1,5 +1,5 @@
 ---
-description: Feature specification for the built-in apflow scheduler, schedule modules, webhook triggers, and run history.
+description: Feature specification for the built-in FlowVane scheduler, schedule modules, webhook triggers, and run history.
 ---
 
 # Feature Spec: Built-in Scheduler (F-013)
@@ -13,7 +13,7 @@ description: Feature specification for the built-in apflow scheduler, schedule m
 
 ## Overview
 
-apflow's built-in scheduler polls the database for scheduled tasks that are due and fires
+FlowVane's built-in scheduler polls the database for scheduled tasks that are due and fires
 them via direct database access, using asyncio for lightweight single-node scheduling
 without external dependencies.
 
@@ -262,7 +262,7 @@ ORDER BY created_at DESC;
 ```
 
 `TaskRepository.list_scheduled_runs(task_id, limit, offset)` wraps this query, exposed as
-the [`schedule.history`](#schedulehistory) module (and therefore as `apflow schedule
+the [`schedule.history`](#schedulehistory) module (and therefore as `flowvane schedule
 history`, plus REST/MCP/A2A). Each row carries that fire's `result`, `status`, `error`,
 and `token_usage`.
 

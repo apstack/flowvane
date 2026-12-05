@@ -1,5 +1,5 @@
 ---
-description: Feature specification for token budgets, cost policies, model downgrade chains, and usage reporting in apflow.
+description: Feature specification for token budgets, cost policies, model downgrade chains, and usage reporting in FlowVane.
 ---
 
 # Feature Spec: Cost Governance (F-004)
@@ -362,7 +362,7 @@ flowvane usage events --after-index 0 --limit 100
 flowvane usage ack --event-id EVENT_ID
 
 # Trusted local operator: reconcile a reservation with a confirmed provider receipt.
-APCORE_CLI_AUTO_APPROVE=1 apflow budget reconcile --scope experiment-1 \
+APCORE_CLI_AUTO_APPROVE=1 flowvane budget reconcile --scope experiment-1 \
   --reservation-id INVOCATION_ID --actual-tokens 120 \
   --evidence-ref receipt:provider-operation-1
 ```
@@ -413,11 +413,11 @@ may contain signed token deltas and must be processed as events, not as fresh
 positive-only charges. Imported legacy baseline events are excluded from this
 delivery feed.
 
-apflow stores consumption facts and token-budget balances. The consuming
+FlowVane stores consumption facts and token-budget balances. The consuming
 application owns prices, credits, monetary transactions, refunds, and wallets;
 these commands do not start a billing consumer or wallet service.
 
-The same operations are available as MCP tools and A2A skills. Use apflow's
+The same operations are available as MCP tools and A2A skills. Use FlowVane's
 protocol entry points to preserve token counters while redacting credentials.
 A2A exact integer inputs are normalized at the bridge boundary; larger accounting
 values need a transport that preserves integers. See

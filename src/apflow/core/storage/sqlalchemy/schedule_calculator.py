@@ -192,7 +192,7 @@ class ScheduleCalculator:
         except ImportError:
             raise ImportError(
                 "croniter package is required for cron scheduling. "
-                "Install it with: pip install apflow[scheduling]"
+                "Install it with: pip install 'flowvane[scheduling]'"
             )
         except (ValueError, KeyError) as e:
             raise ValueError(f"Invalid cron expression: {expression}. Error: {e}")

@@ -1,7 +1,7 @@
 """
-apflow API Executor for calling other apflow instances
+FlowVane API Executor for calling other FlowVane instances
 
-This executor allows tasks to call other apflow API services
+This executor allows tasks to call other FlowVane API services
 for distributed execution, service orchestration, and load balancing.
 
 Production-Grade Polling Implementation:
@@ -82,7 +82,7 @@ class ApFlowApiInputSchema(BaseModel):
         }
     )
     base_url: Optional[str] = Field(
-        default=None, description="apflow API base URL, or the connection profile base URL"
+        default=None, description="FlowVane API base URL, or the connection profile base URL"
     )
     connection_profile: Optional[str] = Field(
         default=None, description="Service-owned connection profile"
@@ -140,7 +140,7 @@ class ApFlowApiOutputSchema(BaseModel):
     response: Optional[str] = Field(
         default=None, description="Raw HTTP response text (optional, only present for HTTP errors)"
     )
-    base_url: str = Field(description="The apflow API base URL that was called")
+    base_url: str = Field(description="The FlowVane API base URL that was called")
     method: str = Field(description="The API method that was called")
     task_id: Optional[str] = Field(
         default=None, description="Task ID (only present when waiting for task completion)"
@@ -173,7 +173,7 @@ class ApFlowApiOutputSchema(BaseModel):
 @executor_register()
 class ApFlowApiExecutor(BaseTask):
     """
-    Executor for calling other apflow API instances
+    Executor for calling other FlowVane API instances
 
     Supports all task management methods (tasks.execute, tasks.create, tasks.get, etc.)
     with authentication and polling-based result retrieval (use_streaming is not
@@ -195,11 +195,11 @@ class ApFlowApiExecutor(BaseTask):
     """
 
     id = "apflow_api_executor"
-    name = "apflow API Executor"
-    description = "Call other apflow API instances for distributed execution"
+    name = "FlowVane API Executor"
+    description = "Call other FlowVane API instances for distributed execution"
     tags = ["apflow", "api", "distributed", "orchestration"]
     examples = [
-        "Call remote apflow instance",
+        "Call remote FlowVane instance",
         "Distributed task execution",
         "Service orchestration across instances",
     ]
@@ -226,7 +226,7 @@ class ApFlowApiExecutor(BaseTask):
         outcome: Dict[str, Any] = {"result": redact_public_data(response)}
         if response.get("success") is False:
             outcome["error"] = str(
-                redact_public_data(response.get("error") or "Remote apflow call failed")
+                redact_public_data(response.get("error") or "Remote FlowVane call failed")
             )
             if error_info is not None:
                 outcome["error_info"] = redact_error_info(error_info)
@@ -234,11 +234,11 @@ class ApFlowApiExecutor(BaseTask):
 
     async def _execute_remote(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Execute an apflow API call
+        Execute a FlowVane API call
 
         Args:
             inputs: Dictionary containing:
-                - base_url: apflow API base URL (e.g., "http://localhost:8000") (required)
+                - base_url: FlowVane API base URL (e.g., "http://localhost:8000") (required)
                 - method: API method name (e.g., "tasks.execute", "tasks.create") (required)
                 - params: Method parameters dict (required)
                 - auth_token: Optional JWT token for authentication
@@ -291,7 +291,7 @@ class ApFlowApiExecutor(BaseTask):
             module_id = f"apflow.{method}"
         api_url = f"{base_url.rstrip('/')}/modules/{quote(module_id, safe='.')}"
 
-        logger.info("Calling apflow API %s on %s", method, redact_public_data(base_url))
+        logger.info("Calling FlowVane API %s on %s", method, redact_public_data(base_url))
 
         try:
             # base_url is task-supplied; without this check a task could target
@@ -305,7 +305,7 @@ class ApFlowApiExecutor(BaseTask):
             async with httpx.AsyncClient(timeout=timeout) as client:
                 # Check for cancellation before making request
                 if self.cancellation_checker and self.cancellation_checker():
-                    logger.info("apflow API call cancelled before execution")
+                    logger.info("FlowVane API call cancelled before execution")
                     return {
                         "success": False,
                         "error": "Call was cancelled",
@@ -317,7 +317,7 @@ class ApFlowApiExecutor(BaseTask):
 
                 # Check for cancellation after request
                 if self.cancellation_checker and self.cancellation_checker():
-                    logger.info("apflow API call cancelled after request")
+                    logger.info("FlowVane API call cancelled after request")
                     return {
                         "success": False,
                         "error": "Call was cancelled",
@@ -328,7 +328,7 @@ class ApFlowApiExecutor(BaseTask):
 
                 # Parse response
                 if response.status_code != 200:
-                    logger.error(f"apflow API returned status {response.status_code}")
+                    logger.error(f"FlowVane API returned status {response.status_code}")
                     failure: Dict[str, Any] = {
                         "success": False,
                         "error": f"API returned status {response.status_code}",
@@ -395,7 +395,7 @@ class ApFlowApiExecutor(BaseTask):
                 }
 
         except httpx.TimeoutException as error:
-            logger.error(f"apflow API call timeout after {timeout} seconds: {base_url}")
+            logger.error(f"FlowVane API call timeout after {timeout} seconds: {base_url}")
             return {
                 "success": False,
                 "error": f"Request timeout after {timeout} seconds",
@@ -404,7 +404,7 @@ class ApFlowApiExecutor(BaseTask):
                 "error_info": self._remote_transport_error(error, replay_safe),
             }
         except httpx.RequestError as e:
-            logger.error("apflow API request error: %s", type(e).__name__)
+            logger.error("FlowVane API request error: %s", type(e).__name__)
             return {
                 "success": False,
                 "error": f"Request error: {type(e).__name__}",
@@ -413,7 +413,7 @@ class ApFlowApiExecutor(BaseTask):
                 "error_info": self._remote_transport_error(e, replay_safe),
             }
         except Exception as e:
-            logger.error("Unexpected error calling apflow API: %s", type(e).__name__)
+            logger.error("Unexpected error calling FlowVane API: %s", type(e).__name__)
             return {
                 "success": False,
                 "error": str(redact_public_data(str(e))),

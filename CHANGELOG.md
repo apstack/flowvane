@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.25.0] - 2026-12-05
+
+### Changed
+
+- Use FlowVane as the product name and `flowvane` as the distribution and
+  primary command. Keep `import apflow`, the `apflow` command alias,
+  `APFLOW_*` settings, module IDs, and stored database identifiers.
+- Use APCore Surfaces for MCP, A2A, and CLI integration. The lockfile pins
+  APCore `0.34.1` and APCore Surfaces `0.1.0`.
+- Show the FlowVane name in service metadata, executor discovery, the default
+  calendar display name, and product documentation.
+
 ## [0.24.3] - 2026-11-23
 
 ### Changed

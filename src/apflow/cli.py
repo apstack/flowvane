@@ -81,8 +81,7 @@ def _build_module_subgroups(module_group: Any) -> list[click.Group]:
     """Extract management module commands into top-level Click groups.
 
     Transforms flat dot-namespaced names (task.create, schedule.set) into
-    proper subgroups so users invoke `apflow task create` instead of
-    `apflow apflow task.create`.
+    subgroups such as `flowvane task create`.
 
     Works with apcore-cli's _LazyGroup, which exposes commands via
     list_commands()/get_command() rather than a pre-populated .commands dict.
@@ -134,7 +133,7 @@ def _build_cli() -> click.Group:
         description="FlowVane — AI-Perceivable Distributed Orchestration",
     )
 
-    # Register apflow-specific commands
+    # Register FlowVane service commands.
     cli.add_command(serve)
     cli.add_command(mcp)
     cli.add_command(rest)
@@ -143,13 +142,13 @@ def _build_cli() -> click.Group:
     cli.add_command(scheduler)
     cli.add_command(dispatcher)
 
-    # Promote management modules into top-level groups (apflow run retry, etc.).
+    # Promote management modules into groups such as flowvane run retry.
     # apcore-cli returns a _LazyGroup (not a plain click.Group), so we resolve it
     # via get_command() rather than accessing .commands directly.
     # get_command() also triggers _build_group_map() and caches the lazy group in
     # _group_cache["apflow"], so we can safely remove "apflow" from _group_map
     # to suppress the redundant module group in --help output.
-    # The group remains fully accessible as `apflow apflow <cmd>` via the cache.
+    # The group remains accessible as `flowvane apflow <cmd>` via the cache.
     module_grp = cli.get_command(click.Context(cli), "apflow")
     if module_grp is not None:
         for grp in _build_module_subgroups(module_grp):
@@ -254,7 +253,7 @@ def serve(
     if scheduler and not all_protocols:
         raise click.ClickException(
             "--scheduler needs the unified server's event loop; use `serve --all --scheduler` "
-            "(or run the standalone `apflow scheduler` process)."
+            "(or run the standalone `flowvane scheduler` process)."
         )
 
     # The plain A2A path (apcore-a2a's blocking serve) mounts no webhook route, so
@@ -330,7 +329,7 @@ def serve(
         port=port,
         name=name,
         version=__version__,
-        description="apflow AI-Perceivable Distributed Orchestration",
+        description="FlowVane AI-Perceivable Distributed Orchestration",
         url=f"http://{host}:{port}",
         explorer=explorer,
         metrics=metrics,

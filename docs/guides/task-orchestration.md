@@ -1,5 +1,5 @@
 ---
-description: Guide to apflow task orchestration patterns, workflow reuse, custom executors, dependencies, and distributed execution.
+description: Guide to FlowVane task orchestration patterns, workflow reuse, custom executors, dependencies, and distributed execution.
 ---
 
 # Task Orchestration Guide

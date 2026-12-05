@@ -792,7 +792,7 @@ class TestICalExporter:
     def test_init_defaults(self):
         """Test exporter initialization with defaults"""
         exporter = ICalExporter()
-        assert exporter.calendar_name == "APFlow Tasks"
+        assert exporter.calendar_name == "FlowVane Tasks"
         assert exporter.include_description is True
         assert exporter.default_duration_minutes == 30
 

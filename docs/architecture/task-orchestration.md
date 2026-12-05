@@ -1,12 +1,12 @@
 ---
-description: Architecture of apflow task orchestration, including structure trees, execution DAGs, reuse modes, and scheduling history.
+description: Architecture of FlowVane task orchestration, including structure trees, execution DAGs, reuse modes, and scheduling history.
 ---
 
 # Task Orchestration Architecture
 
 ## The Dual Model: Structure Tree + Execution DAG
 
-apflow uses two independent, complementary mechanisms to organize and execute tasks. This is not a compromise — it is the correct design for an orchestration engine that supports creation, execution, reuse, and archival of workflows.
+FlowVane uses two independent, complementary mechanisms to organize and execute tasks. This is not a compromise — it is the correct design for an orchestration engine that supports creation, execution, reuse, and archival of workflows.
 
 ```
 parent_id    → Structure Tree (who belongs to whom)
@@ -28,7 +28,7 @@ You don't throw away the assembly diagram just because
 you have a wiring diagram. They serve different purposes.
 ```
 
-In apflow:
+In FlowVane:
 
 | Mechanism | Field | Purpose | Supports |
 |-----------|-------|---------|----------|
@@ -235,7 +235,7 @@ without a Run, invocation history, or usage events.
 even below the cursor, because sequence allocation can precede another transaction's
 commit. `next_index` never moves backward. Delivery is at least once: the billing
 owner must persist and deduplicate by event ID in the same transaction as its wallet
-entry before acknowledging. apflow maintains consumption and budget accounting;
+entry before acknowledging. FlowVane maintains consumption and budget accounting;
 the billing owner maintains monetary transactions. Imported legacy baseline facts
 remain available to usage reporting and are excluded from new billing delivery.
 Migration 007 adds the new tables and nullable lineage without resetting old tasks.
@@ -267,7 +267,7 @@ TaskManager uses **both** priority and dependencies to determine execution order
 
 ### Execution Order: Roots First, Fruit Last (Like a Real Tree)
 
-apflow's task tree follows the natural growth of a plant — not an organizational chart:
+FlowVane's task tree follows the natural growth of a plant — not an organizational chart:
 
 ```
   🍎 Fruit (root task)     ← Last to ripen: aggregates results
@@ -283,7 +283,7 @@ apflow's task tree follows the natural growth of a plant — not an organization
     B   C (priority=1)     ← Roots: execute first, gather raw data
 ```
 
-This is the **botanical model** of a tree: roots absorb nutrients first → nutrients flow upward through the trunk → fruit ripens last. In apflow: leaf tasks (data fetching) execute first → results propagate upward → the root task (aggregation/output) executes last.
+This is the **botanical model** of a tree: roots absorb nutrients first → nutrients flow upward through the trunk → fruit ripens last. In FlowVane: leaf tasks (data fetching) execute first → results propagate upward → the root task (aggregation/output) executes last.
 
 The tree also serves as an **organizational model**: `parent_id` defines which tasks belong together as a group — enabling copy, link, archive, and mixed operations on entire subtrees.
 
@@ -472,15 +472,15 @@ Nutrients flow upward: roots absorb → trunk transports → fruit ripens.
 Results flow upward:   leaf tasks execute → results propagate → root aggregates.
 ```
 
-apflow's tree is a **botanical tree**, not an org chart. The "root" task in the data model is the **fruit** in the botanical model — it ripens last because it depends on everything below it.
+FlowVane's tree is a **botanical tree**, not an org chart. The "root" task in the data model is the **fruit** in the botanical model — it ripens last because it depends on everything below it.
 
 ### The Tesla Analogy (System Design)
 
 ```
-Tesla's physical assembly   = apflow's structure tree (parent_id)
+Tesla's physical assembly   = FlowVane's structure tree (parent_id)
   Which parts belong to which system, how to copy/replace a module.
 
-Tesla's CAN bus wiring      = apflow's execution DAG (dependencies)
+Tesla's CAN bus wiring      = FlowVane's execution DAG (dependencies)
   Signal flow, execution timing, which systems communicate.
 
 Tesla's FSD                 = AI agents (Claude, Gemini, any)
@@ -490,4 +490,4 @@ Tesla's CAN protocol        = apcore (Module Standard)
   Makes every system perceivable and controllable by FSD.
 ```
 
-apflow doesn't build FSD. It builds the best car that FSD can drive.
+FlowVane gives AI agents a task orchestration engine they can control.

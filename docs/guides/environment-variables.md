@@ -1,5 +1,5 @@
 ---
-description: Reference for apflow environment variables, YAML configuration, storage settings, authentication, governance, and distributed runtime options.
+description: Reference for FlowVane environment variables, YAML configuration, storage settings, authentication, governance, and distributed runtime options.
 ---
 
 # Environment Variables

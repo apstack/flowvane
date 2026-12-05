@@ -317,7 +317,7 @@ async def test_migration_003_sqlite():
 
 ## Acceptance Criteria
 
-1. `pip install apflow` does not install `duckdb-engine`.
+1. The `flowvane` distribution omits `duckdb-engine`.
 2. `create_session()` defaults to SQLite and works without any configuration.
 3. `create_session(dialect="sqlite", connection_string="sqlite:///:memory:")` works for testing.
 4. `create_session(dialect="sqlite", connection_string="sqlite:///apflow.db")` creates a file-based DB with WAL mode.

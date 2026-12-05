@@ -1,5 +1,5 @@
 ---
-description: Feature specification for the registry-driven REST and OpenAPI surface over apflow modules.
+description: Feature specification for the registry-driven REST and OpenAPI surface over FlowVane modules.
 ---
 
 # Feature Spec: REST / HTTP API (F-012)
@@ -13,10 +13,10 @@ description: Feature specification for the registry-driven REST and OpenAPI surf
 
 ## Purpose
 
-Give apflow a plain REST/HTTP face over the apcore Registry — the missing sibling of
+Give FlowVane a REST/HTTP interface over the apcore Registry — the missing sibling of
 `apcore-mcp` and `apcore-a2a`. apcore already exposes the Registry over MCP, A2A, and the
 CLI; this feature adds REST/JSON + OpenAPI so conventional HTTP clients (and an
-auto-generated typed frontend client) can drive apflow without speaking a protocol.
+auto-generated typed frontend client) can drive FlowVane without speaking a protocol.
 
 A capability is registered **once** in the bridge Registry and is then reachable over REST,
 MCP, A2A, and the CLI simultaneously. The adapter is intentionally registry-driven, so new
@@ -155,7 +155,7 @@ survive a disconnected client:
    history, and dispatch state. Queries never start work.
 
 REST and the unified server run a dispatcher during their application lifespan.
-For standalone MCP, A2A, or CLI submission, run `apflow dispatcher --db <url>`
+For standalone MCP, A2A, or CLI submission, run `flowvane dispatcher --db <url>`
 against the same database. Unsubmitted `pending` rows remain drafts for the
 dispatcher. A dispatcher executes the complete tree and its dependency DAG.
 Each operation uses a fresh session bound to the application's selected engine.
@@ -200,9 +200,9 @@ curl -X POST localhost:8080/modules/apflow.task.submit \
 ```
 
 The equivalent local CLI commands are `flowvane run get`, `flowvane run retry`, and
-`apflow task submit`. Module commands use the local configured database; they do
+`flowvane task submit`. Module commands use the local configured database; they do
 not send these HTTP requests. Set `APFLOW_DATABASE_URL` to the same database and
-run `apflow dispatcher --db <url>` when no REST dispatcher is running.
+run `flowvane dispatcher --db <url>` when no REST dispatcher is running.
 
 Cancellation records intent and signals the actual execution runtime. It may
 remain `cancelling` while the executor is still stopping; a late result cannot
@@ -341,7 +341,7 @@ on an invalid expression) and distinguishes a missing task from an operation fai
 ### Triggering due tasks
 
 Setting a schedule does not by itself run anything — something must poll for due tasks and
-execute them. apflow offers two complementary triggers, both executing **in-process against
+execute them. FlowVane offers two complementary triggers, both executing **in-process against
 the database** (the built-in scheduler has no API/RPC mode):
 
 - **Pull (built-in scheduler):** one poll loop calls `get_due_scheduled_tasks`, executes each

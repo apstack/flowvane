@@ -1,5 +1,5 @@
 ---
-description: Feature specification for registering Python functions as apflow executors with schemas and metadata.
+description: Feature specification for registering Python functions as FlowVane executors with schemas and metadata.
 ---
 
 # Feature Spec: Function Executor

@@ -1,7 +1,7 @@
 """
 Scheduling modules for apcore registration.
 
-Expose apflow's task-scheduling lifecycle as duck-typed apcore modules so they
+Expose FlowVane's task-scheduling lifecycle as duck-typed apcore modules so they
 appear as REST endpoints, MCP tools, A2A skills, and CLI commands:
 
     schedule.set          -> configure a task's schedule + compute next run
@@ -12,7 +12,7 @@ appear as REST endpoints, MCP tools, A2A skills, and CLI commands:
     schedule.export_ical  -> export scheduled tasks as an iCalendar feed
 
 The long-running scheduler daemon (start/stop/pause) is intentionally NOT a
-module — it is a lifecycle process (run it via ``apflow scheduler``), not a
+module — it is a lifecycle process (run it via ``flowvane scheduler``), not a
 stateless request/response call. Listing configured schedules already exists
 as the ``task.scheduled`` module.
 
@@ -292,7 +292,7 @@ class ScheduleTriggerModule:
 
     This is the registry-native form of the inbound webhook: external schedulers
     (cron, Kubernetes CronJob, Temporal, ...) call it to push-trigger a task,
-    complementing the built-in ``apflow scheduler`` poll loop's pull model. It
+    complementing the built-in ``flowvane scheduler`` poll loop's pull model. It
     reuses ``WebhookGateway``, which marks the task running, executes its tree,
     and advances the next run — atomically on the server side.
     """

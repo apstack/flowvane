@@ -15,7 +15,7 @@ Tesla = Traditional car systems (brakes, steering, battery management)
         The braking system doesn't need to be "smart."
         But it must be perceivable and controllable by FSD.
 
-apflow = Traditional orchestration (dependency graphs, priority scheduling,
+FlowVane = Traditional orchestration (dependency graphs, priority scheduling,
          distributed coordination)
         + apcore (makes every capability AI-perceivable)
 
@@ -23,11 +23,13 @@ apflow = Traditional orchestration (dependency graphs, priority scheduling,
         But it must be perceivable and invocable by AI agents.
 ```
 
-**Tesla doesn't build a competitor to FSD — it builds the best car that FSD can control. apflow doesn't build AI agents — it builds the best orchestration engine that AI agents can invoke.**
+FlowVane gives AI agents an orchestration engine they can discover and invoke.
 
-## What apflow IS and IS NOT
+<a id="what-apflow-is-and-is-not"></a>
 
-| apflow IS | apflow IS NOT |
+## FlowVane product scope
+
+| FlowVane capabilities | Scope boundaries |
 |---|---|
 | A distributed orchestration engine | An AI agent framework |
 | AI-perceivable via apcore | An AI/LLM product |
@@ -91,7 +93,7 @@ approval policy through `build_rest_app(registry, approval_handler=handler)`.
 
 ### Task Orchestration (Dual Model: Structure Tree + Execution DAG)
 
-apflow uses a **dual model** — structure tree (`parent_id`) for organization and execution DAG (`dependencies`) for ordering. This is not redundancy; each serves different operations:
+FlowVane uses a **dual model**. The structure tree (`parent_id`) organizes tasks, and the execution DAG (`dependencies`) determines execution order.
 
 ```
 parent_id    → Structure: copy, link, archive, progress aggregation
@@ -165,11 +167,11 @@ AI Agents / Services / Humans
     ↓ discover & invoke
     ↓
 ┌──────────────────────────────────────────────┐
-│  apflow — AI-Perceivable Distributed         │
+│  FlowVane — AI-Perceivable Distributed       │
 │           Orchestration Engine                │
 │                                              │
-│  ┌── Protocol Exposure (apcore) ───────────┐ │
-│  │ apcore-mcp · apcore-a2a · apcore-cli    │ │
+│  ┌── Protocol Exposure (APCore Surfaces) ──┐ │
+│  │ MCP · A2A · CLI                         │ │
 │  │              ↕                          │ │
 │  │       apcore Registry (Modules)         │ │
 │  └──────────────┬──────────────────────────┘ │
@@ -191,7 +193,7 @@ AI Agents / Services / Humans
 └──────────────────────────────────────────────┘
 ```
 
-apcore is not a separate layer — it's embedded inside apflow as the mechanism that makes orchestration capabilities AI-perceivable (like a CAN bus makes car systems perceivable to FSD).
+FlowVane embeds APCore so that AI agents can discover and invoke orchestration capabilities.
 
 ## Built-in Executors
 
@@ -236,6 +238,6 @@ Apache-2.0
 
 ## Links
 
-- **Website**: [aiperceivable.com](https://aiperceivable.com)
+- **Documentation**: [FlowVane](https://apflow.apstack.org/)
 - **GitHub**: [apstack/flowvane](https://github.com/apstack/flowvane)
 - **Previous releases**: [apflow on PyPI](https://pypi.org/project/apflow/)

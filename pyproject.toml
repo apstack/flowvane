@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flowvane"
-version = "0.24.3"
-description = "AI-Perceivable Distributed Orchestration"
+version = "0.25.0"
+description = "FlowVane — AI-Perceivable Distributed Orchestration"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [
@@ -123,5 +123,5 @@ base_package = "apflow"
 src_dir = "src"
 
 [project.urls]
-Homepage = "https://aiperceivable.com"
+Homepage = "https://apflow.apstack.org/"
 Source = "https://github.com/apstack/flowvane"

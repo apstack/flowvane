@@ -114,7 +114,7 @@ class BaseScheduler(ABC):
     Implementations:
     - InternalScheduler: built-in in-process poll loop (single-node)
     - External schedulers push-trigger via the schedule.trigger module or the
-      POST /webhook/trigger/{task_id} endpoint; clusters use ``apflow worker``
+      POST /webhook/trigger/{task_id} endpoint; clusters use ``flowvane worker``
 
     Lifecycle:
         scheduler = InternalScheduler(config)

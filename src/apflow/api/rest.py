@@ -1,5 +1,5 @@
 """
-Registry -> REST/HTTP adapter for apflow.
+Registry -> REST/HTTP adapter for FlowVane.
 
 Exposes every apcore Registry module as a plain REST/JSON endpoint, mirroring how
 ``apcore_surfaces.mcp.serve(registry)`` and ``apcore_surfaces.a2a.serve(registry)`` expose the same
@@ -489,7 +489,7 @@ def serve_rest(
 
     When ``scheduler`` is set, the built-in scheduler poll loop runs inside this
     server process (single-node consistency — one SQLite writer, no second
-    process). For multi-node clusters use ``apflow worker`` instead.
+    process). For multi-node clusters use ``flowvane worker`` instead.
     """
     import uvicorn
 

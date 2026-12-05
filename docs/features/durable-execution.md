@@ -1,5 +1,5 @@
 ---
-description: Feature specification for apflow checkpointing, retry, circuit breakers, and durable task execution.
+description: Feature specification for FlowVane checkpointing, retry, circuit breakers, and durable task execution.
 ---
 
 # Feature Spec: Durable Execution (F-003)

@@ -1,7 +1,7 @@
 """
 Internal Scheduler Implementation
 
-Built-in scheduler for apflow that polls for due tasks and fires them
+Built-in scheduler for FlowVane that polls for due tasks and fires them
 in-process against the database. Uses asyncio for lightweight scheduling
 without external dependencies.
 
@@ -16,7 +16,7 @@ Consistency model (single-node): one poll loop runs in one process, so there is
 no cross-process contention. Duplicate fires are prevented by the in-process
 ``_active_task_ids`` set (a task already firing is skipped). Run it inside the
 server process (``serve --scheduler``) so it shares the single SQLite writer.
-For multi-node clusters use ``apflow worker`` instead, whose distributed runtime
+For multi-node clusters use ``flowvane worker`` instead, whose distributed runtime
 leases tasks atomically via PostgreSQL — that is the supported path for
 distributed coordination.
 """
@@ -58,7 +58,7 @@ def scheduled_dispatch_key(definition: Any) -> Optional[str]:
 
 class InternalScheduler(BaseScheduler):
     """
-    Built-in scheduler for apflow.
+    Built-in scheduler for FlowVane.
 
     Features:
     - Polls the database for due tasks at configurable intervals
@@ -77,7 +77,7 @@ class InternalScheduler(BaseScheduler):
         await scheduler.start()
 
     For CLI usage:
-        apflow scheduler --poll-interval 60 --max-concurrent 5
+        flowvane scheduler --poll-interval 60 --max-concurrent 5
     """
 
     def __init__(
@@ -618,8 +618,8 @@ def make_scheduler_lifespan(
 
     This is the single-node consistency path: the poll loop shares the server's
     event loop (and SQLite single writer), so there is no second process
-    contending for the database. Used by ``apflow rest --scheduler`` and
-    ``serve --all --scheduler``; clusters use ``apflow worker`` instead.
+    contending for the database. Used by ``flowvane rest --scheduler`` and
+    ``serve --all --scheduler``; clusters use ``flowvane worker`` instead.
     """
     from collections.abc import AsyncIterator
     from contextlib import asynccontextmanager

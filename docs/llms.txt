@@ -29,7 +29,7 @@
 - [Built-in Scheduler](https://apflow.apstack.org/features/scheduler/): Scheduling modules, direct database poll loop, webhook triggers, and run history.
 - [Durable Execution](https://apflow.apstack.org/features/durable-execution/): Checkpoint/resume, retry, and circuit breaker behavior.
 - [Cost Governance](https://apflow.apstack.org/features/cost-governance/): Shared token budgets, evidenced reconciliation, immutable usage delivery and acknowledgement, policy engine, and reporting.
-- [Function Executor](https://apflow.apstack.org/features/function-executor/): Register Python functions as apflow executors.
+- [Function Executor](https://apflow.apstack.org/features/function-executor/): Register Python functions as FlowVane executors.
 - [Storage Migration](https://apflow.apstack.org/features/storage-migration/): SQLite/PostgreSQL upgrade procedure for migrations 006/007, historical usage baselines, and rollback constraints.
 - [TaskCreator Relaxation](https://apflow.apstack.org/features/task-creator-relaxation/): Multi-root task forest support.
 

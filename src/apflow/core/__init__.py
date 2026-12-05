@@ -9,7 +9,7 @@ This module contains all core framework components for task orchestration:
 - types.py: Core type definitions (TaskTreeNode, TaskStatus, hooks)
 - utils/: Utility functions
 
-All core modules are always included (pip install apflow).
+All core modules are always included in the FlowVane package (flowvane).
 No optional dependencies required.
 
 Note: TaskCreator (core) creates tasks from tasks array.

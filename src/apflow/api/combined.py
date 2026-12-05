@@ -1,5 +1,5 @@
 """
-Unified REST + A2A + MCP server for apflow.
+Unified REST + A2A + MCP server for FlowVane.
 
 Mounts the registry-driven REST app (apflow.api.rest), the apcore-a2a ASGI app,
 and the apcore-mcp ASGI app under a single Starlette application served by one

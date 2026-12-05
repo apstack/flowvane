@@ -73,6 +73,22 @@ def test_serve_cluster_fails_loud() -> None:
     assert "flowvane worker" in result.output
 
 
+def test_standalone_a2a_advertises_flowvane(monkeypatch: pytest.MonkeyPatch) -> None:
+    advertised = {}
+
+    def capture(_executor: object, **options: object) -> None:
+        advertised.update(options)
+
+    monkeypatch.setattr("apflow.app.create_app", lambda **_: SimpleNamespace(registry=Registry()))
+    monkeypatch.setattr("apcore_surfaces.a2a.serve", capture)
+
+    result = CliRunner().invoke(serve)
+
+    assert result.exit_code == 0, result.output
+    assert advertised["name"] == "FlowVane"
+    assert str(advertised["description"]).startswith("FlowVane ")
+
+
 def test_worker_rejects_non_postgres_db(monkeypatch) -> None:
     """`worker` must reject a non-PostgreSQL --db before starting the runtime."""
     engine = create_engine("sqlite:///:memory:")

@@ -1,5 +1,5 @@
 ---
-description: Quick-start guide for running apflow servers, creating tasks, reusing workflows, and exposing tools to AI agents.
+description: Quick-start guide for running FlowVane servers, creating tasks, reusing workflows, and exposing tools to AI agents.
 ---
 
 # Quick Start
@@ -187,7 +187,9 @@ Configuring a scope does not automatically enroll tasks. See
 for task binding, bounded executors, reconciliation, and event deduplication.
 Pricing, credits, and wallets belong to the consuming application.
 
-## 6. Let AI Agents Use apflow
+<a id="6-let-ai-agents-use-apflow"></a>
+
+## 6. Let AI Agents Use FlowVane
 
 Registered operations are exposed as MCP tools and A2A skills with the same IDs:
 
@@ -216,7 +218,7 @@ and invocation follow the configured ACL and approval policy; approval-required
 skills such as `apflow.budget.reconcile` are omitted from the public A2A card.
 
 An A2A task ID identifies a protocol invocation. Use the module's returned
-`run_id` to inspect the apflow Run. Completion of a `task.submit` call means the
+`run_id` to inspect the FlowVane Run. Completion of a `task.submit` call means the
 workflow was accepted; observe `run.get` for its execution outcome. Standalone
 servers need a separate dispatcher against the same database for durable work.
 

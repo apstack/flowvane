@@ -503,7 +503,7 @@ class WebhookGateway:
 
         Args:
             task_id: Task ID
-            base_url: Base URL of the apflow API
+            base_url: Base URL of the FlowVane API
             include_signature: Include signature instructions
 
         Returns:

@@ -1,4 +1,4 @@
-"""Shared JWT authentication wiring for apflow's REST, A2A, and MCP faces.
+"""Shared JWT authentication wiring for FlowVane's REST, A2A, and MCP faces.
 
 All three protocols validate the SAME Bearer token, built from ConfigManager's
 ``api.jwt_*`` settings, so one token minted with ``api.jwt_secret`` authenticates

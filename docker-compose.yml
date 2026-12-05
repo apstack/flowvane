@@ -1,4 +1,4 @@
-# apflow Docker Compose
+# FlowVane Docker Compose
 #
 # Standalone (default — SQLite storage):
 #   docker compose up -d
@@ -7,7 +7,7 @@
 #   APFLOW_DATABASE_URL=postgresql+asyncpg://user:pass@db-host/apflow \
 #   docker compose up -d
 #
-# Distributed workers are started with `apflow worker`, not this standalone
+# Distributed workers are started with `flowvane worker`, not this standalone
 # service command.
 #
 services:

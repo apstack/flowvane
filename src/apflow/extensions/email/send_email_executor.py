@@ -41,7 +41,7 @@ except ImportError:
     AIOSMTPLIB_AVAILABLE = False
     logger.warning(
         "aiosmtplib is not installed. SMTP email provider will not be available. "
-        "Install it with: pip install apflow[email]"
+        "Install it with: pip install 'flowvane[email]'"
     )
 
 
@@ -354,7 +354,7 @@ class SendEmailExecutor(BaseTask):
         if not AIOSMTPLIB_AVAILABLE:
             raise ConfigurationError(
                 f"[{self.id}] aiosmtplib is not installed. "
-                "Install it with: pip install apflow[email]"
+                "Install it with: pip install 'flowvane[email]'"
             )
 
         smtp_host = inputs.get("smtp_host")

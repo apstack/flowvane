@@ -1,5 +1,5 @@
 ---
-description: Configuration architecture for apflow defaults, YAML files, environment overrides, and runtime settings.
+description: Configuration architecture for FlowVane defaults, YAML files, environment overrides, and runtime settings.
 ---
 
 # Table Name Configuration

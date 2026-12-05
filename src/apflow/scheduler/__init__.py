@@ -1,7 +1,7 @@
 """
-APFlow Scheduler Module
+FlowVane Scheduler
 
-This module provides task scheduling capabilities for apflow, including:
+This module provides task scheduling capabilities for FlowVane, including:
 - Internal scheduler: Built-in scheduler using APScheduler for standalone deployment
 - External gateway: Integration with external schedulers (Webhook, iCal export)
 

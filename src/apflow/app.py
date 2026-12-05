@@ -1,7 +1,7 @@
 """
-Application bootstrap for apflow.
+Application bootstrap for FlowVane.
 
-Provides create_app() factory that initializes the full apflow stack:
+Provides create_app() factory that initializes the full FlowVane stack:
 session → TaskManager → TaskCreator → TaskRepository → apcore Registry.
 
 Used by CLI entry points (serve, mcp) and can be called programmatically.
@@ -26,7 +26,7 @@ logger = get_logger(__name__)
 
 
 class ApflowApp:
-    """Initialized apflow application with all components wired."""
+    """Initialized FlowVane application with all components wired."""
 
     def __init__(
         self,
@@ -168,7 +168,7 @@ def create_app(
 
     # Construct the distributed runtime if cluster mode. create_app() is
     # synchronous and cannot await runtime.start(); the caller's event loop
-    # (the `apflow worker` command) is responsible for awaiting start(). We
+    # (the `flowvane worker` command) is responsible for awaiting start(). We
     # construct it here with the correct contract via
     # DistributedRuntime.from_session() and expose it on the app. Because cluster
     # mode was explicitly requested, failures here propagate rather than being
