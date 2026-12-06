@@ -1,43 +1,61 @@
 site_name: FlowVane Documentation
 site_description: AI-Perceivable Distributed Orchestration
-site_url: https://apflow.apstack.org
+site_url: https://flowvane.apstack.org/
 repo_url: https://github.com/apstack/flowvane
 repo_name: apstack/flowvane
 edit_uri: edit/main/docs/
 
 # Copyright
-copyright: Copyright &copy; 2026 apstack
+copyright: >-
+  Part of the <a href="https://www.apstack.org/" target="_blank" rel="noopener">APStack</a> ecosystem &middot;
+  <a href="https://www.apstack.org/products/flowvane/" target="_blank" rel="noopener">FlowVane</a> &middot;
+  <a href="https://apcore.apstack.org/" target="_blank" rel="noopener">APCore</a> &middot;
+  Licensed under <a href="https://github.com/apstack/flowvane/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
 
 # Theme
 theme:
   name: material
   logo: assets/logo.svg
   favicon: assets/favicon.ico
+  font:
+    text: Inter
+    code: JetBrains Mono
   palette:
-    - scheme: default
-      primary: indigo
-      accent: indigo
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
-    - scheme: slate
-      primary: indigo
-      accent: indigo
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
   features:
+    - navigation.tracking
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
     - navigation.expand
+    - navigation.footer
     - navigation.top
     - search.suggest
     - search.highlight
+    - search.share
     - content.code.annotate
     - content.code.copy
     - content.code.select
+    - content.tabs.link
+    - toc.follow
   icon:
     repo: fontawesome/brands/github
+
+extra_css:
+  - stylesheets/extra.css
 
 # Navigation
 nav:
@@ -68,6 +86,8 @@ nav:
     - TaskCreator Relaxation: features/task-creator-relaxation.md
     - REST / HTTP API: features/rest-api.md
     - Built-in Scheduler: features/scheduler.md
+  - APCore ↗: https://apcore.apstack.org/
+  - APStack ↗: https://www.apstack.org/
 
 # Plugins
 plugins:
@@ -76,12 +96,13 @@ plugins:
       arguments:
         theme: base
         themeVariables:
-          primaryColor: '#6366f1'
-          primaryTextColor: '#fff'
-          primaryBorderColor: '#6366f1'
-          lineColor: '#F8B229'
-          secondaryColor: '#006100'
-          tertiaryColor: '#fff'
+          primaryColor: '#1558b0'
+          primaryTextColor: '#ffffff'
+          primaryBorderColor: '#0f3e72'
+          lineColor: '#1e88e5'
+          secondaryColor: '#e4f1ff'
+          secondaryTextColor: '#0c1d36'
+          tertiaryColor: '#eef5fc'
   - minify:
       minify_html: true
 
@@ -115,5 +136,12 @@ markdown_extensions:
 # Extra
 extra:
   social:
+    - icon: fontawesome/solid/globe
+      link: https://www.apstack.org/
+      name: APStack Website
+    - icon: fontawesome/solid/cube
+      link: https://apcore.apstack.org/
+      name: APCore Documentation
     - icon: fontawesome/brands/github
       link: https://github.com/apstack/flowvane
+      name: FlowVane on GitHub

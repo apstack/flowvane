@@ -123,5 +123,5 @@ base_package = "flowvane"
 src_dir = "src"
 
 [project.urls]
-Homepage = "https://apflow.apstack.org/"
+Homepage = "https://flowvane.apstack.org/"
 Source = "https://github.com/apstack/flowvane"

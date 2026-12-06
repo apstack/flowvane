@@ -238,6 +238,7 @@ Apache-2.0
 
 ## Links
 
-- **Documentation**: [FlowVane](https://apflow.apstack.org/)
+- **Website**: [APStack — FlowVane](https://www.apstack.org/products/flowvane/) ([apstack.org](https://www.apstack.org/))
+- **Documentation**: [FlowVane](https://flowvane.apstack.org/)
 - **GitHub**: [apstack/flowvane](https://github.com/apstack/flowvane)
 - **Previous releases**: [apflow on PyPI](https://pypi.org/project/apflow/)
