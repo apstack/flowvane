@@ -60,7 +60,7 @@ def test_public_run_recovery_routes_create_new_run_and_reject_in_place_reset(
 def test_rest_background_tree_survives_submit_and_receives_independent_cancel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reset_storage_singleton: None
 ) -> None:
-    from apcore.approval import AutoApproveHandler
+    from apcore_kit.core.approval import AutoApproveHandler
     from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
     from flowvane.api.rest import build_rest_app
     from flowvane.app import create_app

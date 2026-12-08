@@ -295,7 +295,7 @@ async def test_api_executor_uses_connection_profile(connection_config: None) -> 
 def test_rest_preserves_inbound_trace_and_verified_identity(streaming: bool) -> None:
     import json
     import jwt
-    from apcore import Context, ModuleAnnotations, Registry
+    from apcore_kit.core import Context, ModuleAnnotations, Registry
     from starlette.testclient import TestClient
     from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
     from flowvane.api.rest import build_rest_app
@@ -351,7 +351,7 @@ def credential_service(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, connection_config: None
 ) -> Iterator[CredentialService]:
     import jwt
-    from apcore.approval import AutoApproveHandler
+    from apcore_kit.core.approval import AutoApproveHandler
     from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
     from flowvane.api.rest import build_rest_app
     from flowvane.app import create_app

@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 import jwt
 import pytest
-from apcore import Context, Identity, Registry
-from apcore.errors import ModuleError
+from apcore_kit.core import Context, Identity, Registry
+from apcore_kit.core.errors import ModuleError
 from starlette.testclient import TestClient
 
 from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
@@ -60,7 +60,7 @@ async def test_task_list_cannot_select_other_owner(sync_db_session: Session) -> 
 
 
 def test_rest_forwards_verified_identity_to_module() -> None:
-    from apcore import ModuleAnnotations
+    from apcore_kit.core import ModuleAnnotations
 
     class IdentityModule:
         description = "Inspect verified identity"

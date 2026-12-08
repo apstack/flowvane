@@ -6,8 +6,8 @@ import json
 from typing import Any, Optional
 
 import pytest
-from apcore import ModuleAnnotations
-from apcore.registry.registry import Registry
+from apcore_kit.core import ModuleAnnotations
+from apcore_kit.core.registry.registry import Registry
 from starlette.testclient import TestClient
 
 from flowvane.api.rest import build_openapi, build_rest_app

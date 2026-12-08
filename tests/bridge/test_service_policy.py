@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from apcore import Context, Identity
-from apcore.errors import ModuleError
+from apcore_kit.core import Context, Identity
+from apcore_kit.core.errors import ModuleError
 
 from flowvane.core.config_manager import get_config_manager
 
@@ -317,7 +317,7 @@ async def test_reconciliation_missing_root_does_not_accept_orphan_dispatch(
 
 @pytest.mark.asyncio
 async def test_budget_scope_public_errors_are_client_errors(sync_db_session: Any) -> None:
-    from apcore import Executor, Registry
+    from apcore_kit.core import Executor, Registry
     from flowvane.api.rest import _execute
     from flowvane.bridge.governance_modules import BudgetScopeModule
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository

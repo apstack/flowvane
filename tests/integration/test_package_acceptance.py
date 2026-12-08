@@ -64,12 +64,17 @@ def test_declared_dependencies_exclude_removed_integrations() -> None:
     ]
     names = {canonicalize_name(Requirement(requirement).name) for requirement in requirements}
     assert not REMOVED_DEPENDENCIES.intersection(names)
-    assert {"apcore", "apcore-surfaces"}.issubset(names)
-    assert {"apcore-toolkit", "apcore-mcp", "apcore-a2a", "apcore-cli"}.isdisjoint(names)
-    surfaces = next(
-        Requirement(value) for value in requirements if value.startswith("apcore-surfaces[")
-    )
-    assert surfaces.extras == {"mcp", "a2a", "cli"}
+    assert "apcore-kit" in names
+    assert {
+        "apcore",
+        "apcore-surfaces",
+        "apcore-toolkit",
+        "apcore-mcp",
+        "apcore-a2a",
+        "apcore-cli",
+    }.isdisjoint(names)
+    kit = next(Requirement(value) for value in requirements if value.startswith("apcore-kit["))
+    assert kit.extras == {"mcp", "a2a", "cli"}
 
 
 def test_core_dependency_closure_excludes_removed_optional_integrations() -> None:
@@ -94,6 +99,7 @@ def test_core_dependency_closure_excludes_removed_optional_integrations() -> Non
         assert requirement.specifier.contains(distribution.version, prereleases=True), requirement
         pending.extend((Requirement(value), extras) for value in distribution.requires or [])
     names = {name for name, _ in visited}
+    assert "apcore" in names
     assert "greenlet" in names
     assert not REMOVED_DEPENDENCIES.intersection(names)
     assert "duckdb-engine" not in names

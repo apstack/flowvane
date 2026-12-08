@@ -2,7 +2,7 @@
 
 import pytest
 from datetime import datetime, timedelta, timezone
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 from sqlalchemy import create_engine, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -62,7 +62,7 @@ async def test_run_enrollment_preserves_archived_dependency_history() -> None:
 
 @pytest.mark.asyncio
 async def test_expired_owner_cannot_finalize_run() -> None:
-    from apcore import Context
+    from apcore_kit.core import Context
     from flowvane.core.execution.context import execution_context
     from flowvane.core.execution.runs import RunService
 
@@ -233,7 +233,7 @@ async def test_terminal_run_rejects_another_start_without_resetting_tasks() -> N
 async def test_retry_dispatch_executes_children_below_frozen_completed_root(
     sync_db_session: Session,
 ) -> None:
-    from apcore import Context, Identity
+    from apcore_kit.core import Context, Identity
     from flowvane.bridge.execution_modules import RunRetryModule
     from flowvane.core.base import BaseTask
     from flowvane.core.execution.dispatch import TaskDispatcher, accept_task

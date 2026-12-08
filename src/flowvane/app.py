@@ -13,7 +13,7 @@ from flowvane.core.config_manager import get_config_manager
 from flowvane.logger import get_logger
 
 if TYPE_CHECKING:
-    from apcore import Registry
+    from apcore_kit.core import Registry
     from sqlalchemy.ext.asyncio import AsyncSession
     from sqlalchemy.orm import Session
 
@@ -69,8 +69,8 @@ def create_app(
     Example:
         app = create_app()
         # Start A2A server
-        from apcore import Executor
-        from apcore_surfaces.a2a import serve
+        from apcore_kit.core import Executor
+        from apcore_kit.a2a import serve
         from flowvane.bridge.protocol import PublicExecutor
         serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
     """

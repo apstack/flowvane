@@ -9,8 +9,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 from uuid import uuid4
 
-from apcore import Context, Identity
-from apcore.errors import ModuleError
+from apcore_kit.core import Context, Identity
+from apcore_kit.core.errors import ModuleError
 from sqlalchemy import select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy_session_proxy import SqlalchemySessionProxy

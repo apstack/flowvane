@@ -7,8 +7,8 @@ description, and execute() is a valid module.
 
 from typing import Any, Dict
 
-from apcore import ModuleAnnotations, PreviewResult
-from apcore.module import Change
+from apcore_kit.core import ModuleAnnotations, PreviewResult
+from apcore_kit.core.module import Change
 from flowvane.core.execution.result_protocol import (
     executor_result_schema,
     normalize_executor_result,

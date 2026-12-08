@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from apcore import Executor, Registry
+from apcore_kit.core import Executor, Registry
 from click.testing import CliRunner
 from mcp import Client
 from mcp.types import TextContent
@@ -145,7 +145,7 @@ async def test_direct_executor_validates_before_public_redaction(
 async def test_direct_executor_rejects_invalid_input_and_output_before_redaction(
     strict_output_app: ApflowApp, inputs: dict[str, Any]
 ) -> None:
-    from apcore.errors import ModuleError
+    from apcore_kit.core.errors import ModuleError
 
     public = PublicExecutor(Executor.from_registry(strict_output_app.registry))
     with pytest.raises(ModuleError) as failure:
@@ -163,7 +163,7 @@ async def test_direct_executor_rejects_invalid_input_and_output_before_redaction
 async def test_public_executor_redacts_using_the_requested_module_version(operation: str) -> None:
     from contextlib import aclosing
 
-    from apcore import Context, ModuleAnnotations
+    from apcore_kit.core import Context, ModuleAnnotations
 
     class VersionedReport:
         description = "Return a report with version-specific sensitivity."
@@ -253,7 +253,7 @@ async def test_mcp_sensitive_output_matches_public_schema_without_weakening_nati
 async def test_mcp_constrained_credential_text_remains_redacted_and_schema_valid(
     sdk_app: ApflowApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from apcore import Context
+    from apcore_kit.core import Context
     from flowvane.core.config_manager import get_config_manager
 
     secret = "test-key"
@@ -303,7 +303,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
     caplog: pytest.LogCaptureFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from apcore.errors import ModuleError
+    from apcore_kit.core.errors import ModuleError
     from flowvane.core.config_manager import get_config_manager
 
     secret = "synthetic-protocol-error-credential"
@@ -350,7 +350,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
     assert failure.value.details["request_id"] == "request-123"
     assert secret not in json.dumps(failure.value.to_dict())
     if protocol == "a2a":
-        from apcore_surfaces.a2a import async_serve
+        from apcore_kit.a2a import async_serve
 
         server = await async_serve(PublicExecutor(Executor.from_registry(sdk_app.registry)))
         async with httpx.AsyncClient(
@@ -417,8 +417,8 @@ async def test_public_protocol_stream_closes_upstream_immediately() -> None:
 
 @asynccontextmanager
 async def _management_client(app: ApflowApp, protocol: str) -> AsyncIterator[ModuleCall]:
-    from apcore.approval import AutoApproveHandler
-    from apcore_surfaces.a2a import async_serve
+    from apcore_kit.core.approval import AutoApproveHandler
+    from apcore_kit.a2a import async_serve
 
     # These isolated synthetic reconciliation calls have explicit test approval.
     executor = Executor.from_registry(app.registry)
@@ -513,7 +513,7 @@ async def test_protocol_redacts_secrets_and_preserves_accounting_fields(
 async def test_protocol_management_discovery_respects_a2a_public_approval_filter(
     sdk_app: ApflowApp,
 ) -> None:
-    from apcore_surfaces.a2a import async_serve
+    from apcore_kit.a2a import async_serve
 
     expected = {
         f"flowvane.{action}"
@@ -547,8 +547,8 @@ async def test_protocol_management_discovery_respects_a2a_public_approval_filter
 async def test_mcp_protocol_backend_preserves_sdk_approval_configuration(
     sdk_app: ApflowApp, streaming: bool
 ) -> None:
-    from apcore import Context, ModuleAnnotations
-    from apcore_surfaces.mcp import InMemoryApprovalStore
+    from apcore_kit.core import Context, ModuleAnnotations
+    from apcore_kit.mcp import InMemoryApprovalStore
 
     class ApprovalProbe:
         description = "Run the approved operation once."
@@ -849,7 +849,7 @@ def test_cli_protocol_servers_receive_working_executors(
 
     monkeypatch.setattr("flowvane.app.create_app", lambda **_kwargs: sdk_app)
     if protocol == "a2a":
-        monkeypatch.setattr("apcore_surfaces.a2a.serve", capture_serve)
+        monkeypatch.setattr("apcore_kit.a2a.serve", capture_serve)
     else:
         monkeypatch.setattr(
             "flowvane.bridge.protocol.FlowVaneMCP.serve",
@@ -888,3 +888,16 @@ def test_generated_cli_task_commands_preserve_defaults_and_payload_nulls(
     listed = runner.invoke(command, ["task", "list", "--format", "json"])
     assert listed.exit_code == 0, listed.output
     assert json.loads(listed.stdout)["total"] == 1
+
+
+def test_apcore_kit_core_shares_runtime_identity_with_apcore() -> None:
+    """FlowVane imports Core via apcore_kit.core; direct apcore callers share identical types."""
+    import apcore
+    from apcore_kit import core as kit_core
+
+    assert kit_core.APCore is apcore.APCore
+    assert kit_core.Context is apcore.Context
+    assert kit_core.Executor is apcore.Executor
+    assert kit_core.Registry is apcore.Registry
+    assert kit_core.ModuleError is apcore.ModuleError
+    assert kit_core.ApprovalHandler is apcore.ApprovalHandler

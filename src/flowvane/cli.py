@@ -1,7 +1,7 @@
 """
 FlowVane CLI entry point.
 
-Uses APCore Surfaces for module discovery and execution alongside service commands:
+Uses APCore Kit for module discovery and execution alongside service commands:
   flowvane serve   — Start A2A HTTP server
   flowvane mcp     — Start MCP server (stdio or HTTP)
   flowvane info    — Show version and config info
@@ -13,7 +13,7 @@ from importlib import import_module
 from typing import Any, Optional
 
 import click
-from apcore.approval import ApprovalHandler
+from apcore_kit.core.approval import ApprovalHandler
 
 from flowvane.logger import get_logger
 
@@ -114,12 +114,12 @@ def _build_module_subgroups(module_group: Any) -> list[click.Group]:
 
 
 def _build_cli() -> click.Group:
-    """Build the FlowVane CLI on APCore Surfaces."""
+    """Build the FlowVane CLI on APCore Kit."""
     from flowvane.app import create_cli_registry
 
     registry = create_cli_registry()
 
-    from apcore_surfaces.cli import create_cli
+    from apcore_kit.cli import create_cli
 
     from flowvane import __version__
 
@@ -311,8 +311,8 @@ def serve(
     if auth:
         click.echo("Auth: JWT Bearer required")
 
-    from apcore_surfaces.a2a import serve as a2a_serve
-    from apcore import Executor
+    from apcore_kit.a2a import serve as a2a_serve
+    from apcore_kit.core import Executor
     from flowvane.bridge.protocol import PublicExecutor
 
     from flowvane.api.auth import build_a2a_authenticator
@@ -406,7 +406,7 @@ def mcp(
         # stdio mode — no console output (would corrupt protocol)
         pass
 
-    from apcore_surfaces.mcp import InMemoryApprovalStore
+    from apcore_kit.mcp import InMemoryApprovalStore
     from flowvane.bridge.protocol import FlowVaneMCP
 
     from flowvane.api.auth import build_mcp_authenticator

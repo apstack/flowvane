@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.26.0] - 2026-12-08
+
+### Changed
+
+- Migrate from `apcore-surfaces` (and the separate direct `apcore` dependency)
+  to unified `apcore-kit[a2a,cli,mcp]>=0.2.1,<0.3`. The lockfile pins APCore Kit
+  `0.2.1` and APCore `0.34.1`.
+- Import APCore Core APIs through `apcore_kit.core` and protocol/CLI adapters
+  through `apcore_kit.{mcp,a2a,cli}` across source, tests, and embedded server
+  examples, while preserving full runtime object identity with direct `apcore`
+  imports.
+
 ## [0.25.0] - 2026-12-05
 
 ### Changed

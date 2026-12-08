@@ -4,7 +4,7 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
-from apcore import Context, Registry
+from apcore_kit.core import Context, Registry
 from jsonschema.validators import validator_for
 
 from flowvane.bridge.protocol import FlowVaneMCP

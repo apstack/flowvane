@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, cast
 
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 from sqlalchemy import exists, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession

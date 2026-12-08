@@ -13,7 +13,7 @@ Core:
 - durability: Checkpoint/resume, retry, circuit breaker
 - governance: Token budget, cost policy, model downgrade
 
-APCore Surfaces provides MCP, A2A, and CLI access to FlowVane's modules.
+APCore Kit provides Core, MCP, A2A, and CLI access to FlowVane's modules.
 """
 
 from typing import TYPE_CHECKING, Any

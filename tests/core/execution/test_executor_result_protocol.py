@@ -496,7 +496,7 @@ async def test_bridge_preserves_declared_failure_schema_without_adding_fields() 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("payload", [42, False, None])
 async def test_raw_bridge_without_schema_accepts_primitive_business_output(payload: Any) -> None:
-    from apcore import Executor, Registry
+    from apcore_kit.core import Executor, Registry
 
     adapter = _create_adapter_from_class(RawProbe.id, RawProbe)
     assert adapter is not None
@@ -517,8 +517,8 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
     monkeypatch: pytest.MonkeyPatch,
     payload: Any,
 ) -> None:
-    from apcore import Executor, Registry
-    from apcore.approval import AutoApproveHandler
+    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core.approval import AutoApproveHandler
 
     manager = TaskManager(sync_db_session, pre_hooks=[], post_hooks=[])
     task = await manager.task_repository.create_task(
@@ -548,7 +548,7 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
 async def test_raw_bridge_keeps_local_business_schema_pointers_valid(
     empty_id_at: str | None,
 ) -> None:
-    from apcore import Executor, Registry
+    from apcore_kit.core import Executor, Registry
 
     class ReferencingExecutor(RawProbe):
         def get_output_schema(self) -> dict[str, Any]:
@@ -580,8 +580,8 @@ async def test_raw_bridge_keeps_local_business_schema_pointers_valid(
 @pytest.mark.asyncio
 async def test_business_schema_sensitive_fields_survive_envelope_wrapping() -> None:
     import json
-    from apcore import Executor, Registry
-    from apcore_surfaces.mcp import ExecutionRouter
+    from apcore_kit.core import Executor, Registry
+    from apcore_kit.mcp import ExecutionRouter
 
     class SensitiveRawExecutor(RawProbe):
         def get_output_schema(self) -> dict[str, Any]:
@@ -668,7 +668,7 @@ async def test_envelope_function_preserves_its_declared_failure_schema(
 async def test_envelope_function_without_schema_accepts_error_only_through_apcore(
     sync_db_session: Session,
 ) -> None:
-    from apcore import Executor, Registry
+    from apcore_kit.core import Executor, Registry
     from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_default_failure"
@@ -707,8 +707,8 @@ async def test_envelope_function_without_schema_accepts_error_only_through_apcor
 
 @pytest.mark.asyncio
 async def test_function_business_schema_rejects_successful_null_through_apcore() -> None:
-    from apcore import Executor, Registry
-    from apcore.errors import SchemaValidationError
+    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core.errors import SchemaValidationError
     from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_nonnullable"
@@ -737,7 +737,7 @@ async def test_function_business_schema_rejects_successful_null_through_apcore()
 async def test_legacy_function_keeps_provider_usage_in_business_output(
     sync_db_session: Session,
 ) -> None:
-    from apcore import Executor, Registry
+    from apcore_kit.core import Executor, Registry
     from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_legacy_usage"

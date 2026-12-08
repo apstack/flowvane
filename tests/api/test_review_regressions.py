@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
-from apcore import ModuleAnnotations
-from apcore.registry.registry import Registry
+from apcore_kit.core import ModuleAnnotations
+from apcore_kit.core.registry.registry import Registry
 from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
@@ -92,7 +92,7 @@ async def test_rest_executor_accepts_null_headers() -> None:
 async def test_remote_executor_calls_current_registry_rest_modules(
     sync_db_session: Session,
 ) -> None:
-    from apcore.approval import AutoApproveHandler
+    from apcore_kit.core.approval import AutoApproveHandler
 
     repository = TaskRepository(sync_db_session)
     registry = Registry()

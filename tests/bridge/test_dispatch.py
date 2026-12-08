@@ -273,7 +273,7 @@ async def test_recovery_does_not_replay_pending_parent_with_started_child(tmp_pa
 
 @pytest.mark.asyncio
 async def test_dispatch_and_legacy_worker_cannot_both_own_root(tmp_path: Path) -> None:
-    from apcore.errors import ModuleError
+    from apcore_kit.core.errors import ModuleError
     from flowvane.core.distributed.config import DistributedConfig
     from flowvane.core.distributed.lease_manager import LeaseManager
     from flowvane.core.execution.dispatch import accept_task
@@ -339,7 +339,7 @@ async def test_expired_dispatch_closes_running_attempt_as_unknown(tmp_path: Path
 
 @pytest.mark.asyncio
 async def test_submit_rejects_tree_with_running_child(sync_db_session: Session) -> None:
-    from apcore.errors import ModuleError
+    from apcore_kit.core.errors import ModuleError
     from flowvane.core.execution.dispatch import accept_task
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 

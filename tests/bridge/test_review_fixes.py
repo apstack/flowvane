@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 from sqlalchemy.orm import Session
 
 from flowvane.bridge.scanner_bridge import discover_executor_modules

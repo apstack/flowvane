@@ -116,7 +116,7 @@ def test_unready_service_blocks_new_execution_before_side_effects(
     operation: str,
     streaming: bool,
 ) -> None:
-    from apcore.approval import AutoApproveHandler
+    from apcore_kit.core.approval import AutoApproveHandler
     from starlette.testclient import TestClient
     from flowvane.app import create_app
     from flowvane.api.rest import build_rest_app

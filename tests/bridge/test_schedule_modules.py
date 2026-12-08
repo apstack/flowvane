@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 
 from flowvane.bridge.schedule_modules import (
     ScheduleCompleteModule,

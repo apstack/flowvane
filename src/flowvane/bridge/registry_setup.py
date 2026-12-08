@@ -11,13 +11,13 @@ Example:
     registry = create_flowvane_registry(task_manager, task_creator, task_repository)
 
     # Expose via MCP
-    from apcore_surfaces.mcp import serve
+    from apcore_kit.mcp import serve
     serve(registry, transport="streamable-http")
 """
 
 from typing import Any
 
-from apcore import APCore, Registry
+from apcore_kit.core import APCore, Registry
 
 from flowvane.bridge.scanner_bridge import discover_executor_modules
 from flowvane.bridge.governance_modules import (
@@ -167,7 +167,7 @@ def create_flowvane_registry(
     for action, module in task_modules.items():
         module_id = f"{namespace}.{action}"
         setattr(module, "module_id", module_id)
-        # Surfaces projects these tags into the A2A Agent Card.
+        # Kit projects these tags into the A2A Agent Card.
         setattr(module, "tags", getattr(module, "tags", None) or [action.partition(".")[0]])
         try:
             client.register(module_id, module)

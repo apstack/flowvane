@@ -11,7 +11,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import jwt
-from apcore.registry.registry import Registry
+from apcore_kit.core.registry.registry import Registry
 from starlette.testclient import TestClient
 
 from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator, resolve_verification_key

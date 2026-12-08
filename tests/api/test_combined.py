@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from typing import Any, Callable
 
 import pytest
-from apcore.registry.registry import Registry
+from apcore_kit.core.registry.registry import Registry
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
@@ -93,7 +93,7 @@ async def test_serve_all_async_assembles_and_runs() -> None:
             served["served"] = True
 
     with (
-        patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
+        patch("apcore_kit.a2a.async_serve", fake_a2a_serve),
         patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
     ):
@@ -132,7 +132,7 @@ async def test_serve_all_threads_sys_modules() -> None:
     """Regression: serve_all/_serve_all_async never accepted or forwarded
     sys_modules to a2a_async_serve, so `flowvane serve --all --sys-modules`
     silently dropped the flag (the plain, non---all `serve` path already
-    threads it through to apcore_surfaces.a2a's sync serve()). (Review CRITICAL #15)
+    threads it through to apcore_kit.a2a's sync serve()). (Review CRITICAL #15)
     """
     served: dict = {}
 
@@ -158,7 +158,7 @@ async def test_serve_all_threads_sys_modules() -> None:
             served["served"] = True
 
     with (
-        patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
+        patch("apcore_kit.a2a.async_serve", fake_a2a_serve),
         patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
     ):
@@ -187,7 +187,7 @@ async def test_serve_all_threads_sys_modules() -> None:
 @pytest.mark.asyncio
 async def test_serve_all_threads_jwt_auth() -> None:
     """auth=True builds authenticators for A2A + MCP and wraps REST with AuthMiddleware."""
-    from apcore_surfaces.mcp.auth import AuthMiddleware
+    from apcore_kit.mcp.auth import AuthMiddleware
 
     # Patch the builders (get_config_manager is a cached singleton, so setting the
     # env here would not reach an already-initialized config); this isolates the
@@ -219,7 +219,7 @@ async def test_serve_all_threads_jwt_auth() -> None:
             served["served"] = True
 
     with (
-        patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
+        patch("apcore_kit.a2a.async_serve", fake_a2a_serve),
         patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
         patch("flowvane.api.auth.build_a2a_authenticator", lambda: a2a_sentinel),
@@ -270,7 +270,7 @@ async def test_serve_all_raises_when_auth_requested_but_unconfigured() -> None:
         raise AssertionError("must not reach MCP serve when auth is misconfigured")
 
     with (
-        patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
+        patch("apcore_kit.a2a.async_serve", fake_a2a_serve),
         patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("flowvane.api.auth.build_a2a_authenticator", lambda: None),
         patch("flowvane.api.auth.build_mcp_authenticator", lambda: None),
@@ -326,7 +326,7 @@ async def test_serve_all_runs_in_process_scheduler() -> None:
             served["started_before_serve"] = sched.start.await_count == 1
 
     with (
-        patch("apcore_surfaces.a2a.async_serve", fake_a2a_serve),
+        patch("apcore_kit.a2a.async_serve", fake_a2a_serve),
         patch("flowvane.bridge.protocol.FlowVaneMCP", side_effect=_mcp_adapter(fake_mcp_serve)),
         patch("uvicorn.Server", _FakeServer),
         patch("flowvane.scheduler.internal.InternalScheduler", return_value=sched),

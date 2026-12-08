@@ -13,7 +13,7 @@ description: Feature specification for exposing FlowVane capabilities as APCore 
 
 ## Purpose
 
-FlowVane registers its capabilities as APCore modules and exposes them through the unified APCore Surfaces SDK and its public protocol adapters. The AST extension scanner discovers executors automatically.
+FlowVane registers its capabilities as APCore modules and exposes them through the unified APCore Kit SDK and its public protocol adapters. The AST extension scanner discovers executors automatically.
 
 ---
 
@@ -249,8 +249,8 @@ FlowVaneMCP(app.registry, name="FlowVane").serve(
 For A2A, in a separate server process:
 
 ```python
-from apcore import Executor
-from apcore_surfaces.a2a import serve
+from apcore_kit.a2a import serve
+from apcore_kit.core import Executor
 from flowvane.app import create_app
 from flowvane.bridge.protocol import PublicExecutor
 
@@ -652,7 +652,7 @@ async def test_registry_custom_namespace():
 
 1. `FlowVaneMCP` exposes registered modules using the MCP SDK; real MCP requests verify discovery, structured output, accounting counters, schema-sensitive fields, and credential redaction.
 2. A2A exposes the same registry through `PublicExecutor`; real JSON-RPC requests verify discovery, Run retries, durable submission, budget settlement, usage acknowledgement, and per-chunk redaction.
-3. The APCore Surfaces CLI generates commands for registered modules; real task create/get/list commands verify omitted defaults and JSON payload nulls.
+3. The APCore Kit CLI generates commands for registered modules; real task create/get/list commands verify omitted defaults and JSON payload nulls.
 4. Each module has valid JSON Schema for inputs and outputs (input_schema and output_schema are non-empty dicts with "type" key).
 5. Module registration is automatic: adding a new `@executor_register` decorated class causes it to appear in the registry without any code changes to the bridge.
 6. All built-in executor modules are registered: rest, send_email, aggregate_results, apflow_api (4 executors).

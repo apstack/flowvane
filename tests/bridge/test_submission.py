@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from flowvane.core.types import TaskTreeNode
 
 import pytest
-from apcore import Context, Identity
-from apcore.errors import ModuleError
+from apcore_kit.core import Context, Identity
+from apcore_kit.core.errors import ModuleError
 
 from flowvane.bridge.task_modules import TaskCreateModule, TaskCreateTreeModule
 from flowvane.core.execution.task_creator import TaskCreator

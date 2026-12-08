@@ -350,7 +350,7 @@ class WorkerRuntime:
 
     async def _execute_with_lease_context(self, task: TaskModel, token: str) -> dict[str, Any]:
         """Fence every inner DAG transition with this root's live worker lease."""
-        from apcore import Context, Identity
+        from apcore_kit.core import Context, Identity
         from flowvane.core.execution.context import execution_context
 
         current = execution_context.get()

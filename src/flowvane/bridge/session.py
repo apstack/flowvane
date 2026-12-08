@@ -38,7 +38,7 @@ class SessionBoundModule:
 
     def _context(self, context: Any) -> Any:
         """Carry the registered namespace into nested executor authorization."""
-        from apcore import Context
+        from apcore_kit.core import Context
 
         bound = copy.copy(context) if context is not None else Context.create()
         identifier = getattr(self._module, "module_id", "flowvane.task.unknown")
@@ -72,7 +72,7 @@ class SessionBoundModule:
         )
         if self._registry is None or not starts_work:
             return
-        from apcore.errors import ModuleError
+        from apcore_kit.core.errors import ModuleError
         from flowvane.bridge.registry_setup import validate_required_modules
         from flowvane.core.config_manager import get_config_manager
 

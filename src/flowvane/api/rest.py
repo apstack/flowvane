@@ -2,7 +2,7 @@
 Registry -> REST/HTTP adapter for FlowVane.
 
 Exposes every apcore Registry module as a plain REST/JSON endpoint, mirroring how
-``apcore_surfaces.mcp.serve(registry)`` and ``apcore_surfaces.a2a.serve(registry)`` expose the same
+``apcore_kit.mcp.serve(registry)`` and ``apcore_kit.a2a.serve(registry)`` expose the same
 registry over MCP and A2A. This is the missing "Registry -> REST" sibling of those
 protocol adapters: a capability registered once becomes reachable over REST, MCP,
 A2A, and the CLI simultaneously.
@@ -25,19 +25,19 @@ registry-driven REST face over the v2 apcore Registry.
 from __future__ import annotations
 
 import json
-from contextlib import asynccontextmanager
-from apcore import Context
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Optional
 from uuid import UUID
 
-from apcore.approval import ApprovalHandler
-from apcore.errors import ModuleError
-from apcore.executor import Executor
-from apcore.registry.registry import Registry
+from apcore_kit.core import Context
+from apcore_kit.core.approval import ApprovalHandler
+from apcore_kit.core.errors import ModuleError
+from apcore_kit.core.executor import Executor
+from apcore_kit.core.registry.registry import Registry
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
@@ -215,8 +215,8 @@ def _read_inputs(raw_body: bytes) -> tuple[Optional[dict[str, Any]], Optional[di
 
 def _request_context(request: Request) -> Context[Any]:
     """Preserve verified identity and the inbound W3C trace across REST calls."""
-    from apcore import TraceContext
-    from apcore_surfaces.mcp.auth.middleware import auth_identity_var
+    from apcore_kit.core import TraceContext
+    from apcore_kit.mcp.auth.middleware import auth_identity_var
 
     return Context.create(
         identity=auth_identity_var.get(), trace_parent=TraceContext.extract(request.headers)
@@ -230,7 +230,7 @@ async def _execute(
     from flowvane.core.utils.credentials import redact_public_data
 
     try:
-        from apcore_surfaces.mcp.auth.middleware import auth_identity_var
+        from apcore_kit.mcp.auth.middleware import auth_identity_var
 
         context = context or Context.create(identity=auth_identity_var.get())
         output = await executor.call_async(module_id, inputs, context=context)
@@ -266,7 +266,7 @@ async def _stream_events(
     from flowvane.core.utils.credentials import redact_public_data
 
     try:
-        from apcore_surfaces.mcp.auth.middleware import auth_identity_var
+        from apcore_kit.mcp.auth.middleware import auth_identity_var
 
         context = context or Context.create(identity=auth_identity_var.get())
         definition = executor.registry.get_definition(module_id)

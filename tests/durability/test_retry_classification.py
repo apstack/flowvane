@@ -13,7 +13,7 @@ from flowvane.core.execution.errors import (
     http_error_info,
 )
 from flowvane.durability.retry import RetryManager, RetryPolicy
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 
 
 @pytest.mark.asyncio

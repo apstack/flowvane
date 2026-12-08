@@ -103,7 +103,7 @@ def execution_error_info(
     phase: str = "execution",
 ) -> ErrorInfo:
     """Preserve typed failures, without serializing stack traces or raw context."""
-    from apcore.errors import ModuleError
+    from apcore_kit.core.errors import ModuleError
 
     existing = getattr(error, "error_info", None)
     if existing:

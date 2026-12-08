@@ -4,7 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from flowvane.bridge.task_modules import (

@@ -12,8 +12,8 @@ from flowvane.core.execution.task_creator import TaskCreator
 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 from flowvane.core.execution.runs import RunService
 from flowvane.bridge.execution_modules import RunRetryModule, RunGetModule
-from apcore import Context, Identity
-from apcore.errors import ModuleError
+from apcore_kit.core import Context, Identity
+from apcore_kit.core.errors import ModuleError
 
 
 async def _failed_run(session: Session) -> tuple[TaskRepository, list[str]]:

@@ -9,7 +9,7 @@ uvicorn process:
     /a2a     -> A2A agent                  (apcore-a2a)
     /mcp     -> MCP streamable-http server (apcore-mcp)
 
-Follows the embedding pattern documented by ``apcore_surfaces.mcp.async_serve``: the MCP
+Follows the embedding pattern documented by ``apcore_kit.mcp.async_serve``: the MCP
 app is an async context manager whose transport session manager must stay alive
 for the lifetime of the server, so uvicorn runs *inside* the ``async with`` block.
 """
@@ -19,8 +19,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Optional
 
-from apcore import Registry
-from apcore.approval import ApprovalHandler
+from apcore_kit.core import Registry
+from apcore_kit.core.approval import ApprovalHandler
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.routing import Mount
@@ -103,8 +103,8 @@ async def _serve_all_async(
     Raises RuntimeError if auth is requested without ``api.jwt_secret`` set.
     """
     import uvicorn
-    from apcore_surfaces.a2a import async_serve as a2a_async_serve
-    from apcore import Executor
+    from apcore_kit.a2a import async_serve as a2a_async_serve
+    from apcore_kit.core import Executor
     from flowvane.bridge.protocol import FlowVaneMCP, PublicExecutor
 
     base_url = f"http://{host}:{port}"
@@ -160,7 +160,7 @@ async def _serve_all_async(
     )
 
     # The MCP transport session manager lives for the duration of this block, so
-    # uvicorn must run inside it (per apcore_surfaces.mcp.async_serve's documented pattern).
+    # uvicorn must run inside it (per apcore_kit.mcp.async_serve's documented pattern).
     mcp_server = FlowVaneMCP(
         (
             Executor.from_registry(registry, approval_handler=approval_handler)

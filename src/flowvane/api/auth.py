@@ -4,9 +4,9 @@ All three protocols validate the SAME Bearer token, built from ConfigManager's
 ``api.jwt_*`` settings, so one token minted with ``api.jwt_secret`` authenticates
 everywhere:
 
-  - REST : ``apcore_surfaces.mcp.auth.AuthMiddleware`` wraps the Starlette app
-  - A2A  : ``apcore_surfaces.a2a.auth.JWTAuthenticator`` passed to ``a2a serve(auth=...)``
-  - MCP  : ``apcore_surfaces.mcp.auth.JWTAuthenticator`` passed to ``mcp serve(authenticator=...)``
+  - REST : ``apcore_kit.mcp.auth.AuthMiddleware`` wraps the Starlette app
+  - A2A  : ``apcore_kit.a2a.auth.JWTAuthenticator`` passed to ``a2a serve(auth=...)``
+  - MCP  : ``apcore_kit.mcp.auth.JWTAuthenticator`` passed to ``mcp serve(authenticator=...)``
 
 The two SDK ``JWTAuthenticator`` classes share an identical constructor
 (``key``, ``algorithms``, ``audience``, ``issuer``) and verify the same token;
@@ -98,7 +98,7 @@ def build_mcp_authenticator(cm: Optional[ConfigManager] = None) -> Optional[Any]
     kwargs = _jwt_kwargs(cm or get_config_manager())
     if kwargs is None:
         return None
-    from apcore_surfaces.mcp.auth import JWTAuthenticator
+    from apcore_kit.mcp.auth import JWTAuthenticator
 
     return JWTAuthenticator(**kwargs)
 
@@ -108,7 +108,7 @@ def build_a2a_authenticator(cm: Optional[ConfigManager] = None) -> Optional[Any]
     kwargs = _jwt_kwargs(cm or get_config_manager())
     if kwargs is None:
         return None
-    from apcore_surfaces.a2a.auth import JWTAuthenticator
+    from apcore_kit.a2a.auth import JWTAuthenticator
 
     return JWTAuthenticator(**kwargs)
 
@@ -126,7 +126,7 @@ def apply_rest_auth(
     lets the combined server also exempt the A2A / MCP sub-apps, which carry
     their own authentication.
     """
-    from apcore_surfaces.mcp.auth import AuthMiddleware
+    from apcore_kit.mcp.auth import AuthMiddleware
 
     prefixes = set(REST_EXEMPT_PREFIXES)
     if extra_exempt_prefixes:

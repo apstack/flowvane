@@ -21,7 +21,7 @@ Repository methods are async (AsyncSession); execute() awaits them.
 
 from typing import Any
 
-from apcore import ModuleAnnotations
+from apcore_kit.core import ModuleAnnotations
 
 from flowvane.bridge.access import authorize_task_inputs, execution_context
 from flowvane.bridge.errors import invalid_input_error, not_found_error

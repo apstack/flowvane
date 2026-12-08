@@ -48,7 +48,7 @@ def _sensitive_key(key: str) -> bool:
 def redact_public_data(value: Any, schema: dict[str, Any] | None = None) -> Any:
     """Return a detached public value with known credential fields removed."""
     if isinstance(value, dict):
-        from apcore import redact_sensitive
+        from apcore_kit.core import redact_sensitive
 
         value = redact_sensitive(value, schema or {}, sensitive_keys=[])
     entries = get_config_manager().get("security.credentials", [])

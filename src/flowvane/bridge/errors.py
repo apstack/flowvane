@@ -9,7 +9,7 @@ server errors.
 
 from __future__ import annotations
 
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 
 
 def not_found_error(message: str) -> ModuleError:

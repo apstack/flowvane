@@ -6,7 +6,7 @@ import copy
 from typing import Any
 from uuid import uuid4
 
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 

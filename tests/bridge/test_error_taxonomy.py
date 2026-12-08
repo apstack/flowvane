@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 
 from flowvane.api.rest import _status_for_error
 from flowvane.bridge.errors import invalid_input_error, not_found_error

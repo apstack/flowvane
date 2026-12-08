@@ -181,7 +181,7 @@ class TestTaskExecutorConcurrentProtection:
         assert not task_executor.is_task_running(root_task_id)
 
         # Tracking is cleaned up, but execution history cannot be reset in place.
-        from apcore.errors import ModuleError
+        from apcore_kit.core.errors import ModuleError
 
         with pytest.raises(ModuleError, match="new run"):
             await task_executor.execute_task_tree(

@@ -282,7 +282,7 @@ class TaskExecutor:
 
         principal = getattr(task_tree.task, "execution_identity", None)
         if execution_context.get() is None and isinstance(principal, dict):
-            from apcore import Context, Identity
+            from apcore_kit.core import Context, Identity
 
             token = execution_context.set(Context.create(identity=Identity(**principal)))
             try:
@@ -367,7 +367,7 @@ class TaskExecutor:
                     }
                 run_service = RunService(db_session)
                 await run_service.start_run(root_task_id)
-                from apcore import Context
+                from apcore_kit.core import Context
 
                 current = execution_context.get()
                 scoped = copy.copy(current) if current is not None else Context.create()
@@ -1236,7 +1236,7 @@ class TaskExecutor:
         from flowvane.core.execution.context import execution_context
 
         if execution_context.get() is None and isinstance(task.execution_identity, dict):
-            from apcore import Context, Identity
+            from apcore_kit.core import Context, Identity
 
             token = execution_context.set(
                 Context.create(identity=Identity(**task.execution_identity))
@@ -1259,7 +1259,7 @@ class TaskExecutor:
         # Check if the task is a root task (no parent_id)
         is_root_task = task.parent_id is None
         if not is_root_task:
-            from apcore.errors import ModuleError
+            from apcore_kit.core.errors import ModuleError
 
             raise ModuleError(
                 code="RUN_ROOT_REQUIRED",

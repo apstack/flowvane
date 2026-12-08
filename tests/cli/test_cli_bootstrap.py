@@ -11,7 +11,8 @@ from types import SimpleNamespace
 
 import click
 import pytest
-from apcore import FunctionModule, ModuleAnnotations, Registry
+from apcore_kit.core import ModuleAnnotations, Registry
+from apcore_kit.core.decorator import FunctionModule
 from click.testing import CliRunner
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -58,7 +59,7 @@ def test_server_cli_loads_only_an_explicit_approval_factory(monkeypatch, entry, 
     assert responses[-1].json()["error"]["code"] == "APPROVAL_DENIED"
 
     configured = CliRunner().invoke(
-        entry, [*mode, "--approval-handler", "apcore.approval:AutoApproveHandler"]
+        entry, [*mode, "--approval-handler", "apcore_kit.core.approval:AutoApproveHandler"]
     )
     assert configured.exit_code == 0, (configured.output, configured.exception)
     assert responses[-1].status_code == 200
@@ -80,7 +81,7 @@ def test_standalone_a2a_advertises_flowvane(monkeypatch: pytest.MonkeyPatch) -> 
         advertised.update(options)
 
     monkeypatch.setattr("flowvane.app.create_app", lambda **_: SimpleNamespace(registry=Registry()))
-    monkeypatch.setattr("apcore_surfaces.a2a.serve", capture)
+    monkeypatch.setattr("apcore_kit.a2a.serve", capture)
 
     result = CliRunner().invoke(serve)
 

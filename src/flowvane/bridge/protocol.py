@@ -4,11 +4,18 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from typing import Any
 
-from apcore import Context, Executor, Registry, StreamCompletion, StreamExecution, redact_sensitive
-from apcore.errors import ApprovalPendingError, ModuleError
-from apcore.middleware import Middleware
-from apcore.pipeline import ExecutionStrategy, PipelineTrace
-from apcore_surfaces.mcp import APCoreMCP
+from apcore_kit.core import (
+    Context,
+    Executor,
+    Registry,
+    StreamCompletion,
+    StreamExecution,
+    redact_sensitive,
+)
+from apcore_kit.core.errors import ApprovalPendingError, ModuleError
+from apcore_kit.core.middleware import Middleware
+from apcore_kit.core.pipeline import ExecutionStrategy, PipelineTrace
+from apcore_kit.mcp import APCoreMCP
 
 from flowvane.core.utils.credentials import redact_public_data
 
@@ -44,7 +51,7 @@ def _public_error(error: ModuleError) -> ModuleError:
     timestamp = payload.pop("timestamp", error.timestamp)
     if isinstance(error, ApprovalPendingError):
         details = payload.get("details", {})
-        # Surfaces binds its private resume credential to the exact Core decision.
+        # Kit binds its private resume credential to the exact Core decision.
         # Keep that typed decision for the transport and omit it from public diagnostics.
         public = ApprovalPendingError(
             error.result, details.get("module_id") or "", trace_id=payload.get("trace_id")

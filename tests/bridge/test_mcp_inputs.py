@@ -5,8 +5,8 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
-from apcore import Context, Executor, Registry
-from apcore_surfaces.mcp import ExecutionRouter, MCPServerFactory
+from apcore_kit.core import Context, Executor, Registry
+from apcore_kit.mcp import ExecutionRouter, MCPServerFactory
 from jsonschema import Draft202012Validator
 
 

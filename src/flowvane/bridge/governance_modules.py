@@ -6,8 +6,8 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Any
 
-from apcore import ModuleAnnotations
-from apcore.errors import ModuleError
+from apcore_kit.core import ModuleAnnotations
+from apcore_kit.core.errors import ModuleError
 from sqlalchemy import select
 
 from flowvane.bridge.access import authorize_capability, is_administrator, task_owner

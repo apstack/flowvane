@@ -58,8 +58,8 @@ from flowvane.app import create_app
 app = create_app()
 
 # Start A2A server — AI agents can now discover and invoke orchestration
-from apcore_surfaces.a2a import serve
-from apcore import Executor
+from apcore_kit.a2a import serve
+from apcore_kit.core import Executor
 from flowvane.bridge.protocol import PublicExecutor
 
 serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
@@ -170,7 +170,7 @@ AI Agents / Services / Humans
 │  FlowVane — AI-Perceivable Distributed       │
 │           Orchestration Engine                │
 │                                              │
-│  ┌── Protocol Exposure (APCore Surfaces) ──┐ │
+│  ┌──── Protocol Exposure (APCore Kit) ─────┐ │
 │  │ MCP · A2A · CLI                         │ │
 │  │              ↕                          │ │
 │  │       apcore Registry (Modules)         │ │

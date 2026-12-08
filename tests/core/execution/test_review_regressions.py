@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from flowvane.core.base import BaseTask
 from flowvane.core.execution.result_protocol import normalize_executor_result
 from flowvane.core.execution.task_creator import TaskCreator
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 from flowvane.core.execution.task_executor import TaskExecutor
 from flowvane.core.execution.task_manager import TaskManager
 from flowvane.core.extensions import get_registry

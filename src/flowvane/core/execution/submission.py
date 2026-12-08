@@ -7,7 +7,7 @@ import hashlib
 import json
 from typing import Any
 
-from apcore.errors import ModuleError
+from apcore_kit.core.errors import ModuleError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 

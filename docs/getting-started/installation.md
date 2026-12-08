@@ -14,7 +14,7 @@ description: Installation guide for FlowVane, optional extras, development setup
 python -m pip install .
 ```
 
-Run this from the repository checkout. The `flowvane` distribution includes APCore Core and the MCP, A2A, and CLI adapters from APCore Surfaces. Use a fresh environment when upgrading from the legacy `apflow` distribution.
+Run this from the repository checkout. The `flowvane` distribution includes APCore Core and the MCP, A2A, and CLI adapters from APCore Kit. Use a fresh environment when upgrading from the legacy `apflow` distribution.
 
 Use `flowvane` in Python, for example `from flowvane.app import create_app`. When upgrading Python code, change submodule imports to `flowvane.*`. Existing top-level imports such as `from apflow import TaskManager` and the `apflow` command remain available.
 

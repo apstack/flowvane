@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flowvane"
-version = "0.25.0"
+version = "0.26.0"
 description = "FlowVane — AI-Perceivable Distributed Orchestration"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,10 +33,9 @@ dependencies = [
     # Configuration and CLI
     "pyyaml>=6.0",
     "click>=8.0",
-    # apcore ecosystem (MCP + A2A + CLI standard)
+    # apcore ecosystem (Core re-export + Toolkit + MCP + A2A + CLI standard)
     # Shared baseline for binding validation, governance, and schema redaction.
-    "apcore>=0.34.1",
-    "apcore-surfaces[a2a,cli,mcp]>=0.1.0,<0.2",
+    "apcore-kit[a2a,cli,mcp]>=0.2.1,<0.3",
     # Resolve local schema references for redacted MCP output contracts.
     "referencing>=0.37.0",
 ]

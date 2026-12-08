@@ -120,17 +120,17 @@ discovery = [
 ]
 
 [[package]]
-name = "apcore-surfaces"
-version = "0.1.0"
+name = "apcore-kit"
+version = "0.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apcore" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/d5/1eaeecd2df9a5c040ebc0a2fa4d778ebfdb1d221fbc0ef735a750c8def87/apcore_surfaces-0.1.0.tar.gz", hash = "sha256:6cf3d6efecb977b77306f1a40fcdba0a50faf58eba568b18a7fc058ffc3a1019", size = 406738, upload-time = "2026-12-04T09:12:56.879Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/62/988847011a380a19bdf12bf8b00f0145b857894b9ef2f0efd6260a4c141b/apcore_kit-0.2.1.tar.gz", hash = "sha256:02c147a31b3ced9ed9eae6d7404df74cf6597cb34b7c750126c60bde607adb1e", size = 414846, upload-time = "2026-12-07T08:53:23.206Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/24/fceb49f151a813ee3eb6258fd0da9f0a41690f6c7ddd1579363df0d9a694/apcore_surfaces-0.1.0-py3-none-any.whl", hash = "sha256:1e56f5c9cbbde2fd53ff762da5f9973f1ea37cf610484fe22e8e9abdaa99ad07", size = 489946, upload-time = "2026-12-04T09:12:55.102Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/29/4a284eba565549c4c8b246b96b09b6c04f32f8a368a0f16ea1a224813840/apcore_kit-0.2.1-py3-none-any.whl", hash = "sha256:d41095ab13cebe5eccc6660bb19517fd08ed3c4b257f41545826bb1cbd12eb7a", size = 551501, upload-time = "2026-12-07T08:53:21.68Z" },
 ]
 
 [package.optional-dependencies]
@@ -982,12 +982,11 @@ wheels = [
 
 [[package]]
 name = "flowvane"
-version = "0.25.0"
+version = "0.26.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
-    { name = "apcore" },
-    { name = "apcore-surfaces", extra = ["a2a", "cli", "mcp"] },
+    { name = "apcore-kit", extra = ["a2a", "cli", "mcp"] },
     { name = "click" },
     { name = "pydantic", extra = ["email"] },
     { name = "pydantic-settings" },
@@ -1042,8 +1041,7 @@ scheduling = [
 requires-dist = [
     { name = "aiosmtplib", marker = "extra == 'email'", specifier = ">=3.0.0" },
     { name = "alembic", specifier = ">=1.13.0" },
-    { name = "apcore", specifier = ">=0.34.1" },
-    { name = "apcore-surfaces", extras = ["a2a", "cli", "mcp"], specifier = ">=0.1.0,<0.2" },
+    { name = "apcore-kit", extras = ["a2a", "cli", "mcp"], specifier = ">=0.2.1,<0.3" },
     { name = "apdev", marker = "extra == 'dev'", specifier = ">=0.2.3" },
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.29.0" },
     { name = "black", marker = "extra == 'dev'", specifier = "==26.10.1" },
