@@ -232,6 +232,16 @@ The pre-commit hooks call the `apdev` CLI (`check-chars`, `check-imports`) and
 `ruff`; all of them come from the `dev` extra above. If you manage Python with
 `pyenv`, run `pyenv rehash` after installing so the `apdev` shim lands on `PATH`.
 
+### Releasing
+
+After merging the version bump and `CHANGELOG.md` update into `main` and confirming CI passes:
+
+```bash
+uv run --no-sync apdev release -y
+```
+
+This builds and checks the distributions, pushes the `python/v<version>` tag, creates the GitHub Release (when `gh` or `GITHUB_TOKEN` is configured), and uploads to PyPI.
+
 ## License
 
 Apache-2.0

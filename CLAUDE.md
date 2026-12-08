@@ -90,4 +90,7 @@ flowvane does not implement AI intelligence — it implements deterministic, rel
 - When reviewing MkDocs configuration, check `.github/workflows/docs.yml` and `Makefile`
   first. `docs/index.md` is generated from `README.md` by the docs prep step, so do not
   treat its absence in the working tree as a standalone navigation error.
+- For releases, merge changes to `main`, wait for CI to pass, and run
+  `uv run --no-sync apdev release -y` (which builds, checks, tags `python/v<version>`,
+  creates the GitHub Release, and uploads to PyPI).
 - Do not generate unnecessary documentation, examples, stubs, or bloated `__init__.py` files unless explicitly requested.
