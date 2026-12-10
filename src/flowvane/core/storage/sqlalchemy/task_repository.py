@@ -25,9 +25,15 @@ from typing import (
     overload,
 )
 from flowvane._environment import get_environment
+from flowvane.core.storage.sqlalchemy.invariants import (
+    TASK_TOPOLOGY_FIELDS,
+    definition_mutation_allowed,
+    reject_task_topology_updates,
+)
 from flowvane.core.storage.sqlalchemy.models import TaskModel, TaskOriginType, TaskModelType
 from flowvane.core.distributed.config import as_utc, is_postgresql
 from flowvane.core.execution.errors import ValidationError
+from flowvane.core.types import TaskStatus
 from flowvane.core.utils.credentials import redact_error_info, redact_public_data
 from sqlalchemy_session_proxy import SqlalchemySessionProxy
 from flowvane.logger import get_logger
@@ -283,14 +289,13 @@ class TaskRepository(Generic[TaskModelType]):
             List of all tasks with the given tree_id (may include root task or not)
 
         """
-        # CRITICAL: Use expire_all() before query to ensure fresh data in concurrent environments
-        # This prevents stale data when other servers update task status in load-balanced environments
-        # Avoid using refresh() as it can hang if there are database locks
-        self.db.expire_all()
+        # Refresh the selected tasks without expiring other loaded objects.
+        # AsyncSession cannot reload an expired Run through attribute access.
         stmt = (
             select(self.task_model_class)
             .filter(self.task_model_class.task_tree_id == tree_id)
             .order_by(self.task_model_class.priority.asc())
+            .execution_options(populate_existing=True)
         )
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
@@ -317,14 +322,7 @@ class TaskRepository(Generic[TaskModelType]):
         Note:
             This method assumes all tasks with the same tree_id belong to the same tree.
         """
-        # Get all tasks in tree - get_tasks_by_tree_id validates data integrity
-        # but does not validate root task existence (for flexibility)
-        # CRITICAL: get_tasks_by_tree_id now uses expire_all() to ensure fresh data
-        # in concurrent environments, but we should still refresh tasks before building tree
-        # to ensure we have the absolute latest state from database
-        # get_tasks_by_tree_id already expire_all()s and re-SELECTs committed-fresh
-        # rows, so a per-task refresh() here would only re-issue N redundant queries
-        # (the N+1 the single-query fast path exists to avoid).
+        # Refresh and load the tree in one query.
         tasks = await self.get_tasks_by_tree_id(tree_id)
 
         # Find root task - required for tree building
@@ -509,11 +507,10 @@ class TaskRepository(Generic[TaskModelType]):
             and (fields is None or fields - billing_fields)
         ):
             raise ValidationError(f"Historical task {task.id} is immutable; derive a new run")
-        if run is not None:
-            from flowvane.core.storage.sqlalchemy.invariants import definition_mutation_allowed
-
-            if fields is None or not definition_mutation_allowed(task.run_id, fields):
-                raise ValidationError(f"Run task {task.id} definition is immutable")
+        if run is not None and (
+            fields is None or not definition_mutation_allowed(task.run_id, fields)
+        ):
+            raise ValidationError(f"Run task {task.id} definition is immutable")
 
     def _business_write_allowed(self) -> Any:
         """Fence bulk SQL against frozen results and terminal managed runs."""
@@ -643,18 +640,21 @@ class TaskRepository(Generic[TaskModelType]):
             if task is None:
                 raise ValueError(f"Task with id {task_id} not found")
             fields = {key: value for key, value in fields.items() if hasattr(task, key)}
+            topology_fields = fields.keys() & TASK_TOPOLOGY_FIELDS
+            reject_task_topology_updates(
+                {name for name in topology_fields if fields[name] != getattr(task, name)}
+            )
+            for name in topology_fields:
+                fields.pop(name)
             if not fields:
                 return task
             fence = await self._execution_fence(task_id)
             # Admission may have enrolled a cached task while this writer waited for its root.
             await self.db.refresh(task)
-            if "parent_id" in fields and fields["parent_id"] != task.parent_id:
-                await self._validate_parent_mutation(task.parent_id)
-                await self._validate_parent_mutation(fields["parent_id"])
             protected = set(fields) - {"has_references"}
             if protected:
                 await self.assert_mutable(task, protected)
-            if "status" in fields and fields["status"] in {"completed", "failed", "cancelled"}:
+            if TaskStatus.is_terminal(fields.get("status")):
                 fields.setdefault("completed_at", datetime.now(timezone.utc))
             stmt = update(self.task_model_class).where(self.task_model_class.id == task_id, fence)
             if protected:
@@ -691,6 +691,7 @@ class TaskRepository(Generic[TaskModelType]):
         **fields: Any,
     ) -> Optional[TaskModelType]:
         """Apply a state transition only to the current non-archived attempt."""
+        reject_task_topology_updates(set(fields))
         stmt = update(self.task_model_class).where(
             self.task_model_class.id == task_id,
             self.task_model_class.status.in_(expected_statuses),

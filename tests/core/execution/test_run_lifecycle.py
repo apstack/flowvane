@@ -1,6 +1,7 @@
 """A durable run keeps an immutable definition and cannot be executed twice."""
 
 import pytest
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from apcore_kit.core.errors import ModuleError
 from sqlalchemy import create_engine, update
@@ -323,3 +324,317 @@ async def test_pending_tree_with_prior_invocation_cannot_start(
     assert root.status == "pending"
     run = sync_db_session.get(WorkflowRun, root.id)
     assert run is not None and run.status == "reconciliation_required"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("required", "queued", "expected_run", "expected_output"),
+    [
+        (None, True, "failed", "completed"),
+        (False, True, "completed", "completed"),
+        (False, False, "completed", "completed"),
+        (True, True, "failed", "blocked"),
+    ],
+)
+async def test_run_deliverables_follow_dependency_edges(
+    sync_db_session: Session,
+    required: bool | None,
+    queued: bool,
+    expected_run: str,
+    expected_output: str,
+) -> None:
+    from flowvane.bridge.execution_modules import RunGetModule, TaskSubmitModule
+    from flowvane.bridge.task_modules import TaskExecuteModule
+    from flowvane.core.base import BaseTask
+    from flowvane.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.execution.task_creator import TaskCreator
+    from flowvane.core.execution.task_manager import TaskManager
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.storage.session import session_factory_for
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    calls: list[tuple[str, dict]] = []
+
+    class DeliverableProbe(BaseTask):
+        id = "run_deliverable_probe"
+        name = "Run deliverable probe"
+        description = "Record execution and fail a declared upstream step"
+        result_format = "envelope"
+
+        async def execute(self, inputs: dict) -> dict:
+            calls.append((inputs["step"], inputs))
+            if inputs["step"] == "source":
+                raise ValueError("Source failed")
+            return {"result": inputs["step"]}
+
+    registry = get_registry()
+    registry.register(DeliverableProbe(), executor_class=DeliverableProbe, override=True)
+    try:
+        dependency = {"id": "source", "required": bool(required)}
+        if required is False:
+            dependency["wait_for"] = "terminal"
+        tree = await TaskCreator(sync_db_session).create_task_tree_from_array(
+            [
+                {
+                    "id": "root",
+                    "name": "root",
+                    "params": {"executor_id": DeliverableProbe.id},
+                    "inputs": {"step": "root"},
+                },
+                {
+                    "id": "source",
+                    "name": "source",
+                    "parent_id": "root",
+                    "priority": 2,
+                    "params": {"executor_id": DeliverableProbe.id},
+                    "inputs": {"step": "source"},
+                    "max_attempts": 1,
+                },
+                {
+                    "id": "output",
+                    "name": "output",
+                    "parent_id": "root",
+                    "priority": 1,
+                    "params": {"executor_id": DeliverableProbe.id},
+                    "inputs": {"step": "output"},
+                    "dependencies": [dependency],
+                },
+            ]
+        )
+        repository = TaskRepository(sync_db_session)
+        submission = {"task_id": tree.task.id}
+        if required is not None:
+            submission["required_output_ids"] = ["output"]
+        if queued:
+            await TaskSubmitModule(repository).execute(submission)
+            await TaskDispatcher(session_factory_for(sync_db_session)).run_once()
+        else:
+            result = await TaskExecuteModule(TaskManager(sync_db_session)).execute(submission)
+            assert result["status"] == expected_run
+        sync_db_session.expire_all()
+        run = await RunGetModule(repository).execute({"run_id": tree.task.id})
+        assert run["status"] == expected_run
+        output = await repository.get_task_by_id("output")
+        assert output is not None and output.status == expected_output
+        source = await repository.get_task_by_id("source")
+        assert source is not None and source.status == "failed"
+        if required is not None:
+            assert run["definition_snapshot"]["required_output_ids"] == ["output"]
+            assert run["failed_task_ids"] == ["source"]
+            assert calls[0][0] == "source"
+        if expected_output == "blocked":
+            assert output.error_info is not None
+            assert output.error_info["upstream_task_ids"] == ["source"]
+            assert run["blocked_task_ids"] == ["output"]
+            assert not sync_db_session.query(ExecutionAttempt).filter_by(task_id="output").count()
+        else:
+            assert "source" not in next(inputs for step, inputs in calls if step == "output")
+    finally:
+        registry.unregister(DeliverableProbe.id)
+
+
+@pytest.mark.asyncio
+async def test_run_deliverables_are_validated_and_frozen(sync_db_session: Session) -> None:
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    root = await TaskRepository(sync_db_session).create_task(name="Root")
+    service = RunService(sync_db_session)
+    with pytest.raises(ModuleError, match="belong to the run"):
+        await service.ensure_run(root.id, required_output_ids=["other"])
+    assert not sync_db_session.in_transaction()
+    await service.ensure_run(root.id, required_output_ids=[root.id])
+    with pytest.raises(ModuleError, match="already accepted"):
+        await service.ensure_run(root.id, required_output_ids=["other"])
+    assert (await service.start_run(root.id)).definition_snapshot["required_output_ids"] == [
+        root.id
+    ]
+
+
+@pytest.mark.asyncio
+async def test_retry_preserves_deliverables_outside_selected_branch(
+    sync_db_session: Session,
+) -> None:
+    from flowvane.bridge.execution_modules import RunRetryModule
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    repository = TaskRepository(sync_db_session)
+    root = await repository.create_task(name="root", status="completed")
+    output = await repository.create_task(
+        name="output", parent_id=root.id, task_tree_id=root.id, status="failed"
+    )
+    diagnostic = await repository.create_task(
+        name="diagnostic", parent_id=root.id, task_tree_id=root.id, status="failed"
+    )
+    prior = await RunService(sync_db_session).ensure_run(root.id, required_output_ids=[output.id])
+    assert prior.status == "failed"
+
+    receipt = await RunRetryModule(repository).execute(
+        {"run_id": root.id, "idempotency_key": "retry-output", "task_ids": [diagnostic.id]}
+    )
+    derived = sync_db_session.get(WorkflowRun, receipt["run_id"])
+    assert derived is not None
+    assert output.id in receipt["task_mapping"]
+    assert derived.definition_snapshot["required_output_ids"] == [
+        receipt["task_mapping"][output.id]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_expired_dispatch_recovers_already_settled_deliverables(
+    sync_db_session: Session,
+) -> None:
+    from flowvane.core.execution.dispatch import TaskDispatcher, accept_task
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.session import session_factory_for
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    repository = TaskRepository(sync_db_session)
+    root = await repository.create_task(name="root")
+    auxiliary = await repository.create_task(
+        name="auxiliary", parent_id=root.id, task_tree_id=root.id
+    )
+    await accept_task(sync_db_session, root.id, None, required_output_ids=[root.id])
+    await RunService(sync_db_session).start_run(root.id)
+    await repository.db.execute(
+        update(TaskModel).where(TaskModel.id == root.id).values(status="completed")
+    )
+    await repository.db.execute(
+        update(TaskModel).where(TaskModel.id == auxiliary.id).values(status="failed")
+    )
+    dispatch = sync_db_session.get(TaskDispatch, root.id)
+    assert dispatch is not None
+    dispatch.state = "running"
+    dispatch.owner_token = "expired"
+    dispatch.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    sync_db_session.commit()
+
+    await TaskDispatcher(session_factory_for(sync_db_session)).run_once()
+    sync_db_session.expire_all()
+    recovered_run = sync_db_session.get(WorkflowRun, root.id)
+    recovered_dispatch = sync_db_session.get(TaskDispatch, root.id)
+    assert recovered_run is not None and recovered_run.status == "completed"
+    assert recovered_dispatch is not None and recovered_dispatch.state == "finished"
+
+
+@pytest.mark.asyncio
+async def test_required_output_cannot_refer_to_a_misfiled_child(sync_db_session: Session) -> None:
+    from flowvane.core.execution.runs import RunService
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    repository = TaskRepository(sync_db_session)
+    root = await repository.create_task(name="root", id="root", task_tree_id="root")
+    other = await repository.create_task(name="other")
+    child = await repository.create_task(name="child", parent_id=other.id, task_tree_id=root.id)
+    with pytest.raises(ModuleError, match="inconsistent task tree"):
+        await RunService(sync_db_session).ensure_run(root.id, required_output_ids=[child.id])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entrypoint", ["submit", "stream"])
+async def test_async_deliverable_runs_preserve_blocked_and_retry_state(
+    tmp_path: Path, entrypoint: str
+) -> None:
+    import asyncio
+
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from flowvane.bridge.execution_modules import RunRetryModule, TaskSubmitModule
+    from flowvane.bridge.task_modules import TaskExecuteModule
+    from flowvane.core.base import BaseTask
+    from flowvane.core.execution.dispatch import TaskDispatcher
+    from flowvane.core.execution.task_creator import TaskCreator
+    from flowvane.core.execution.task_manager import TaskManager
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    fail_source = True
+    calls: list[str] = []
+
+    class AsyncDeliverableProbe(BaseTask):
+        id = "async_deliverable_probe"
+        name = "Async deliverable probe"
+        description = "Exercise recorded calls and dependency propagation through AsyncSession"
+        result_format = "envelope"
+
+        async def execute(self, inputs: dict) -> dict:
+            step = inputs["step"]
+            calls.append(step)
+            await asyncio.sleep(0)
+            if step == "source" and fail_source:
+                raise ValueError("Source failed")
+            return {"result": step}
+
+    registry = get_registry()
+    registry.register(AsyncDeliverableProbe(), executor_class=AsyncDeliverableProbe, override=True)
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'outputs.db'}")
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with factory() as session:
+            repository = TaskRepository(session)
+            definitions = [
+                {
+                    "id": step,
+                    "name": step,
+                    "parent_id": parent,
+                    "priority": priority,
+                    "inputs": {"step": step},
+                    "params": {"executor_id": AsyncDeliverableProbe.id},
+                    "max_attempts": 1,
+                    **({"dependencies": ["source"]} if step == "output" else {}),
+                }
+                for step, parent, priority in (
+                    ("root", None, 2),
+                    ("source", "root", 2),
+                    ("independent", "root", 2),
+                    ("output", "root", 1),
+                )
+            ]
+            await TaskCreator(session).create_task_tree_from_array(definitions)
+            submission = {"task_id": "root", "required_output_ids": ["output"]}
+            submit = TaskSubmitModule(repository)
+            dispatcher = TaskDispatcher(factory)
+            if entrypoint == "submit":
+                await submit.execute(submission)
+                await dispatcher.run_once()
+            else:
+                executor = TaskExecuteModule(TaskManager(session))
+                events = [event async for event in executor.stream(submission, None)]
+                assert events[-1]["type"] == "result"
+                assert events[-1]["result"]["status"] == "failed"
+
+            run = await session.get(WorkflowRun, "root", populate_existing=True)
+            assert run is not None and run.status == "failed"
+            blocked = await repository.get_task_by_id("output")
+            assert blocked is not None and blocked.status == "blocked"
+            assert blocked.error_info is not None
+            assert blocked.error_info["upstream_task_ids"] == ["source"]
+            assert sorted(calls) == ["independent", "root", "source"]
+            assert (
+                await session.scalar(
+                    select(ExecutionAttempt.id).where(ExecutionAttempt.task_id == "output")
+                )
+                is None
+            )
+
+            fail_source = False
+            retry = await RunRetryModule(repository).execute(
+                {"run_id": "root", "idempotency_key": "recover-async-output"}
+            )
+            await submit.execute({"task_id": retry["run_id"]})
+            await dispatcher.run_once()
+            recovered = await session.get(WorkflowRun, retry["run_id"], populate_existing=True)
+            output_id = retry["task_mapping"]["output"]
+            output = await repository.get_task_by_id(output_id)
+            assert recovered is not None and recovered.status == "completed"
+            assert recovered.definition_snapshot["required_output_ids"] == [output_id]
+            assert output is not None and output.result == "output"
+    finally:
+        await engine.dispose()
+        registry.unregister(AsyncDeliverableProbe.id)

@@ -29,6 +29,7 @@ from copy import deepcopy
 
 from flowvane._environment import get_environment
 from flowvane.core.storage.sqlalchemy.invariants import register_storage_invariants
+from flowvane.core.task_status import TaskStatus
 
 
 class Base(DeclarativeBase):
@@ -281,7 +282,7 @@ class TaskModel(Base):
     )  # Task name/method identifier
     status: Mapped[str] = mapped_column(
         String(50), default="pending", index=True, nullable=True
-    )  # Task status: pending, in_progress, completed, failed, cancelled
+    )  # Task status values are defined by TaskStatus.
 
     # === Task Orchestration (TaskManager) ===
     priority: Mapped[int] = mapped_column(
@@ -540,11 +541,8 @@ class TaskModel(Base):
             if hasattr(self, key):
                 setattr(self, key, value)
 
-        if "status" in data:
-            if data["status"] in {"completed", "failed", "cancelled"}:
-                from datetime import datetime
-
-                self.completed_at = datetime.now(timezone.utc)
+        if TaskStatus.is_terminal(data.get("status")):
+            self.completed_at = datetime.now(timezone.utc)
 
         return self
 

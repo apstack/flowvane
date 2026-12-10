@@ -5,6 +5,7 @@ Provides PostgreSQL database backend as an ExtensionCategory.STORAGE extension.
 Optional - requires [postgres] extra installation.
 """
 
+from importlib import import_module
 from typing import Dict, Any
 from flowvane.core.extensions.storage import StorageBackend
 from flowvane.core.extensions.decorators import storage_register
@@ -12,7 +13,7 @@ from flowvane.core.extensions.decorators import storage_register
 # Lazy registration - only register if PostgreSQL is available
 try:
     # Check if PostgreSQL dependencies are available
-    import psycopg2  # noqa: F401
+    import_module("psycopg2")
 
     _POSTGRES_AVAILABLE = True
 except ImportError:

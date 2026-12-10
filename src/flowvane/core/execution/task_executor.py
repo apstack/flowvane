@@ -248,6 +248,7 @@ class TaskExecutor:
         db_session: Optional[Union[Session, AsyncSession]] = None,
         executable_task_ids: Optional[set[str]] = None,
         execution_task_id: Optional[str] = None,
+        required_output_ids: list[str] | None = None,
     ) -> Dict[str, Any]:
         """
         Execute a task tree
@@ -258,6 +259,7 @@ class TaskExecutor:
             use_streaming: Whether to use streaming mode
             streaming_callbacks_context: Context for streaming callbacks (if use_streaming is True)
             db_session: Optional database session (defaults to get_default_session())
+            required_output_ids: Task IDs that determine the Run outcome when provided.
             use_demo: If True, executors return demo data instead of executing (default: False)
                      This is an execution option, not a task input. It's passed to TaskManager
                      and used to determine whether to return demo data.
@@ -276,6 +278,7 @@ class TaskExecutor:
                     db_session=session,
                     executable_task_ids=executable_task_ids,
                     execution_task_id=execution_task_id,
+                    required_output_ids=required_output_ids,
                 )
 
         from flowvane.core.execution.context import execution_context
@@ -295,6 +298,7 @@ class TaskExecutor:
                     db_session=db_session,
                     executable_task_ids=executable_task_ids,
                     execution_task_id=execution_task_id,
+                    required_output_ids=required_output_ids,
                 )
             finally:
                 execution_context.reset(token)
@@ -338,6 +342,7 @@ class TaskExecutor:
         task_database = SqlalchemySessionProxy(db_session)
         run_service = None
         run_context_token = None
+        accepted_outputs = None
         try:
             from flowvane.core.execution.runs import RunService
 
@@ -366,7 +371,10 @@ class TaskExecutor:
                         "message": "Another runtime owns this run",
                     }
                 run_service = RunService(db_session)
-                await run_service.start_run(root_task_id)
+                run = await run_service.start_run(
+                    root_task_id, required_output_ids=required_output_ids
+                )
+                accepted_outputs = run.definition_snapshot.get("required_output_ids")
                 from apcore_kit.core import Context
 
                 current = execution_context.get()
@@ -396,6 +404,7 @@ class TaskExecutor:
             # Set tasks to re-execute in TaskManager
             task_manager._tasks_to_reexecute = tasks_to_reexecute
             task_manager._executable_task_ids = executable_task_ids
+            task_manager._required_output_ids = accepted_outputs
 
             if use_streaming and streaming_callbacks_context:
                 task_manager.stream = True
@@ -1193,6 +1202,7 @@ class TaskExecutor:
         streaming_callbacks_context: Optional[Any] = None,
         use_demo: bool = False,
         db_session: Optional[Union[Session, AsyncSession]] = None,
+        required_output_ids: list[str] | None = None,
     ) -> Dict[str, Any]:
         """
         Execute a task by ID with automatic dependency handling
@@ -1205,6 +1215,7 @@ class TaskExecutor:
             use_streaming: Whether to use streaming mode
             streaming_callbacks_context: Context for streaming callbacks (if use_streaming is True)
             db_session: Optional database session (defaults to get_default_session())
+            required_output_ids: Task IDs that determine the Run outcome when provided.
             use_demo: If True, executors return demo data instead of executing (default: False)
                      This is an execution option, not a task input. It's passed to TaskManager
                      and used to determine whether to return demo data.
@@ -1223,6 +1234,7 @@ class TaskExecutor:
                     streaming_callbacks_context=streaming_callbacks_context,
                     use_demo=use_demo,
                     db_session=session,
+                    required_output_ids=required_output_ids,
                 )
 
         # Create repository
@@ -1248,6 +1260,7 @@ class TaskExecutor:
                     streaming_callbacks_context=streaming_callbacks_context,
                     use_demo=use_demo,
                     db_session=db_session,
+                    required_output_ids=required_output_ids,
                 )
             finally:
                 execution_context.reset(token)
@@ -1281,6 +1294,7 @@ class TaskExecutor:
             use_demo=use_demo,
             db_session=db_session,
             execution_task_id=task_id,
+            required_output_ids=required_output_ids,
         )
 
         return execution_result

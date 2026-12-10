@@ -152,10 +152,7 @@ class TestScheduleCalculatorCron:
 
     def test_calculate_cron_basic(self):
         """Test calculating next run with basic cron expression"""
-        try:
-            import croniter  # noqa: F401
-        except ImportError:
-            pytest.skip("croniter not installed")
+        pytest.importorskip("croniter")
 
         from_time = datetime(2024, 1, 1, 8, 0, 0, tzinfo=timezone.utc)
         expression = "0 9 * * *"  # Every day at 9 AM
@@ -167,10 +164,7 @@ class TestScheduleCalculatorCron:
 
     def test_calculate_cron_weekday(self):
         """Test calculating next run with weekday cron expression"""
-        try:
-            import croniter  # noqa: F401
-        except ImportError:
-            pytest.skip("croniter not installed")
+        pytest.importorskip("croniter")
 
         # Monday, January 1, 2024
         from_time = datetime(2024, 1, 1, 10, 0, 0, tzinfo=timezone.utc)
@@ -184,10 +178,7 @@ class TestScheduleCalculatorCron:
 
     def test_calculate_cron_invalid(self):
         """Test that invalid cron expression raises ValueError"""
-        try:
-            import croniter  # noqa: F401
-        except ImportError:
-            pytest.skip("croniter not installed")
+        pytest.importorskip("croniter")
 
         from_time = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
         expression = "invalid cron"
@@ -201,24 +192,8 @@ class TestScheduleCalculatorCron:
         expression = "0 9 * * *"
 
         with patch.dict("sys.modules", {"croniter": None}):
-            # Force reimport to trigger ImportError
-            import flowvane.core.storage.sqlalchemy.schedule_calculator as calc_module
-
-            # Save original function
-            original_func = calc_module.ScheduleCalculator._calculate_cron
-
-            # Create a function that will raise ImportError
-            def mock_calculate_cron(expression, from_time, timezone_str=None):
-                raise ImportError("croniter package is required")
-
-            calc_module.ScheduleCalculator._calculate_cron = staticmethod(mock_calculate_cron)
-
-            try:
-                with pytest.raises(ImportError, match="croniter package is required"):
-                    ScheduleCalculator.calculate_next_run(ScheduleType.cron, expression, from_time)
-            finally:
-                # Restore original function
-                calc_module.ScheduleCalculator._calculate_cron = original_func
+            with pytest.raises(ImportError, match="croniter package is required"):
+                ScheduleCalculator.calculate_next_run(ScheduleType.cron, expression, from_time)
 
 
 class TestScheduleCalculatorDaily:

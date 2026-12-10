@@ -8,6 +8,7 @@ session management and prevent async event loop issues.
 import pytest
 import asyncio
 from unittest.mock import patch, MagicMock
+from sqlalchemy import Column, Integer, MetaData, String, Table
 from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,7 +54,29 @@ class TestWithDbSessionContext:
             custom_columns = {"project_id", "priority_level", "department"}
             for col_name in custom_columns:
                 if col_name in table.c:
-                    table.c.remove(table.c[col_name])
+                    # SQLAlchemy exposes table.c as a read-only view.
+                    table._columns.remove(table.c[col_name])
+
+    def test_metadata_cleanup_removes_only_custom_columns(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from flowvane.core.storage.sqlalchemy.models import TASK_TABLE_NAME
+
+        metadata = MetaData()
+        table = Table(
+            TASK_TABLE_NAME,
+            metadata,
+            Column("id", String, primary_key=True),
+            Column("name", String),
+            Column("project_id", String),
+            Column("department", String),
+            Column("priority_level", Integer),
+        )
+        monkeypatch.setattr(Base, "metadata", metadata)
+
+        self._ensure_clean_metadata()
+
+        assert list(table.c.keys()) == ["id", "name"]
 
     @pytest.mark.asyncio
     async def test_with_db_session_context_use_pool_true(self, tmp_path):

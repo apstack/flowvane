@@ -25,6 +25,7 @@ from flowvane.core.storage.sqlalchemy.models import (
     TaskDispatch,
     WorkflowRun,
 )
+from flowvane.core.types import TaskStatus
 from flowvane.logger import get_logger
 from flowvane.core.utils.credentials import log_public_exception, redact_public_data
 
@@ -410,7 +411,7 @@ class WorkerRuntime:
                 return False
 
             task = session.get(TaskModel, task_id)
-            if task is not None and task.status not in {"completed", "failed", "cancelled"}:
+            if task is not None and not TaskStatus.is_terminal(task.status):
                 task.status = "cancelled" if task.cancel_requested_at is not None else new_status
             session.commit()
             return task is not None and task.status == new_status

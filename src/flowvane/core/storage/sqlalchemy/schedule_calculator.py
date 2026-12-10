@@ -13,6 +13,7 @@ Expression Formats:
 - monthly: "dates HH:MM" format where dates are 1-31, e.g., "1,15 09:00"
 """
 
+from importlib import import_module
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 import re
@@ -180,7 +181,7 @@ class ScheduleCalculator:
         Requires croniter package. Returns None if croniter is not installed.
         """
         try:
-            from croniter import croniter
+            croniter = import_module("croniter").croniter
 
             # Create croniter instance
             cron = croniter(expression, from_time)

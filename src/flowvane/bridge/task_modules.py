@@ -183,7 +183,7 @@ _TASK_LIST_INPUT = {
     "properties": {
         "status": {
             "type": "string",
-            "enum": ["pending", "in_progress", "completed", "failed", "cancelled"],
+            "enum": ["pending", "in_progress", "completed", "failed", "blocked", "cancelled"],
         },
         "user_id": {"type": "string"},
         "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 50},
@@ -290,7 +290,17 @@ class TaskExecuteModule:
         # task_manager is retained for dependency-injection compatibility; execution
         # is driven through TaskExecutor, which owns the session and task-tree build.
         self._manager = task_manager
-        self.input_schema = _make_schema(_TASK_ID_INPUT)
+        from flowvane.core.execution.runs import REQUIRED_OUTPUT_IDS_SCHEMA
+
+        self.input_schema = _make_schema(
+            {
+                **_TASK_ID_INPUT,
+                "properties": {
+                    **_TASK_ID_INPUT["properties"],
+                    "required_output_ids": REQUIRED_OUTPUT_IDS_SCHEMA,
+                },
+            }
+        )
         self.output_schema = _make_schema(
             {
                 "type": "object",
@@ -327,7 +337,9 @@ class TaskExecuteModule:
         task_id = inputs.get("task_id", "")
         if not task_id:
             raise invalid_input_error("task_id must be non-empty")
-        return await self._execute_in_session(task_id, context)
+        outputs = inputs.get("required_output_ids")
+        options = {"required_output_ids": outputs} if outputs is not None else {}
+        return await self._execute_in_session(task_id, context, **options)
 
     async def _execute_in_session(
         self, task_id: str, context: Any, **kwargs: Any
@@ -357,9 +369,11 @@ class TaskExecuteModule:
             module_id=getattr(self, "module_id", None),
         )
         events: asyncio.Queue = asyncio.Queue()
+        outputs = inputs.get("required_output_ids")
+        options = {"required_output_ids": outputs} if outputs is not None else {}
         run = asyncio.create_task(
             self._execute_in_session(
-                task_id, context, use_streaming=True, streaming_callbacks_context=events
+                task_id, context, use_streaming=True, streaming_callbacks_context=events, **options
             )
         )
         try:
@@ -580,8 +594,25 @@ _TASK_CREATE_TREE_INPUT = {
                     "params": {"type": "object", "description": "Executor init parameters"},
                     "dependencies": {
                         "type": "array",
-                        "items": {"type": "object"},
-                        "description": "Task dependencies for DAG ordering [{id: 'task_id', required: true}]",
+                        "items": {
+                            "anyOf": [
+                                {"type": "string"},
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {"type": "string"},
+                                        "name": {"type": "string"},
+                                        "required": {"type": "boolean", "default": True},
+                                        "wait_for": {
+                                            "enum": ["terminal"],
+                                            "description": "For an optional edge in a Run with required outputs, wait for the upstream task to settle.",
+                                        },
+                                    },
+                                    "anyOf": [{"required": ["id"]}, {"required": ["name"]}],
+                                },
+                            ]
+                        },
+                        "description": "Dependencies by task ID or name. Required edges wait for a successful result.",
                     },
                     "token_budget": {"type": "integer", "minimum": 0},
                     "cost_policy": {"type": "string"},

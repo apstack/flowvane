@@ -964,6 +964,8 @@ class TaskCreator:
             tree = await self._prepare_archive_tree(
                 _original_task, _recursive, _auto_include_deps, _include_dependents, _save
             )
+            if not _save:
+                tree = tree.copy()
             tasks = tree.to_list()
             await self._materialize_archive_links(tasks)
             if _save:
@@ -1009,34 +1011,16 @@ class TaskCreator:
 
     async def _materialize_archive_links(self, tasks: List[TaskModel]) -> None:
         """Resolve every reference before mutating any row in the frozen set."""
-        preserved = {
-            "id",
-            "parent_id",
-            "user_id",
-            "task_tree_id",
-            "original_task_id",
-            "origin_type",
-            "created_at",
-            "updated_at",
-            "has_children",
-            "has_references",
-            "dependencies",
-            "execution_identity",
-        }
         snapshots: List[tuple[TaskModel, Dict[str, Any]]] = []
-        source_values: Dict[str, Dict[str, Any]] = {}
         for task in tasks:
             if task.origin_type != TaskOriginType.link:
                 continue
             effective = await self.task_repository.resolve_effective_task(task)
-            source_id = str(effective.id)
-            if source_id not in source_values:
-                source_values[source_id] = {
-                    column.key: copy.deepcopy(getattr(effective, column.key))
-                    for column in effective.__table__.columns
-                    if column.key not in preserved
-                }
-            snapshots.append((task, copy.deepcopy(source_values[source_id])))
+            fields = {
+                field: copy.deepcopy(getattr(effective, field))
+                for field in ("result", "inputs", "params", "schemas")
+            }
+            snapshots.append((task, fields))
         for task, fields in snapshots:
             for field, value in fields.items():
                 setattr(task, field, value)

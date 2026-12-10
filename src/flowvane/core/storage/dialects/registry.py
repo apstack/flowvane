@@ -2,6 +2,7 @@
 Database dialect registry
 """
 
+from importlib import import_module
 from typing import Dict, Type, Protocol
 from flowvane.core.storage.dialects.sqlite import SQLiteDialect
 
@@ -52,8 +53,8 @@ def _postgres_drivers_available() -> bool:
     it explicitly here instead.
     """
     try:
-        import asyncpg  # noqa: F401
-        import psycopg2  # noqa: F401
+        import_module("asyncpg")
+        import_module("psycopg2")
 
         return True
     except ImportError:

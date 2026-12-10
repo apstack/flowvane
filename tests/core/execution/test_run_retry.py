@@ -534,7 +534,7 @@ async def test_managed_run_cannot_gain_existing_unmanaged_child(
     root = await repository.create_task(name="Managed", status="failed" if terminal else "pending")
     unrelated = await repository.create_task(name="Unmanaged")
     await RunService(sync_db_session).ensure_run(root.id)
-    with pytest.raises(ValidationError, match="cannot change children"):
+    with pytest.raises(ValidationError, match="cannot change parent_id"):
         await repository.update_task(unrelated.id, parent_id=root.id)
     unchanged = await repository.get_task_by_id(unrelated.id)
     assert unchanged is not None and unchanged.parent_id is None

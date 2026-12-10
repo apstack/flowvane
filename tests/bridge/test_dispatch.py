@@ -14,6 +14,63 @@ from flowvane.core.storage.sqlalchemy.models import Base, TaskDispatch, TaskMode
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("claim_before_cancel", [False, True])
+async def test_queued_cancel_keeps_dispatch_and_run_consistent(
+    tmp_path: Path, claim_before_cancel: bool
+) -> None:
+    import asyncio
+
+    from flowvane.app import create_app
+    from flowvane.bridge.task_modules import TaskCancelModule
+    from flowvane.core.execution.dispatch import TaskDispatcher, accept_task
+    from flowvane.core.execution.task_executor import TaskExecutor
+    from flowvane.core.storage.sqlalchemy.models import WorkflowRun
+
+    claimed = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def execute(task_id: str, session: Session, _: Any) -> dict[str, Any]:
+        claimed.set()
+        await resume.wait()
+        return await TaskExecutor().execute_task_by_id(task_id, db_session=session)
+
+    app = create_app(connection_string=f"sqlite:///{tmp_path / 'queued-cancel.db'}")
+    try:
+        tree = await app.task_creator.create_task_tree_from_array(
+            [{"name": "root"}, {"name": "child", "parent_id": "root"}]
+        )
+        root_id = tree.task.id
+        await accept_task(app.session, root_id, None)
+        dispatcher = TaskDispatcher(app.session_factory, execute=execute)
+        polling = None
+        if claim_before_cancel:
+            polling = asyncio.create_task(dispatcher.run_once())
+            await asyncio.wait_for(claimed.wait(), timeout=5)
+
+        try:
+            cancelled = await TaskCancelModule(app.task_manager).execute({"task_ids": [root_id]})
+        finally:
+            resume.set()
+            if polling is not None:
+                await polling
+        assert cancelled["results"][0]["stop_confirmed"] is True
+
+        await dispatcher.run_once()
+        assert claimed.is_set() == claim_before_cancel
+        with app.session_factory() as session:
+            run = session.get(WorkflowRun, root_id)
+            dispatch = session.get(TaskDispatch, root_id)
+            assert run is not None and run.status == "cancelled"
+            assert dispatch is not None and dispatch.state == "finished"
+            assert dispatch.attempt_id == int(claim_before_cancel)
+            assert all(
+                session.get(TaskModel, task.id).status == "cancelled" for task in tree.to_list()
+            )
+    finally:
+        app.session.close()
+
+
+@pytest.mark.asyncio
 async def test_retry_and_late_receipt_keep_original_run_accounting_separate(
     sync_db_session: Session,
 ) -> None:

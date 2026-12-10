@@ -162,8 +162,10 @@ async def test_worker_fence_rejects_inner_write_after_lease_reassignment(
 
 
 @pytest.mark.asyncio
-async def test_worker_does_not_complete_cancelled_outcome(
+@pytest.mark.parametrize("status", ["cancelled", "blocked"])
+async def test_worker_preserves_terminal_task_state(
     worker_sessions: sessionmaker[Session],
+    status: str,
 ) -> None:
     from datetime import datetime, timezone
 
@@ -171,21 +173,23 @@ async def test_worker_does_not_complete_cancelled_outcome(
         with worker_sessions() as session:
             stored = session.get(TaskModel, task.id)
             assert stored is not None
-            stored.cancel_requested_at = datetime.now(timezone.utc)
-            stored.status = "cancelled"
+            if status == "cancelled":
+                stored.cancel_requested_at = datetime.now(timezone.utc)
+            stored.status = status
             session.commit()
-        return {"status": "cancelled", "result": None}
+        # A late successful response cannot replace a blocked task's terminal state.
+        return {"status": "cancelled" if status == "cancelled" else "completed", "result": None}
 
     worker = _worker(worker_sessions, execute)
     with worker_sessions() as session:
-        task = TaskModel(id="cancelled-root", name="Cancelled root")
+        task = TaskModel(id="terminal-root", name="Terminal root")
         session.add(task)
         session.commit()
         session.expunge(task)
     await worker._execute_task(task)
     with worker_sessions() as session:
         stored = session.get(TaskModel, task.id)
-        assert stored is not None and stored.status == "cancelled"
+        assert stored is not None and stored.status == status
         assert (
             session.query(ExecutionIdempotency)
             .filter_by(task_id=task.id, status="completed")

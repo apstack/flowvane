@@ -21,6 +21,7 @@ class ErrorInfo(TypedDict):
     attempt_id: NotRequired[int]
     request_id: NotRequired[str]
     upstream_code: NotRequired[str]
+    upstream_task_ids: NotRequired[list[str]]
     http_status: NotRequired[int]
     retry_after_seconds: NotRequired[float]
 
@@ -52,6 +53,11 @@ ERROR_INFO_SCHEMA: dict[str, Any] = {
         "attempt_id": {"type": "integer", "minimum": 0},
         "request_id": {"type": "string", "minLength": 1, "maxLength": 255},
         "upstream_code": {"type": "string", "minLength": 1, "maxLength": 255},
+        "upstream_task_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1, "maxLength": 255},
+        },
         "http_status": {"type": "integer", "minimum": 100, "maximum": 599},
         "retry_after_seconds": {"type": "number", "minimum": 0, "maximum": 86400},
     },
@@ -83,6 +89,15 @@ def validate_error_info(value: Any) -> ErrorInfo:
             )
             valid = valid and spec.get("minimum", float("-inf")) <= field <= spec.get(
                 "maximum", float("inf")
+            )
+        elif kind == "array":
+            valid = (
+                isinstance(field, list)
+                and bool(field)
+                and all(
+                    isinstance(identifier, str) and 1 <= len(identifier) <= 255
+                    for identifier in field
+                )
             )
         elif kind == "boolean":
             valid = isinstance(field, bool)

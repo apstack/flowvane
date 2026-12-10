@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.27.0] - 2026-12-10
+
+### Breaking
+
+- Fix each persisted task's parent and tree membership at creation. Repository
+  updates and SQLAlchemy writes reject changes to `parent_id` and
+  `task_tree_id`. Build the intended structure before saving, or use Copy, Link,
+  or Mixed to derive a new tree. Upserts can set topology on insert and must omit
+  these columns from the conflict update.
+
+### Added
+
+- Accept `required_output_ids` in `task.submit` and `task.execute` to declare
+  which outputs determine Run success. Persist the selection in the accepted
+  Run snapshot and remap those IDs when deriving a retry. Runs submitted without
+  required outputs retain whole-tree outcome semantics.
+- Mark tasks with failed required dependencies as `blocked` without starting
+  an execution attempt. Optional dependencies can set `wait_for: "terminal"`
+  to wait for an upstream outcome. Run inspection lists failed and blocked tasks.
+
+### Fixed
+
+- Treat `blocked` as terminal in cancellation, worker finalization, and task
+  tree status. Close queued dispatches when cancellation is confirmed, reject
+  terminal writes from expired dispatch owners, and recover settled Runs from
+  their recorded outcomes.
+- Refresh task tree rows without expiring the Run snapshot in the same
+  AsyncSession. Cover background submission, streaming execution, and retries
+  with real asynchronous SQLite sessions.
+- Archive Link results and execution configuration while retaining usage, cost,
+  and attempt records on the source task. Archive previews leave stored nodes
+  untouched.
+- Keep optional PostgreSQL, SMTP, and cron integrations importable on demand and
+  pass repository-wide Pyright checks in the base environment.
+
 ## [0.26.0] - 2026-12-08
 
 ### Changed

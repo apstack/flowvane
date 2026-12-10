@@ -23,6 +23,7 @@ from flowvane.core.storage.context import set_hook_context, clear_hook_context
 from flowvane.core.execution.streaming_callbacks import StreamingCallbacks
 from flowvane.core.extensions import get_registry, ExtensionCategory, Extension
 from flowvane.core.types import (
+    TaskStatus,
     TaskTreeNode,
     TaskPreHook,
     TaskPostHook,
@@ -144,6 +145,7 @@ class TaskManager:
         self._execution_attempt_ids: Dict[str, int] = {}
         self._attempt_numbers: Dict[str, int] = {}
         self._attempt_records: Dict[str, str] = {}
+        self._required_output_ids: list[str] | None = None
         self._executable_task_ids: Optional[set[str]] = None
         # Demo mode flag - if True, executors return demo data instead of executing
         self.use_demo = use_demo
@@ -162,7 +164,7 @@ class TaskManager:
         task = await self.task_repository.request_cancellation(task_id)
         if task is None:
             return {"status": "failed", "message": f"Task {task_id} not found"}
-        if task.status in {"completed", "failed", "cancelled"}:
+        if TaskStatus.is_terminal(task.status):
             return {
                 "status": "cancelled" if task.status == "cancelled" else "failed",
                 "current_status": task.status,
@@ -308,10 +310,10 @@ class TaskManager:
 
             try:
                 # Execute task tree
-                await self._execute_task_tree_recursive(task_tree, use_callback)
+                await self._execute_and_settle(task_tree, use_callback)
 
                 # Check final status
-                final_status = execution_tree.calculate_status()
+                final_status = await self._summarize_execution(execution_tree)
 
                 # Call on_tree_completed hook
                 if final_status == "completed":
@@ -373,11 +375,11 @@ class TaskManager:
                 task_tree_root_id = root_task.id
 
                 # Execute task tree with progress streaming
-                await self._execute_task_tree_recursive(task_tree, use_callback)
+                await self._execute_and_settle(task_tree, use_callback)
 
                 # Check final status
                 final_progress = execution_tree.calculate_progress()
-                final_status = execution_tree.calculate_status()
+                final_status = await self._summarize_execution(execution_tree)
 
                 # Ensure progress is a float
                 if isinstance(final_progress, Decimal):
@@ -437,6 +439,40 @@ class TaskManager:
             # Clear hook context
             clear_hook_context()
 
+    async def _execute_and_settle(self, tree: TaskTreeNode, use_callback: bool) -> None:
+        await self._execute_task_tree_recursive(tree, use_callback)
+        if self._required_output_ids is None:
+            return
+        # Completion cascades on success. Scan to a fixed point so failures and
+        # blocked nodes also release consumers that wait for a terminal outcome.
+        while not self.streaming_final:
+            tasks = await self.task_repository.get_all_tasks_in_tree(tree.task)
+            tasks.sort(
+                key=lambda task: (task.priority if task.priority is not None else 999, task.id)
+            )
+            changed = False
+            for task in tasks:
+                if task.status != TaskStatus.PENDING or (
+                    self._executable_task_ids is not None
+                    and task.id not in self._executable_task_ids
+                ):
+                    continue
+                if await self._are_dependencies_satisfied(task):
+                    await self._execute_single_task(task, use_callback)
+                current = await self.task_repository.get_task_by_id(task.id)
+                if current is not None and current.status != TaskStatus.PENDING:
+                    changed = True
+            if not changed:
+                return
+
+    async def _summarize_execution(self, tree: TaskTreeNode) -> str:
+        if self._required_output_ids is None:
+            return tree.calculate_status()
+        from flowvane.core.execution.runs import summarize_run
+
+        tasks = await self.task_repository.get_all_tasks_in_tree(tree.task)
+        return summarize_run(tasks, self._required_output_ids)
+
     async def _execute_task_tree_recursive(
         self, node: TaskTreeNode, use_callback: bool = True
     ) -> None:
@@ -474,6 +510,8 @@ class TaskManager:
                 return
 
             # Check if node task should be processed
+            if node.task.status == TaskStatus.BLOCKED:
+                return
             if node.task.status in ["completed", "in_progress"]:
                 if task_id not in self._tasks_to_reexecute:
                     logger.info(
@@ -611,7 +649,8 @@ class TaskManager:
         Execute a group of tasks with the same priority level
 
         Separates tasks into ready (dependencies satisfied) and waiting (dependencies pending)
-        Ready tasks execute in parallel. Waiting tasks are left for later triggering.
+        Ready tasks can run in parallel when database session ownership permits.
+        Waiting tasks are left for later triggering.
 
         Args:
             tasks: List of task nodes with same priority
@@ -624,21 +663,21 @@ class TaskManager:
         waiting_tasks = []
 
         for task_node in tasks:
-            deps_satisfied = await are_dependencies_satisfied(
-                task_node.task, self.task_repository, self._tasks_to_reexecute
-            )
+            deps_satisfied = await self._are_dependencies_satisfied(task_node.task)
             if deps_satisfied:
                 ready_tasks.append(task_node)
             else:
                 waiting_tasks.append(task_node)
 
+        # Async deliverable runs share a session across dependency resolution,
+        # invocation bookkeeping and finalization. Keep branches serialized
+        # until each concurrent branch has its own session.
         # Execute ready tasks
         if ready_tasks:
-            if len(ready_tasks) == 1:
-                # Single task - execute directly
-                child_node = ready_tasks[0]
-                await self._execute_single_task(child_node.task, use_callback=True)
-                await self._execute_task_tree_recursive(child_node, use_callback=True)
+            if len(ready_tasks) == 1 or (self.is_async and self._required_output_ids is not None):
+                for child_node in ready_tasks:
+                    await self._execute_single_task(child_node.task, use_callback=True)
+                    await self._execute_task_tree_recursive(child_node, use_callback=True)
             else:
                 # Multiple tasks - execute in parallel
                 logger.debug(
@@ -1082,6 +1121,8 @@ class TaskManager:
             True if all dependencies are satisfied, False otherwise
         """
         try:
+            if self._required_output_ids is not None:
+                return await self._check_run_dependencies(task)
             return await are_dependencies_satisfied(
                 task, self.task_repository, self._tasks_to_reexecute
             )
@@ -1091,6 +1132,41 @@ class TaskManager:
                     task, "DEPENDENCY_CHECK_FAILED", "dependency", "dependency"
                 )
             raise
+
+    async def _check_run_dependencies(self, task: TaskModel) -> bool:
+        waiting = False
+        blockers: list[str] = []
+        for dependency in task.dependencies or []:
+            edge = dependency if isinstance(dependency, dict) else {"id": dependency}
+            required = edge.get("required", True)
+            if not required and edge.get("wait_for") != "terminal":
+                continue
+            source = await self.task_repository.get_task_by_id(edge["id"])
+            if source is None or (source.error_info or {}).get("delivery_state") == "unknown":
+                waiting = True
+                continue
+            if source.status == TaskStatus.COMPLETED:
+                continue
+            if not TaskStatus.is_terminal(source.status):
+                waiting = True
+            elif required:
+                blockers.append(source.id)
+        if blockers:
+            message = "Required dependencies did not complete"
+            await self.task_repository.transition_task(
+                str(task.id),
+                expected_statuses=[TaskStatus.PENDING],
+                status=TaskStatus.BLOCKED,
+                error=message,
+                error_info={
+                    **_preflight_failure_info(
+                        task, "DEPENDENCY_BLOCKED", "dependency", "dependency"
+                    ),
+                    "upstream_task_ids": sorted(blockers),
+                },
+                completed_at=datetime.now(timezone.utc),
+            )
+        return not waiting and not blockers
 
     async def _fail_before_execution(self, task: TaskModel, message: str, info: ErrorInfo) -> None:
         """Persist a fenced admission failure before any provider invocation."""

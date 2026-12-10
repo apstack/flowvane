@@ -1087,7 +1087,7 @@ class TaskListModule:
         "properties": {
             "status": {
                 "type": "string",
-                "enum": ["pending", "in_progress", "completed", "failed", "cancelled"],
+                "enum": ["pending", "in_progress", "completed", "failed", "blocked", "cancelled"],
                 "description": "Filter by task status",
             },
             "user_id": {

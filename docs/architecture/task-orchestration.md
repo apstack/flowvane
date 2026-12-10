@@ -35,6 +35,12 @@ In FlowVane:
 | **Structure Tree** | `parent_id` | Organizational hierarchy — which tasks form a group | Create, Copy, Link, Archive, Mixed, Progress aggregation |
 | **Execution DAG** | `dependencies` | Execution ordering — which tasks must complete first | Parallel execution, Fan-in, Fan-out, Result injection |
 
+The repository and ORM fix each node's `parent_id` and `task_tree_id` at
+creation. Copy, Link, and Mixed assign those fields on new nodes before
+saving. Archive freezes the existing nodes in place. For a task upsert,
+supply topology columns in the INSERT values and omit them from
+`ON CONFLICT DO UPDATE SET`.
+
 ### The Operation Matrix
 
 ```
@@ -98,9 +104,11 @@ tree = await task_creator.from_copy(original_task, priority=0, inputs={"url": "n
 tree = await task_creator.from_archive(original_task)
 ```
 
-- Marks existing tasks as `origin_type=archive` (frozen, read-only)
-- Preserves all data including results and keeps the original task IDs
-- Requires entire tree to be `completed`
+- Marks existing tasks as `origin_type=archive` (frozen, read-only) and keeps their IDs.
+- Ordinary tasks retain their own result, configuration, and execution records.
+- A Link materializes the source's result, inputs, parameters, and schemas. The source
+  keeps its execution attempts, usage, and cost. The archived Link retains the source reference.
+- Requires the entire tree to be `completed`.
 
 **Use case:** Audit trail and compliance records for completed production runs.
 
@@ -436,6 +444,24 @@ format, or explicitly convert a known historical envelope with
 `repository.update_task(task_id, result=known_envelope["result"])`, preserving its
 usage/error metadata separately. Only convert rows whose origin and format are
 known; do not apply this operation to arbitrary stored business dictionaries.
+
+### Required Run Outputs
+
+Pass `required_output_ids` to `task.submit` or `task.execute` to declare the
+outputs that determine success. FlowVane records those IDs in the accepted Run
+snapshot. The Run waits for its graph to settle and succeeds when the declared
+outputs and their transitive required dependencies succeed. `run.get` lists
+failed and blocked node IDs alongside the snapshot. Read business output from
+the declared task IDs using `task.get`.
+
+A required edge waits for a successful upstream result. If that task finishes
+unsuccessfully, the consumer becomes `blocked` without starting an execution
+attempt. A blocked task is terminal and a cancellation request reports its
+existing status. An optional edge can omit `wait_for` to proceed immediately, or set
+`wait_for: "terminal"` to wait for the upstream outcome. The consumer receives
+the upstream result only after success. Unknown delivery outcomes still
+require reconciliation. Runs submitted without required outputs keep the
+existing whole-tree outcome and optional edge behavior.
 
 ### Cascade Triggering
 

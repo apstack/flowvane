@@ -77,6 +77,10 @@ def redact_error_info(value: Any) -> ErrorInfo:
     text = {name: field for name, field in info.items() if properties[name].get("type") == "string"}
     for name, field in redact_public_data(text).items():
         info[name] = field[: properties[name]["maxLength"]]
+    if "upstream_task_ids" in info:
+        info["upstream_task_ids"] = [
+            redact_public_data(identifier)[:255] for identifier in info["upstream_task_ids"]
+        ]
     return validate_error_info(info)
 
 

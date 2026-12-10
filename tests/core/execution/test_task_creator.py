@@ -1538,11 +1538,8 @@ class TestInstantiateScheduledRun:
         repo = TaskRepository(sync_db_session)
         creator = TaskCreator(sync_db_session)
         parent = await repo.create_task(name="p", user_id="u1", status="completed")
-        child = await repo.create_task(
-            name="c", user_id="u1", status="completed", parent_id=parent.id
-        )
+        await repo.create_task(name="c", user_id="u1", status="completed", parent_id=parent.id)
         parent.has_children = True
-        child.parent_id = parent.id
         sync_db_session.commit()
 
         run = await creator.instantiate_scheduled_run(parent, idempotency_key="occ-key-1")

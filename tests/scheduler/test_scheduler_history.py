@@ -181,29 +181,27 @@ class TestSchedulerHistoryComplexRuns:
         dependency-remapped tree that executes end to end."""
         repo = TaskRepository(use_test_db_session, task_model_class=get_task_model_class())
 
-        # child (leaf) — the parent depends on it and aggregates its result.
-        child = await repo.create_task(
-            name="fetch",
-            user_id="u1",
-            status="pending",
-            inputs={"resource": "cpu"},
-            schemas={"method": "aggregate_results_executor"},
-        )
-        # parent (root, scheduled) depends on the child.
+        # The scheduled parent aggregates the child result.
         parent = await repo.create_task(
             name="aggregate",
             user_id="u1",
             status="pending",
             has_children=True,
             params={"executor_id": "aggregate_results_executor"},
-            dependencies=[{"id": child.id, "required": True}],
             schedule_type="interval",
             schedule_expression="3600",
             schedule_enabled=True,
             run_count=0,
         )
-        child.parent_id = parent.id
-        use_test_db_session.commit()
+        child = await repo.create_task(
+            name="fetch",
+            user_id="u1",
+            status="pending",
+            parent_id=parent.id,
+            inputs={"resource": "cpu"},
+            schemas={"method": "aggregate_results_executor"},
+        )
+        await repo.update_task(parent.id, dependencies=[{"id": child.id, "required": True}])
         parent_id = parent.id
         child_id = child.id
 

@@ -14,6 +14,7 @@ from flowvane.bridge.access import (
     module_namespace,
     task_owner,
 )
+from flowvane.core.execution.runs import REQUIRED_OUTPUT_IDS_SCHEMA
 from flowvane.core.execution.submission import submission_scope
 from flowvane.core.storage.sqlalchemy.models import SubmissionReceipt
 
@@ -42,7 +43,10 @@ class TaskSubmitModule:
     annotations = ModuleAnnotations(idempotent=True)
     input_schema = {
         "type": "object",
-        "properties": {"task_id": {"type": "string", "minLength": 1}},
+        "properties": {
+            "task_id": {"type": "string", "minLength": 1},
+            "required_output_ids": REQUIRED_OUTPUT_IDS_SCHEMA,
+        },
         "required": ["task_id"],
     }
     output_schema = {
@@ -60,7 +64,11 @@ class TaskSubmitModule:
         )
         from flowvane.core.execution.dispatch import accept_task
 
-        return await accept_task(self._repo.db._session, inputs.get("task_id", ""), context)
+        outputs = inputs.get("required_output_ids")
+        options = {"required_output_ids": outputs} if outputs is not None else {}
+        return await accept_task(
+            self._repo.db._session, inputs.get("task_id", ""), context, **options
+        )
 
 
 class TaskReceiptModule:
@@ -156,7 +164,20 @@ class RunGetModule:
         run = await _get_run(self._repo, inputs.get("run_id", ""), context)
         from flowvane.core.utils.credentials import redact_public_data
 
-        return redact_public_data(run.to_dict())
+        result = run.to_dict()
+        if run.definition_snapshot.get("required_output_ids") is not None:
+            from flowvane.core.storage.sqlalchemy.models import TaskModel
+
+            findings = await self._repo.db.execute(
+                select(TaskModel.id, TaskModel.status)
+                .where(TaskModel.run_id == run.id, TaskModel.status.in_(["failed", "blocked"]))
+                .order_by(TaskModel.id)
+            )
+            result["failed_task_ids"] = []
+            result["blocked_task_ids"] = []
+            for task_id, status in findings:
+                result[f"{status}_task_ids"].append(task_id)
+        return redact_public_data(result)
 
 
 async def _get_run(repository: Any, run_id: str, context: Any) -> Any:

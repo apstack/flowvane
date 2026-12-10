@@ -36,13 +36,18 @@ async def database_run_exists(session: Any, task_id: str) -> bool:
     ).first() is not None
 
 
-async def accept_task(session: Any, task_id: str, context: Any) -> dict[str, Any]:
+async def accept_task(
+    session: Any, task_id: str, context: Any, *, required_output_ids: list[str] | None = None
+) -> dict[str, Any]:
     """Commit acceptance before returning and release admission locks on errors."""
     if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 255:
         raise ModuleError(code="INVALID_INPUT", message="task_id must contain 1 to 255 characters")
+    from flowvane.core.execution.runs import validate_required_output_ids
+
+    outputs = validate_required_output_ids(required_output_ids)
     database = SqlalchemySessionProxy(session)
     try:
-        return await _accept_locked(database, session, task_id, context)
+        return await _accept_locked(database, session, task_id, context, outputs)
     except Exception:
         await database.rollback()
         raise
@@ -92,8 +97,11 @@ async def _validate_submission_root(database: Any, session: Any, task_id: str) -
         )
 
 
-async def _accept_locked(database: Any, session: Any, task_id: str, context: Any) -> dict[str, Any]:
+async def _accept_locked(
+    database: Any, session: Any, task_id: str, context: Any, outputs: list[str] | None
+) -> dict[str, Any]:
     from sqlalchemy.exc import IntegrityError
+    from flowvane.core.execution.runs import RunService
 
     # Serialize admission with both local claims and distributed worker leases.
     await database.execute(
@@ -105,12 +113,12 @@ async def _accept_locked(database: Any, session: Any, task_id: str, context: Any
         await database.execute(select(TaskDispatch).where(TaskDispatch.task_id == task_id))
     ).scalar_one_or_none()
     if existing is not None:
+        if outputs is not None:
+            await RunService(session).ensure_run(task_id, commit=False, required_output_ids=outputs)
         await database.commit()
         return {"task_id": task_id, "state": existing.state}
     await _validate_submission_root(database, session, task_id)
-    from flowvane.core.execution.runs import RunService
-
-    run = await RunService(session).ensure_run(task_id, commit=False)
+    run = await RunService(session).ensure_run(task_id, commit=False, required_output_ids=outputs)
     if run.status != "accepted":
         raise ModuleError(code="RUN_NOT_EXECUTABLE", message="Create a new run to retry")
     identity = getattr(context, "identity", None)
@@ -134,6 +142,8 @@ async def _accept_locked(database: Any, session: Any, task_id: str, context: Any
         existing = (
             await database.execute(select(TaskDispatch).where(TaskDispatch.task_id == task_id))
         ).scalar_one()
+        if outputs is not None:
+            await RunService(session).ensure_run(task_id, required_output_ids=outputs)
         return {"task_id": task_id, "state": existing.state}
     return {"task_id": task_id, "state": "accepted"}
 
@@ -200,6 +210,8 @@ class TaskDispatcher:
         await asyncio.gather(*list(self._running.values()))
 
     async def _recover(self, database: Any) -> None:
+        from flowvane.core.execution.runs import TERMINAL_RUN_STATUSES, summarize_run
+
         now = datetime.now(timezone.utc)
         rows = (
             (
@@ -219,6 +231,7 @@ class TaskDispatcher:
             ).scalar_one_or_none()
             state = "reconciliation_required"
             tasks: list[TaskModel] = []
+            settled_status = None
             if task is not None:
                 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
@@ -242,6 +255,32 @@ class TaskDispatcher:
                     child.status == "pending" or child.origin_type == "link" for child in tasks
                 ):
                     state = "accepted"
+
+                run = await database.get(WorkflowRun, row.task_id, populate_existing=True)
+                outputs = run.definition_snapshot.get("required_output_ids") if run else None
+                if outputs is not None and run is not None:
+                    durable_status = (
+                        run.status
+                        if run.status in TERMINAL_RUN_STATUSES
+                        else summarize_run(tasks, outputs)
+                    )
+                    if durable_status in {"completed", "failed", "cancelled"}:
+                        unresolved = (
+                            await database.execute(
+                                select(ExecutionAttempt.id)
+                                .where(
+                                    ExecutionAttempt.task_id.in_([child.id for child in tasks]),
+                                    ExecutionAttempt.status.in_(["running", "unknown"]),
+                                )
+                                .limit(1)
+                            )
+                        ).first()
+                        if unresolved is None:
+                            state, settled_status = "finished", durable_status
+                        else:
+                            state = "reconciliation_required"
+                    elif durable_status == "reconciliation_required":
+                        state = "reconciliation_required"
             changed = await database.execute(
                 update(TaskDispatch)
                 .where(
@@ -292,6 +331,15 @@ class TaskDispatcher:
                         WorkflowRun.status.in_(["accepted", "running"]),
                     )
                     .values(status="reconciliation_required", completed_at=now)
+                )
+            elif cast(CursorResult, changed).rowcount and settled_status is not None:
+                await database.execute(
+                    update(WorkflowRun)
+                    .where(
+                        WorkflowRun.id == row.task_id,
+                        WorkflowRun.status.in_(["accepted", "running"]),
+                    )
+                    .values(status=settled_status, completed_at=now)
                 )
             elif cast(CursorResult, changed).rowcount and state == "accepted":
                 # A claimed run with no invocation may be admitted after a process crash.
@@ -453,6 +501,7 @@ class TaskDispatcher:
                 .where(
                     TaskDispatch.task_id == task_id,
                     TaskDispatch.owner_token == token,
+                    TaskDispatch.lease_expires_at > datetime.now(timezone.utc),
                 )
                 .values(state=state, owner_token=None, lease_expires_at=None)
             )

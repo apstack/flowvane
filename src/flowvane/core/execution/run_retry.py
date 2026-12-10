@@ -31,7 +31,9 @@ def _dependency_ids(task: TaskModel) -> set[str]:
     }
 
 
-def _select_nodes(tasks: list[TaskModel], selected: list[str] | None) -> set[str]:
+def _select_nodes(
+    tasks: list[TaskModel], selected: list[str] | None, output_ids: list[str] | None = None
+) -> set[str]:
     """Use DAG closure for execution and retain ancestors only for organization."""
     by_id = {task.id: task for task in tasks}
     required = set(by_id) if selected is None else set(selected)
@@ -47,6 +49,7 @@ def _select_nodes(tasks: list[TaskModel], selected: list[str] | None) -> set[str
             additions = dependents.get(pending.pop(), set()) - required
             required.update(additions)
             pending.extend(additions)
+    required.update(output_ids or [])
     pending = list(required)
     while pending:
         identifier = pending.pop()
@@ -224,12 +227,18 @@ async def _derive_run(
         raise ModuleError(
             code="INVALID_INPUT", message="Run dependencies contain a cycle"
         ) from error
-    required = _select_nodes(tasks, selected)
+    output_ids = source.definition_snapshot.get("required_output_ids")
+    required = _select_nodes(tasks, selected, output_ids)
     await _validate_replay(repository, source.status, tasks, required, replay_safe, evidence_ref)
     execute = _execution_nodes(tasks, required, selected)
     new_root, identifiers = await _clone_nodes(repository, tasks, required, execute)
     run = await RunService(repository.db._session).ensure_run(
-        new_root, retry_of_run_id=source.id, commit=False
+        new_root,
+        retry_of_run_id=source.id,
+        commit=False,
+        required_output_ids=(
+            [identifiers[task_id] for task_id in output_ids] if output_ids else None
+        ),
     )
     return {
         "run_id": run.id,

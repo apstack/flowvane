@@ -307,10 +307,11 @@ class BudgetLedger:
             .returning(BudgetReservation.scope_id, BudgetReservation.reserved_tokens)
             .execution_options(synchronize_session=False)
         )
-        row = result.one_or_none()
+        row = result.mappings().one_or_none()
         if row is None:
             return False
-        scope_id, held = row
+        scope_id = row["scope_id"]
+        held = row["reserved_tokens"]
         changes: dict[str, Any] = {
             "reserved_tokens" if source == "reserved" else "unknown_tokens": (
                 BudgetAccount.reserved_tokens

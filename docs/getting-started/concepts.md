@@ -16,7 +16,7 @@ A **task** is a unit of work: fetch data, process results, send notifications. E
 
 - **id** — unique identifier
 - **name** — human-readable name
-- **status** — pending, in_progress, completed, failed, cancelled
+- **status** — pending, in_progress, completed, failed, blocked, cancelled
 - **priority** — 0 (urgent) to 3 (low)
 - **inputs** — parameters for execution
 - **result** — output after completion

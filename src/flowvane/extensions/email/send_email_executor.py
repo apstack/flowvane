@@ -20,7 +20,9 @@ If provider is not specified, it will be auto-detected based on available env va
 import os
 import httpx
 from email.message import EmailMessage
-from typing import Any, Dict, List, Literal, Optional, Union
+from importlib import import_module
+from types import ModuleType
+from typing import Any, Dict, List, Literal, Optional, Union, cast
 
 from pydantic import BaseModel, Field
 
@@ -33,11 +35,11 @@ from flowvane.logger import get_logger
 logger = get_logger(__name__)
 
 try:
-    import aiosmtplib
+    aiosmtplib: ModuleType | None = import_module("aiosmtplib")
 
     AIOSMTPLIB_AVAILABLE = True
 except ImportError:
-    aiosmtplib = None  # type: ignore[assignment]
+    aiosmtplib = None
     AIOSMTPLIB_AVAILABLE = False
     logger.warning(
         "aiosmtplib is not installed. SMTP email provider will not be available. "
@@ -413,7 +415,7 @@ class SendEmailExecutor(BaseTask):
         if smtp_password:
             send_kwargs["password"] = smtp_password
 
-        refused, _ = await aiosmtplib.send(msg, **send_kwargs)  # type: ignore[possibly-undefined]
+        refused, _ = await cast(ModuleType, aiosmtplib).send(msg, **send_kwargs)
 
         if refused:
             return {

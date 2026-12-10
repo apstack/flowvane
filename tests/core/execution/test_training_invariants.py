@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from flowvane.core.execution.errors import ValidationError
@@ -13,6 +14,7 @@ from flowvane.core.execution.task_executor import TaskExecutor
 from flowvane.core.execution.task_manager import TaskManager
 from flowvane.core.storage.sqlalchemy.models import TaskModel, TaskOriginType
 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+from flowvane.core.types import TaskTreeNode
 
 
 @pytest.mark.asyncio
@@ -22,9 +24,15 @@ async def test_link_dependency_matches_query_without_shared_payload(
 ) -> None:
     repo = TaskRepository(sync_db_session)
     source = await repo.create_task(name="Source", status="completed", result=payload, user_id="a")
-    linked = await TaskCreator(sync_db_session).from_link(source, _recursive=False)
-    consumer = await repo.create_task(name="Consumer", user_id="a", dependencies=[linked.task.id])
-    await repo.update_task(linked.task.id, parent_id=consumer.id, task_tree_id=consumer.id)
+    linked = await TaskCreator(sync_db_session).from_link(source, _recursive=False, _save=False)
+    consumer = repo.build_task(
+        id="consumer", name="Consumer", user_id="a", dependencies=[linked.task.id]
+    )
+    consumer.task_tree_id = consumer.id
+    linked.task.task_tree_id = consumer.id
+    tree = TaskTreeNode(consumer)
+    tree.add_child(linked)
+    assert await repo.save_task_tree(tree)
     manager = TaskManager(sync_db_session)
     resolved = await manager.resolve_task_dependencies(consumer)
     api_tree = await repo.get_task_tree_for_api(consumer)
@@ -446,6 +454,8 @@ async def test_link_archive_materializes_frozen_result_and_execution_config(
         result={"version": 1},
         params={"executor_id": "rest_executor"},
         inputs={"url": "https://example.com"},
+        token_usage={"total": 10},
+        actual_cost_usd=0.5,
     )
     linked = await creator.from_link(original, _recursive=False)
     linked_id = linked.task.id
@@ -455,10 +465,30 @@ async def test_link_archive_materializes_frozen_result_and_execution_config(
     assert archive.task.user_id == "alice"
     assert archive.task.result == {"version": 1}
     assert archive.task.params == {"executor_id": "rest_executor"}
+    assert archive.task.token_usage is None
+    assert archive.task.actual_cost_usd is None
     await repository.update_task(original.id, result={"version": 2})
     assert (await repository.get_task_tree_for_api(archive.task)).task.result == {"version": 1}
     original.result["version"] = 3
     assert archive.task.result == {"version": 1}
+
+
+@pytest.mark.asyncio
+async def test_archive_preview_does_not_mutate_attached_tasks(sync_db_session: Session) -> None:
+    repository = TaskRepository(sync_db_session)
+    creator = TaskCreator(sync_db_session)
+    source = await repository.create_task(name="Source", status="completed", result={"value": 1})
+    linked = (await creator.from_link(source)).task
+
+    preview = await creator.from_archive(linked, _save=False)
+    assert preview.task.id == linked.id
+    assert preview.task.origin_type == TaskOriginType.archive
+    assert preview.task.result == {"value": 1}
+
+    await repository.create_task(name="Unrelated commit")
+    sync_db_session.refresh(linked)
+    assert linked.origin_type == TaskOriginType.link
+    assert linked.result is None
 
 
 @pytest.mark.asyncio
@@ -546,7 +576,7 @@ async def test_archive_rejects_new_or_reparented_children(
         sync_db_session.rollback()
     else:
         child = await repository.create_task(name="Existing child")
-        with pytest.raises(ValidationError, match="[Aa]rchiv"):
+        with pytest.raises(ValidationError, match="cannot change parent_id"):
             await repository.update_task(child.id, parent_id=root.id)
 
 
@@ -621,7 +651,7 @@ async def test_single_node_archive_preserves_existing_child_membership(
     root = await repository.create_task(name="Root", status="completed")
     child = await repository.create_task(name="Child", parent_id=root.id, status="completed")
     await TaskCreator(sync_db_session).from_archive(root, _recursive=False)
-    with pytest.raises(ValidationError, match="[Aa]rchiv"):
+    with pytest.raises(ValidationError, match="cannot change parent_id"):
         await repository.update_task(child.id, parent_id=None)
     assert await repository.delete_task(child.id) is False
 
@@ -699,3 +729,207 @@ async def test_unowned_executor_cannot_replay_claimed_tree(
         assert cancelled["stop_confirmed"] is True
     finally:
         registry.unregister(OwnedExecutor.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["parent_id", "task_tree_id"])
+@pytest.mark.parametrize(
+    "write_path",
+    [
+        "repository",
+        "transition",
+        "orm",
+        "orm_update",
+        "orm_bulk",
+        "bulk_mappings",
+        "bulk_objects",
+        "orm_upsert",
+    ],
+)
+async def test_persisted_task_topology_is_immutable(
+    sync_db_session: Session, write_path: str, field: str
+) -> None:
+    repository = TaskRepository(sync_db_session)
+    root = await repository.create_task(name="Root", id="root", task_tree_id="root")
+    other = await repository.create_task(name="Other", id="other", task_tree_id="other")
+    child = await repository.create_task(
+        name="Child", id="child", parent_id=root.id, task_tree_id=root.id
+    )
+    child_id = child.id
+    values: dict[str, Any] = {field: other.id, "name": "Edited"}
+    with pytest.raises(ValidationError, match="cannot change.*" + field):
+        if write_path == "repository":
+            await repository.update_task(child_id, **values)
+        elif write_path == "transition":
+            await repository.transition_task(child_id, expected_statuses=["pending"], **values)
+        elif write_path == "orm":
+            setattr(child, field, other.id)
+            child.name = "Edited"
+            sync_db_session.commit()
+        elif write_path == "orm_update":
+            sync_db_session.execute(
+                update(TaskModel).where(TaskModel.id == child_id).values(**values)
+            )
+        elif write_path == "orm_bulk":
+            sync_db_session.execute(update(TaskModel), [{"id": child_id, **values}])
+        elif write_path == "bulk_mappings":
+            sync_db_session.bulk_update_mappings(TaskModel, [{"id": child_id, **values}])
+        elif write_path == "orm_upsert":
+            from sqlalchemy.dialects.sqlite import insert
+
+            sync_db_session.execute(
+                insert(TaskModel)
+                .values(id=child_id, name=child.name)
+                .on_conflict_do_update(index_elements=["id"], set_=values)
+            )
+        else:
+            sync_db_session.expunge(child)
+            setattr(child, field, other.id)
+            sync_db_session.bulk_save_objects([child])
+    sync_db_session.rollback()
+    stored = await repository.get_task_by_id(child_id)
+    assert stored is not None
+    assert (stored.parent_id, stored.task_tree_id, stored.name) == ("root", "root", "Child")
+    await repository.update_task(child_id, parent_id="root", task_tree_id="root", name="Edited")
+    edited = await repository.get_task_by_id(child_id)
+    assert edited is not None and edited.name == "Edited"
+
+
+@pytest.mark.asyncio
+async def test_saving_existing_root_as_child_is_rejected(sync_db_session: Session) -> None:
+    repository = TaskRepository(sync_db_session)
+    root = await repository.create_task(name="Root")
+    child = await repository.create_task(name="Existing standalone task")
+    root_id, child_id = root.id, child.id
+    tree = TaskTreeNode(root)
+    tree.add_child(TaskTreeNode(child))
+
+    assert not await repository.save_task_tree(tree)
+
+    stored = await repository.get_task_by_id(child_id)
+    assert stored is not None and stored.parent_id is None
+    assert await repository.get_child_tasks_by_parent_id(root_id) == []
+
+
+@pytest.mark.asyncio
+async def test_orm_allows_reassigning_unchanged_expired_topology(sync_db_session: Session) -> None:
+    repository = TaskRepository(sync_db_session)
+    root = await repository.create_task(name="Root", id="root", task_tree_id="root")
+    child = await repository.create_task(
+        name="Child", id="child", parent_id=root.id, task_tree_id=root.id
+    )
+    sync_db_session.expire(child, ["parent_id", "task_tree_id"])
+    child.parent_id = "root"
+    child.task_tree_id = "root"
+    child.name = "Renamed"
+    sync_db_session.commit()
+
+    stored = await repository.get_task_by_id("child")
+    assert stored is not None
+    assert (stored.parent_id, stored.task_tree_id, stored.name) == ("root", "root", "Renamed")
+
+
+@pytest.mark.asyncio
+async def test_tree_operations_preserve_persisted_topology(sync_db_session: Session) -> None:
+    creator = TaskCreator(sync_db_session)
+    repository = TaskRepository(sync_db_session)
+    original = await creator.create_task_tree_from_array(
+        [
+            {"id": "root", "name": "Root", "status": "completed"},
+            {"id": "fetch", "name": "Fetch", "parent_id": "root", "status": "completed"},
+            {
+                "id": "report",
+                "name": "Report",
+                "parent_id": "root",
+                "status": "completed",
+                "dependencies": [{"id": "fetch", "required": True}],
+            },
+        ]
+    )
+    original_ids = {task.id for task in original.to_list()}
+    copy = await creator.from_copy(original.task)
+    link = await creator.from_link(original.task)
+    mixed = await creator.from_mixed(original.task, _link_task_ids=["fetch"])
+    archived = await creator.from_archive(original.task)
+
+    assert {task.id for task in archived.to_list()} == original_ids
+    for tree_id, expected_origins in [
+        ("root", {TaskOriginType.archive}),
+        (copy.task.id, {TaskOriginType.copy}),
+        (link.task.id, {TaskOriginType.link}),
+        (mixed.task.id, {TaskOriginType.copy, TaskOriginType.link}),
+    ]:
+        rows = await repository.get_tasks_by_tree_id(tree_id)
+        nodes = {task.name: task for task in rows}
+        assert set(nodes) == {"Root", "Fetch", "Report"}
+        assert nodes["Root"].id == tree_id and nodes["Root"].parent_id is None
+        assert nodes["Fetch"].parent_id == nodes["Report"].parent_id == tree_id
+        assert {task.origin_type for task in rows} == expected_origins
+        if tree_id != "root":
+            assert original_ids.isdisjoint(task.id for task in rows)
+            assert nodes["Report"].dependencies == [{"id": nodes["Fetch"].id, "required": True}]
+
+
+@pytest.mark.asyncio
+async def test_cancelling_blocked_task_reports_existing_terminal_state(
+    sync_db_session: Session,
+) -> None:
+    manager = TaskManager(sync_db_session)
+    task = await manager.task_repository.create_task(name="Blocked", status="blocked")
+
+    response = await manager.cancel_task(task.id)
+
+    assert response["current_status"] == "blocked"
+    assert response["status"] == "failed"
+    assert response["cancel_requested"] is False
+    assert task.status == "blocked" and task.cancel_requested_at is None
+    assert task.id not in manager._cancellation_events
+
+
+@pytest.mark.parametrize(
+    ("other_status", "tree_status"), [("completed", "blocked"), ("pending", "pending")]
+)
+def test_blocked_tree_aggregation_distinguishes_waiting_work(
+    other_status: str, tree_status: str
+) -> None:
+    tree = TaskTreeNode(TaskModel(id="root", name="Root", status="completed"))
+    tree.add_child(TaskTreeNode(TaskModel(id="blocked", name="Blocked", status="blocked")))
+    tree.add_child(TaskTreeNode(TaskModel(id="other", name="Other", status=other_status)))
+    assert tree.calculate_status() == tree_status
+
+
+@pytest.mark.asyncio
+async def test_blocked_status_records_completion_time(sync_db_session: Session) -> None:
+    repository = TaskRepository(sync_db_session)
+    task = await repository.create_task(name="Waiting")
+    updated = await repository.update_task(task.id, status="blocked")
+    assert updated.completed_at is not None
+
+    model = TaskModel(id="model", name="Model")
+    model.update_from_dict({"status": "blocked"})
+    assert model.completed_at is not None
+
+
+def test_unrecognized_topology_statement_metadata_is_rejected(sync_db_session: Session) -> None:
+    statement = update(TaskModel).values(name="Valid")
+    setattr(statement, "_values", object())
+
+    with pytest.raises(ValidationError, match="Cannot verify task topology"):
+        sync_db_session.execute(statement)
+
+
+def test_upsert_can_assign_topology_on_insert_only(sync_db_session: Session) -> None:
+    from sqlalchemy.dialects.sqlite import insert
+
+    statement = insert(TaskModel).values(
+        id="root", name="Created", parent_id=None, task_tree_id="root"
+    )
+    sync_db_session.execute(
+        statement.on_conflict_do_update(index_elements=["id"], set_={"name": "Updated"})
+    )
+    sync_db_session.execute(
+        statement.on_conflict_do_update(index_elements=["id"], set_={"name": "Updated"})
+    )
+    row = sync_db_session.get(TaskModel, "root")
+    assert row is not None
+    assert (row.name, row.parent_id, row.task_tree_id) == ("Updated", None, "root")

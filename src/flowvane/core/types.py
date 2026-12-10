@@ -23,6 +23,8 @@ from typing import (
     TypeVar,
 )
 
+from flowvane.core.task_status import TaskStatus as TaskStatus
+
 if TYPE_CHECKING:
     from flowvane.core.storage.sqlalchemy.models import TaskModel
 
@@ -90,52 +92,6 @@ Example:
         valid = verify_signature(ctx.signature, ctx.timestamp)
         return WebhookVerifyResult(valid=valid, user_id="user123")
 """
-
-
-# ============================================================================
-# Task Status Constants
-# ============================================================================
-
-
-class TaskStatus:
-    """
-    Task status constants
-
-    These constants represent the possible states of a task during its lifecycle.
-    Use these constants instead of magic strings to ensure type safety and consistency.
-    """
-
-    PENDING = "pending"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-
-    @classmethod
-    def is_terminal(cls, status: str) -> bool:
-        """
-        Check if a status is terminal (task cannot transition from this state)
-
-        Args:
-            status: Task status string
-
-        Returns:
-            True if status is terminal (completed, failed, or cancelled)
-        """
-        return status in (cls.COMPLETED, cls.FAILED, cls.CANCELLED)
-
-    @classmethod
-    def is_active(cls, status: str) -> bool:
-        """
-        Check if a status represents an active task
-
-        Args:
-            status: Task status string
-
-        Returns:
-            True if status is pending or in_progress
-        """
-        return status in (cls.PENDING, cls.IN_PROGRESS)
 
 
 # ============================================================================
@@ -211,11 +167,12 @@ class TaskTreeNode(Generic[TaskModelType]):
         Calculate overall status of the task tree
 
         Returns:
-            Status string: "completed", "failed", "in_progress", "cancelled", or "pending"
+            Status string: "completed", "failed", "in_progress", "cancelled", "blocked", or "pending"
             - "completed": Every task, including this node, is completed
             - "failed": At least one task has failed
             - "in_progress": At least one task is in progress
             - "cancelled": At least one task was cancelled (and none failed/in progress)
+            - "blocked": At least one task is blocked and the subtree has settled
             - "pending": Otherwise
         """
         if not self.children:
@@ -231,6 +188,8 @@ class TaskTreeNode(Generic[TaskModelType]):
             return "in_progress"
         elif any(s == "cancelled" for s in statuses):
             return "cancelled"
+        elif TaskStatus.BLOCKED in statuses and all(TaskStatus.is_terminal(s) for s in statuses):
+            return TaskStatus.BLOCKED
         else:
             return "pending"
 
