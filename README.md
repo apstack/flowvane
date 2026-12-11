@@ -46,7 +46,9 @@ FlowVane gives AI agents an orchestration engine they can discover and invoke.
 python -m pip install .
 ```
 
-Use `flowvane` for Python imports and the CLI. The former `apflow` command and top-level imports remain available for compatibility. Update submodule imports such as `apflow.app` to `flowvane.app`. Use a fresh environment when upgrading from the legacy distribution.
+Use `flowvane` for Python imports and the CLI. Update submodule imports such as `apflow.app` to `flowvane.app`.
+
+When upgrading from APFlow, install FlowVane in a new virtual environment and use the `flowvane` command. Keep the two distributions in separate environments because both install an `apflow` command. See the [APFlow upgrade instructions](docs/getting-started/installation.md#upgrading-from-apflow) for recovery steps if that command has disappeared.
 
 ## Quick Start
 
