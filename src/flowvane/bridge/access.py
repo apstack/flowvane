@@ -48,7 +48,7 @@ def authorize_capability(
     acl_path = configuration.get("security.acl_path")
     if acl_path:
         acl = _load_acl(str(acl_path), Path(acl_path).stat().st_mtime_ns)
-        from apcore_kit.core.context import GovernanceProjection
+        from apcore_kit.config import GovernanceProjection
 
         projection = GovernanceProjection.of(inputs) if inputs is not None else None
         caller_id = getattr(context, "caller_id", None)
@@ -74,9 +74,8 @@ def authorize_capability(
 @lru_cache(maxsize=8)
 def _load_acl(path: str, modified_at: int) -> Any:
     """Use apcore's policy contract, refreshing when deployment policy changes."""
-    from apcore_kit.core.acl import ACL
-
-    from apcore_kit.core.acl_loader import read_acl_file
+    from apcore_kit.config import ACL
+    from apcore_kit.config.acl_loader import read_acl_file
 
     rules, default_effect, audit_config = read_acl_file(path)
     rules = [

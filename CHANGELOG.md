@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Migrate to `apcore-kit[a2a,cli,mcp]>=0.3.0rc0,<0.4`. The ACL rule engine and
+  `GovernanceProjection` now live in `apcore_kit.config`; `ACL` and
+  `read_acl_file` moved with them. The governed CLI's audit trail omits
+  `redacted_inputs`/`redacted_output`, so host payload objects that are not JSON
+  scalars (for example datetimes returned by FlowVane) no longer fail the
+  post-commit audit acknowledgement.
+
 ## [0.27.0] - 2026-12-10
 
 ### Breaking
