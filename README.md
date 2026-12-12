@@ -86,7 +86,7 @@ flowvane mcp --transport streamable-http --approval  # HTTP + async human-approv
 flowvane info               # Show version, config, and registered modules
 ```
 
-APCore 0.34.1 requires a configured approval handler for operations such as
+APCore 0.35.0-rc.0 requires a configured approval handler for operations such as
 `task.execute` and `task.cancel`. Applications embedding REST can provide their
 approval policy through `build_rest_app(registry, approval_handler=handler)`.
 

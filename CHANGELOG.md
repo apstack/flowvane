@@ -10,6 +10,10 @@
   `redacted_inputs`/`redacted_output`, so host payload objects that are not JSON
   scalars (for example datetimes returned by FlowVane) no longer fail the
   post-commit audit acknowledgement.
+- The committed `uv.lock` still pins the previous `0.2.1` / `0.34.1` baseline
+  until the `0.3.0rc0` / `0.35.0rc0` artifacts are published. Refresh it with
+  `uv lock` immediately after the registry update and before the FlowVane
+  release.
 
 ## [0.27.0] - 2026-12-10
 

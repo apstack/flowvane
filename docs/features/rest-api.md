@@ -48,7 +48,7 @@ Design constraints:
 `serve_rest(registry, …)` runs it under uvicorn; `build_openapi(registry, …)` generates the
 OpenAPI 3.1 document. Error→HTTP-status mapping follows apcore `ModuleError.code`.
 Pass an APCore `ApprovalHandler` as `build_rest_app(registry, approval_handler=handler)`
-when embedding REST with an approval policy. Core 0.34.1 returns
+when embedding REST with an approval policy. Core 0.35.0-rc.0 returns
 `APPROVAL_DENIED` (HTTP 403) for modules that require approval when the host
 has no handler configured.
 
