@@ -74,7 +74,9 @@ def test_declared_dependencies_exclude_removed_integrations() -> None:
         "apcore-cli",
     }.isdisjoint(names)
     kit = next(Requirement(value) for value in requirements if value.startswith("apcore-kit["))
-    assert kit.extras == {"mcp", "a2a", "cli"}
+    # `config` and `ops` are declared directly because FlowVane imports the ACL
+    # authorizer and `GovernedAuditLog` from those layers.
+    assert kit.extras == {"mcp", "a2a", "cli", "config", "ops"}
 
 
 def test_core_dependency_closure_excludes_removed_optional_integrations() -> None:

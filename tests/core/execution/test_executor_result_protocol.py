@@ -9,6 +9,7 @@ import pytest
 from jsonschema import validate
 from sqlalchemy.orm import Session
 
+from flowvane.bridge.governance import create_governed_executor
 from flowvane.adapters.function_executor import function_executor, get_function_executor_classes
 from flowvane.bridge.scanner_bridge import _create_adapter_from_class
 from flowvane.bridge.task_modules import TaskExecuteModule
@@ -496,7 +497,7 @@ async def test_bridge_preserves_declared_failure_schema_without_adding_fields() 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("payload", [42, False, None])
 async def test_raw_bridge_without_schema_accepts_primitive_business_output(payload: Any) -> None:
-    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core import Registry
 
     adapter = _create_adapter_from_class(RawProbe.id, RawProbe)
     assert adapter is not None
@@ -505,7 +506,7 @@ async def test_raw_bridge_without_schema_accepts_primitive_business_output(paylo
     assert response == {"result": payload}
     registry = Registry()
     registry.register("protocol.raw", adapter)
-    assert await Executor.from_registry(registry).call_async(
+    assert await create_governed_executor(registry).call_async(
         "protocol.raw", {"response": payload}
     ) == {"result": payload}
 
@@ -517,8 +518,8 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
     monkeypatch: pytest.MonkeyPatch,
     payload: Any,
 ) -> None:
-    from apcore_kit.core import Executor, Registry
-    from apcore_kit.core.approval import AutoApproveHandler
+    from apcore_kit.core import Registry
+    from apcore_kit.core.approval import InMemoryApprovalHandler
 
     manager = TaskManager(sync_db_session, pre_hooks=[], post_hooks=[])
     task = await manager.task_repository.create_task(
@@ -537,7 +538,7 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
     monkeypatch.setattr(module, "_new_executor", lambda: SessionExecutor())
     registry = Registry()
     registry.register("protocol.execute", module)
-    executor = Executor.from_registry(registry, approval_handler=AutoApproveHandler())
+    executor = create_governed_executor(registry, approval_handler=InMemoryApprovalHandler())
     response = await executor.call_async("protocol.execute", {"task_id": str(task.id)})
     assert response["status"] == "completed"
     assert response["result"] == payload
@@ -548,7 +549,7 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
 async def test_raw_bridge_keeps_local_business_schema_pointers_valid(
     empty_id_at: str | None,
 ) -> None:
-    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core import Registry
 
     class ReferencingExecutor(RawProbe):
         def get_output_schema(self) -> dict[str, Any]:
@@ -572,7 +573,7 @@ async def test_raw_bridge_keeps_local_business_schema_pointers_valid(
     validate(response, adapter.output_schema)
     registry = Registry()
     registry.register("protocol.reference", adapter)
-    assert await Executor.from_registry(registry).call_async(
+    assert await create_governed_executor(registry).call_async(
         "protocol.reference", {"response": payload}
     ) == {"result": payload}
 
@@ -580,7 +581,7 @@ async def test_raw_bridge_keeps_local_business_schema_pointers_valid(
 @pytest.mark.asyncio
 async def test_business_schema_sensitive_fields_survive_envelope_wrapping() -> None:
     import json
-    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core import Registry
     from apcore_kit.mcp import ExecutionRouter
 
     class SensitiveRawExecutor(RawProbe):
@@ -599,7 +600,7 @@ async def test_business_schema_sensitive_fields_survive_envelope_wrapping() -> N
     definition = registry.get_definition("protocol.sensitive")
     assert definition is not None
     router = ExecutionRouter(
-        Executor.from_registry(registry),
+        create_governed_executor(registry),
         output_schema_map={"protocol.sensitive": definition.output_schema},
     )
     content, is_error, _ = await router.handle_call(
@@ -668,7 +669,7 @@ async def test_envelope_function_preserves_its_declared_failure_schema(
 async def test_envelope_function_without_schema_accepts_error_only_through_apcore(
     sync_db_session: Session,
 ) -> None:
-    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core import Registry
     from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_default_failure"
@@ -688,7 +689,9 @@ async def test_envelope_function_without_schema_accepts_error_only_through_apcor
         assert adapter is not None
         registry = Registry()
         registry.register("protocol.default_failure", adapter)
-        response = await Executor.from_registry(registry).call_async("protocol.default_failure", {})
+        response = await create_governed_executor(registry).call_async(
+            "protocol.default_failure", {}
+        )
         assert response == await failure({})
         manager = TaskManager(sync_db_session, pre_hooks=[], post_hooks=[])
         task = await manager.task_repository.create_task(
@@ -707,7 +710,7 @@ async def test_envelope_function_without_schema_accepts_error_only_through_apcor
 
 @pytest.mark.asyncio
 async def test_function_business_schema_rejects_successful_null_through_apcore() -> None:
-    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core import Registry
     from apcore_kit.core.errors import SchemaValidationError
     from flowvane.adapters.function_executor import _function_executor_classes
 
@@ -727,7 +730,7 @@ async def test_function_business_schema_rejects_successful_null_through_apcore()
         registry = Registry()
         registry.register("protocol.nonnullable", adapter)
         with pytest.raises(SchemaValidationError):
-            await Executor.from_registry(registry).call_async("protocol.nonnullable", {})
+            await create_governed_executor(registry).call_async("protocol.nonnullable", {})
     finally:
         get_registry().unregister(executor_id)
         _function_executor_classes.pop(executor_id, None)
@@ -737,7 +740,7 @@ async def test_function_business_schema_rejects_successful_null_through_apcore()
 async def test_legacy_function_keeps_provider_usage_in_business_output(
     sync_db_session: Session,
 ) -> None:
-    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core import Registry
     from flowvane.adapters.function_executor import _function_executor_classes
 
     executor_id = "protocol_function_legacy_usage"
@@ -756,7 +759,7 @@ async def test_legacy_function_keeps_provider_usage_in_business_output(
         assert adapter is not None
         registry = Registry()
         registry.register("protocol.legacy_usage", adapter)
-        response = await Executor.from_registry(registry).call_async("protocol.legacy_usage", {})
+        response = await create_governed_executor(registry).call_async("protocol.legacy_usage", {})
         assert response == {"result": payload, "token_usage": {"input": 3, "output": 2, "total": 5}}
         manager = TaskManager(sync_db_session, pre_hooks=[], post_hooks=[])
         task = await manager.task_repository.create_task(

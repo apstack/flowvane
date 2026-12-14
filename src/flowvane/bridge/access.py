@@ -42,12 +42,10 @@ def authorize_capability(
     module_id: str, context: Any = None, *, inputs: dict[str, Any] | None = None
 ) -> None:
     """Apply deployment capability restrictions to both public execution paths."""
-    task_owner(context)
     module_id = _current_module_id(module_id)
-    configuration = get_config_manager()
-    acl_path = configuration.get("security.acl_path")
-    if acl_path:
-        acl = _load_acl(str(acl_path), Path(acl_path).stat().st_mtime_ns)
+    check_capability_context(module_id, context)
+    acl = load_capability_acl()
+    if acl is not None:
         from apcore_kit.config import GovernanceProjection
 
         projection = GovernanceProjection.of(inputs) if inputs is not None else None
@@ -59,6 +57,13 @@ def authorize_capability(
             caller_id = _current_module_id(caller_id)
         if not acl.check(caller_id, module_id, context, projection=projection):
             raise ModuleError(code="ACL_DENIED", message=f"Capability '{module_id}' is forbidden")
+
+
+def check_capability_context(module_id: str, context: Any) -> None:
+    """Apply capability rules that do not require invocation arguments."""
+    task_owner(context)
+    module_id = _current_module_id(module_id)
+    configuration = get_config_manager()
     allowed = configuration.get("security.allowed_modules", [])
     if allowed and not any(
         fnmatchcase(module_id, _current_module_id(pattern)) for pattern in allowed
@@ -69,6 +74,12 @@ def authorize_capability(
     for pattern, required in role_rules.items():
         if fnmatchcase(module_id, _current_module_id(pattern)) and not roles.intersection(required):
             raise ModuleError(code="ACL_DENIED", message=f"Capability '{module_id}' is forbidden")
+
+
+def load_capability_acl() -> Any:
+    """Resolve the configured host ACL and reload it when its file changes."""
+    path = get_config_manager().get("security.acl_path")
+    return _load_acl(str(path), Path(path).stat().st_mtime_ns) if path else None
 
 
 @lru_cache(maxsize=8)

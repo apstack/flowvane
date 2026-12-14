@@ -11,6 +11,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import jwt
+from apcore_kit.core.audit import InMemoryAuditSink
+from apcore_kit.core.decorator import FunctionModule
 from apcore_kit.core.registry.registry import Registry
 from starlette.testclient import TestClient
 
@@ -56,6 +58,28 @@ def test_valid_token_passes_auth() -> None:
     # the request cleared the auth layer.
     resp = _client().post("/modules/x", json={}, headers={"Authorization": f"Bearer {_token()}"})
     assert resp.status_code == 404
+
+
+def test_authenticated_module_records_the_verified_identity() -> None:
+    def echo(text: str) -> dict[str, str]:
+        return {"text": text}
+
+    config = ConfigManager()
+    config.set("api.jwt_secret", SECRET)
+    registry = Registry()
+    registry.register("test.echo", FunctionModule(echo, module_id="test.echo"))
+    audit = InMemoryAuditSink()
+    app = build_rest_app(registry, require_identity=True, audit_sink=audit)
+    client = TestClient(apply_rest_auth(app, build_mcp_authenticator(config)))
+    headers = {"Authorization": f"Bearer {_token()}"}
+
+    assert client.get("/openapi.json").json()["paths"] == {}
+    assert client.get("/modules", headers=headers).json()["count"] == 1
+    response = client.post("/modules/test.echo", json={"text": "hello"}, headers=headers)
+
+    assert response.json() == {"text": "hello"}
+    assert [record.phase for record in audit.records] == ["intent", "outcome"]
+    assert all(record.identity and record.identity["id"] == "user1" for record in audit.records)
 
 
 def test_webhook_is_exempt_from_jwt() -> None:

@@ -92,7 +92,7 @@ async def test_rest_executor_accepts_null_headers() -> None:
 async def test_remote_executor_calls_current_registry_rest_modules(
     sync_db_session: Session,
 ) -> None:
-    from apcore_kit.core.approval import AutoApproveHandler
+    from apcore_kit.core.approval import InMemoryApprovalHandler
 
     repository = TaskRepository(sync_db_session)
     registry = Registry()
@@ -103,7 +103,7 @@ async def test_remote_executor_calls_current_registry_rest_modules(
     registry.register("flowvane.task.update", TaskUpdateModule(repository))
     registry.register("flowvane.task.list", TaskListModule(repository))
     registry.register("flowvane.task.delete", TaskDeleteModule(repository))
-    app = build_rest_app(registry, approval_handler=AutoApproveHandler())
+    app = build_rest_app(registry, approval_handler=InMemoryApprovalHandler())
     client_type = httpx.AsyncClient
     executor = FlowVaneApiExecutor()
 

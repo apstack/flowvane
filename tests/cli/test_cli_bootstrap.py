@@ -59,7 +59,8 @@ def test_server_cli_loads_only_an_explicit_approval_factory(monkeypatch, entry, 
     assert responses[-1].json()["error"]["code"] == "APPROVAL_DENIED"
 
     configured = CliRunner().invoke(
-        entry, [*mode, "--approval-handler", "apcore_kit.core.approval:AutoApproveHandler"]
+        entry,
+        [*mode, "--approval-handler", "apcore_kit.core.approval:InMemoryApprovalHandler"],
     )
     assert configured.exit_code == 0, (configured.output, configured.exception)
     assert responses[-1].status_code == 200
@@ -72,6 +73,15 @@ def test_serve_cluster_fails_loud() -> None:
 
     assert result.exit_code != 0
     assert "flowvane worker" in result.output
+
+
+@pytest.mark.parametrize(
+    ("entry", "extra"), [(rest, []), (serve, []), (mcp, ["--transport", "sse"])]
+)
+def test_non_loopback_service_requires_auth(entry, extra) -> None:
+    result = CliRunner().invoke(entry, ["--host", "0.0.0.0", *extra])
+    assert result.exit_code == 1
+    assert "require --auth" in result.output
 
 
 def test_standalone_a2a_advertises_flowvane(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,6 +7,7 @@ import pytest
 from apcore_kit.core import Context, Identity
 from apcore_kit.core.errors import ModuleError
 
+from flowvane.bridge.governance import create_governed_executor
 from flowvane.core.config_manager import get_config_manager
 
 
@@ -317,14 +318,14 @@ async def test_reconciliation_missing_root_does_not_accept_orphan_dispatch(
 
 @pytest.mark.asyncio
 async def test_budget_scope_public_errors_are_client_errors(sync_db_session: Any) -> None:
-    from apcore_kit.core import Executor, Registry
+    from apcore_kit.core import Registry
     from flowvane.api.rest import _execute
     from flowvane.bridge.governance_modules import BudgetScopeModule
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     registry = Registry()
     registry.register("flowvane.budget.scope", BudgetScopeModule(TaskRepository(sync_db_session)))
-    executor = Executor.from_registry(registry)
+    executor = create_governed_executor(registry)
     context = Context.create(identity=Identity(id="alice"))
     missing_status, missing = await _execute(
         executor, "flowvane.budget.scope", {"scope": "missing"}, context

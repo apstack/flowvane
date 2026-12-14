@@ -5,9 +5,11 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
-from apcore_kit.core import Context, Executor, Registry
+from apcore_kit.core import Context, Registry
 from apcore_kit.mcp import ExecutionRouter, MCPServerFactory
 from jsonschema import Draft202012Validator
+
+from flowvane.bridge.governance import create_governed_executor
 
 
 class EchoInputsModule:
@@ -67,7 +69,7 @@ def test_core_strict_optional_enum_accepts_null_without_widening_runtime(
     placeholders["name"] = "root"
     assert Draft202012Validator(strict_schema).is_valid(placeholders)
     assert (
-        not Executor.from_registry(registry)
+        not create_governed_executor(registry)
         .validate("echo", {"name": "root", "status": None})
         .valid
     )
@@ -88,7 +90,7 @@ async def test_mcp_keeps_valid_nulls_false_values_and_omitted_defaults(
     }
     before = deepcopy(inputs)
     router = ExecutionRouter(
-        Executor.from_registry(registry),
+        create_governed_executor(registry),
         validate_inputs=validate_inputs,
         output_schema_map={"echo": EchoInputsModule.output_schema},
     )
@@ -120,7 +122,7 @@ async def test_mcp_rejects_invalid_nulls_instead_of_omitting_them(
     before = deepcopy(inputs)
     tool = MCPServerFactory().build_tools(registry)[0]
     assert not Draft202012Validator(tool.input_schema).is_valid(inputs)
-    executor = Executor.from_registry(registry)
+    executor = create_governed_executor(registry)
     assert not executor.validate("echo", inputs).valid
     router = ExecutionRouter(executor, validate_inputs=validate_inputs)
     _, is_error, _ = await router.handle_call("echo", inputs)

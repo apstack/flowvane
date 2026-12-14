@@ -25,7 +25,7 @@ registry-driven REST face over the v2 apcore Registry.
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
@@ -35,6 +35,7 @@ from uuid import UUID
 
 from apcore_kit.core import Context
 from apcore_kit.core.approval import ApprovalHandler
+from apcore_kit.core.audit import AuditSink
 from apcore_kit.core.errors import ModuleError
 from apcore_kit.core.executor import Executor
 from apcore_kit.core.registry.registry import Registry
@@ -44,6 +45,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from flowvane.bridge.governance import create_governed_executor, require_network_auth
 from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
@@ -58,6 +60,7 @@ _HTTP_STATUS_BY_CODE: dict[str, int] = {
     "ACL_DENIED": 403,
     "APPROVAL_DENIED": 403,
     "APPROVAL_PENDING": 202,
+    "AUDIT_RESERVATION_FAILED": 503,
     "SCHEMA_VALIDATION_ERROR": 422,
     "SCHEMA_VALIDATION_FAILED": 422,
     "INVALID_INPUT": 422,
@@ -145,10 +148,11 @@ def build_openapi(
     title: str,
     version: str,
     description: str,
+    module_ids: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     """Generate an OpenAPI 3.1 document from the registry's module schemas."""
     paths: dict[str, Any] = {}
-    for module_id in registry.list():
+    for module_id in registry.list() if module_ids is None else module_ids:
         desc = _descriptor_dict(registry, module_id)
         summary = (desc["description"] or module_id).splitlines()[0][:120]
         paths[f"/modules/{module_id}"] = {
@@ -315,6 +319,8 @@ def build_rest_app(
     extra_routes: Optional[list[Route]] = None,
     lifespan: Any = None,
     approval_handler: ApprovalHandler | None = None,
+    audit_sink: AuditSink | None = None,
+    require_identity: bool = False,
 ) -> Starlette:
     """Build a Starlette app exposing every registry module over REST.
 
@@ -335,8 +341,12 @@ def build_rest_app(
     Pass an approval handler for modules that require approval. APCore denies
     those calls when no handler is configured.
     """
-    executor = Executor.from_registry(registry, approval_handler=approval_handler)
-    openapi_spec = build_openapi(registry, title=title, version=version, description=description)
+    executor = create_governed_executor(
+        registry,
+        require_identity=require_identity,
+        approval_handler=approval_handler,
+        audit_sink=audit_sink,
+    )
     factory = getattr(registry, "apflow_session_factory", None)
 
     @asynccontextmanager
@@ -392,19 +402,39 @@ def build_rest_app(
             return JSONResponse({"status": "not_ready"}, status_code=503)
         return JSONResponse({"status": "ready"})
 
-    async def openapi_json(_request: Request) -> Response:
-        return JSONResponse(openapi_spec)
+    def visible_module_ids(request: Request) -> Iterable[str]:
+        context = _request_context(request)
+        return (
+            module_id
+            for module_id in registry.list()
+            if executor.get_callable_descriptor(module_id, context) is not None
+        )
+
+    async def openapi_json(request: Request) -> Response:
+        return JSONResponse(
+            build_openapi(
+                registry,
+                title=title,
+                version=version,
+                description=description,
+                module_ids=visible_module_ids(request),
+            ),
+            headers={"Cache-Control": "private, no-store", "Vary": "Authorization"},
+        )
 
     async def docs(_request: Request) -> Response:
         return HTMLResponse(_SWAGGER_HTML)
 
-    async def list_modules(_request: Request) -> Response:
-        modules = [_descriptor_dict(registry, mid) for mid in registry.list()]
+    async def list_modules(request: Request) -> Response:
+        modules = [_descriptor_dict(registry, mid) for mid in visible_module_ids(request)]
         return JSONResponse({"modules": modules, "count": len(modules)})
 
     async def module_endpoint(request: Request) -> Response:
         module_id = request.path_params["module_id"]
-        if not registry.has(module_id):
+        context = _request_context(request)
+        if not registry.has(module_id) or (
+            request.method == "GET" and executor.get_callable_descriptor(module_id, context) is None
+        ):
             return JSONResponse(
                 {"error": {"code": "MODULE_NOT_FOUND", "message": f"No module {module_id!r}"}},
                 status_code=404,
@@ -416,7 +446,6 @@ def build_rest_app(
         if error is not None:
             return JSONResponse(error, status_code=400)
         assert inputs is not None  # _read_inputs returns one of (inputs, error)
-        context = _request_context(request)
 
         # Content negotiation: stream execution as SSE when the client asks for it.
         if "text/event-stream" in request.headers.get("accept", ""):
@@ -466,7 +495,7 @@ def build_rest_app(
 def serve_rest(
     registry: Registry,
     *,
-    host: str = "0.0.0.0",
+    host: str = "127.0.0.1",
     port: int = 8080,
     title: str = "FlowVane",
     version: str = "",
@@ -477,6 +506,7 @@ def serve_rest(
     auth: bool = False,
     scheduler: bool = False,
     approval_handler: ApprovalHandler | None = None,
+    audit_sink: AuditSink | None = None,
 ) -> None:
     """Build the REST app and run it under uvicorn (blocking).
 
@@ -492,6 +522,8 @@ def serve_rest(
     process). For multi-node clusters use ``flowvane worker`` instead.
     """
     import uvicorn
+
+    require_network_auth(host, auth)
 
     extra_routes = None
     if webhook:
@@ -523,6 +555,8 @@ def serve_rest(
         extra_routes=extra_routes,
         lifespan=lifespan,
         approval_handler=approval_handler,
+        audit_sink=audit_sink,
+        require_identity=auth,
     )
     if auth:
         from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator

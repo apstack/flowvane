@@ -12,11 +12,12 @@ from apcore_kit.core import (
     StreamExecution,
     redact_sensitive,
 )
+from apcore_kit.core.approval import ApprovalHandler
 from apcore_kit.core.errors import ApprovalPendingError, ModuleError
-from apcore_kit.core.middleware import Middleware
-from apcore_kit.core.pipeline import ExecutionStrategy, PipelineTrace
+from apcore_kit.core.pipeline import PipelineTrace
 from apcore_kit.mcp import APCoreMCP
 
+from flowvane.bridge.governance import create_governed_executor, require_network_auth
 from flowvane.core.utils.credentials import redact_public_data
 
 _USAGE_COUNTERS = frozenset(
@@ -49,6 +50,7 @@ def _public_error(error: ModuleError) -> ModuleError:
     payload = redact_public_data(ModuleError.to_dict(error))
     cause = payload.pop("cause", None)
     timestamp = payload.pop("timestamp", error.timestamp)
+    public: ModuleError
     if isinstance(error, ApprovalPendingError):
         details = payload.get("details", {})
         # Kit binds its private resume credential to the exact Core decision.
@@ -62,27 +64,6 @@ def _public_error(error: ModuleError) -> ModuleError:
         public = ModuleError(**payload, cause=Exception(cause) if cause is not None else None)
     public.timestamp = timestamp
     return public
-
-
-class _PublicErrorMiddleware(Middleware):
-    """Sanitize diagnostics before the SDK's reverse-order error observers run."""
-
-    def __init__(self) -> None:
-        super().__init__(priority=0)
-
-    def on_error(
-        self, module_id: str, inputs: dict[str, Any], error: Exception, context: Any
-    ) -> None:
-        if isinstance(error, ModuleError):
-            public = _public_error(error)
-            # Control metadata and typed causes still belong to SDK middleware.
-            error.message = public.message
-            error.details = public.details
-            error.ai_guidance = public.ai_guidance
-            error.suggestion = public.suggestion
-            error.args = public.args
-        else:
-            error.args = tuple(redact_public_data(error.args))
 
 
 def _restore_accounting(source: Any, target: Any) -> Any:
@@ -144,10 +125,6 @@ class PublicExecutor:
 
     def __init__(self, executor: Executor) -> None:
         self._executor = executor
-        if isinstance(executor, Executor) and not any(
-            isinstance(middleware, _PublicErrorMiddleware) for middleware in executor.middlewares
-        ):
-            executor.use(_PublicErrorMiddleware())
 
     @property
     def registry(self) -> Registry:
@@ -163,7 +140,8 @@ class PublicExecutor:
         schema = definition.output_schema if definition is not None else None
         public = redact_public_data(output, schema)
         masked = redact_sensitive(public, schema or {})
-        return _restore_accounting(public, masked)
+        _restore_accounting(public, masked)
+        return masked
 
     async def call_async(
         self,
@@ -215,11 +193,10 @@ class PublicExecutor:
         context: Context | None = None,
         *,
         version_hint: str | None = None,
-        strategy: ExecutionStrategy | str | None = None,
     ) -> tuple[dict[str, Any], PipelineTrace]:
         try:
             output, trace = await self._executor.call_async_with_trace(
-                module_id, inputs, context, version_hint=version_hint, strategy=strategy
+                module_id, inputs, context, version_hint=version_hint
             )
         except ModuleError as error:
             raise _public_error(error) from None
@@ -230,10 +207,34 @@ class FlowVaneMCP(APCoreMCP):
     """Use flowvane's schema and credential redaction instead of token-name matching."""
 
     def __init__(self, backend: object, **options: Any) -> None:
+        self._verified_http_identity = options.get("authenticator") is not None and options.get(
+            "require_auth", True
+        )
+        if isinstance(backend, Registry) and options.get("governance") is None:
+            handler = options.get("approval_handler")
+            # Kit binds its scoped handlers to both the executor and the polling tool.
+            if isinstance(handler, ApprovalHandler) and callable(
+                getattr(handler, "poll_approval", None)
+            ):
+                handler = None
+            else:
+                options.pop("approval_handler", None)
+            backend = create_governed_executor(
+                backend,
+                require_identity=self._verified_http_identity,
+                approval_handler=handler,
+            )
         super().__init__(backend, **{**options, "redact_output": False})
         # Wrap after SDK initialization to preserve its ACL, approval, and middleware.
         # The configured executor is exposed read-only by the current SDK.
         self._executor = PublicExecutor(self.executor)
+
+    def serve(self, *, transport: str = "stdio", host: str = "127.0.0.1", **options: Any) -> None:
+        if transport != "stdio":
+            require_network_auth(host, self._verified_http_identity)
+        # Start the same transport that passed validation.
+        options["_use_config_transport"] = False
+        super().serve(transport=transport, host=host, **options)
 
     def _build_server_components(self) -> tuple[Any, Any, list[Any], Any, str]:
         from flowvane.bridge.output_schema import public_output_schema

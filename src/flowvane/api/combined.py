@@ -19,13 +19,19 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Optional
 
-from apcore_kit.core import Registry
+from apcore_kit.core import Executor, Registry
 from apcore_kit.core.approval import ApprovalHandler
+from apcore_kit.core.audit import AuditSink
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.routing import Mount
 
 from flowvane.api.rest import build_rest_app
+from flowvane.bridge.governance import (
+    create_governed_executor,
+    open_network_audit,
+    require_network_auth,
+)
 from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
@@ -92,6 +98,7 @@ async def _serve_all_async(
     auth: bool,
     scheduler: bool,
     approval_handler: ApprovalHandler | None = None,
+    audit_sink: AuditSink | None = None,
 ) -> None:
     """Assemble the combined app and run uvicorn inside the MCP async context.
 
@@ -104,9 +111,9 @@ async def _serve_all_async(
     """
     import uvicorn
     from apcore_kit.a2a import async_serve as a2a_async_serve
-    from apcore_kit.core import Executor
     from flowvane.bridge.protocol import FlowVaneMCP, PublicExecutor
 
+    require_network_auth(host, auth)
     base_url = f"http://{host}:{port}"
     # The webhook route is lifted to the top level alongside the other REST routes
     # by assemble_combined (*rest_app.routes), so it serves at /webhook/trigger/...
@@ -136,6 +143,12 @@ async def _serve_all_async(
             # request with a 500 — fail loudly instead, matching serve_rest.
             raise RuntimeError("auth requested but api.jwt_secret is not configured")
 
+    # Every network entry the combined app exposes writes to the same
+    # fail-closed audit sink. Opening it here also means a misconfigured audit
+    # path refuses startup instead of silently serving unaudited calls.
+    if audit_sink is None:
+        audit_sink = open_network_audit()
+
     # CORS is applied once at the combined parent (assemble_combined), so the REST
     # sub-app is built without its own CORS layer here.
     rest_app = build_rest_app(
@@ -144,9 +157,20 @@ async def _serve_all_async(
         version=version,
         extra_routes=extra_routes,
         approval_handler=approval_handler,
+        audit_sink=audit_sink,
+        require_identity=auth,
     )
+
+    def executor() -> Executor:
+        return create_governed_executor(
+            registry,
+            require_identity=auth,
+            approval_handler=approval_handler,
+            audit_sink=audit_sink,
+        )
+
     a2a_app = await a2a_async_serve(
-        PublicExecutor(Executor.from_registry(registry, approval_handler=approval_handler)),
+        PublicExecutor(executor()),
         name=title,
         version=version,
         description=description,
@@ -162,11 +186,7 @@ async def _serve_all_async(
     # The MCP transport session manager lives for the duration of this block, so
     # uvicorn must run inside it (per apcore_kit.mcp.async_serve's documented pattern).
     mcp_server = FlowVaneMCP(
-        (
-            Executor.from_registry(registry, approval_handler=approval_handler)
-            if approval_handler is not None
-            else registry
-        ),
+        executor(),
         name=title,
         version=version,
         observability=metrics,
@@ -211,7 +231,7 @@ async def _serve_all_async(
 def serve_all(
     registry: Registry,
     *,
-    host: str = "0.0.0.0",
+    host: str = "127.0.0.1",
     port: int = 8000,
     title: str = "FlowVane",
     version: str = "",
@@ -227,6 +247,7 @@ def serve_all(
     auth: bool = False,
     scheduler: bool = False,
     approval_handler: ApprovalHandler | None = None,
+    audit_sink: AuditSink | None = None,
 ) -> None:
     """Build and run the unified REST + A2A + MCP server on one port (blocking)."""
     asyncio.run(
@@ -248,5 +269,6 @@ def serve_all(
             auth=auth,
             scheduler=scheduler,
             approval_handler=approval_handler,
+            audit_sink=audit_sink,
         )
     )
