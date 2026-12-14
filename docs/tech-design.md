@@ -1381,13 +1381,13 @@ ApflowMCP(app.registry, name="flowvane").serve(
 
 For A2A:
 ```python
-from apcore_a2a import serve as serve_a2a
-from apcore import Executor
+from apcore_kit.a2a import serve as serve_a2a
 from flowvane.app import create_app
+from flowvane.bridge.governance import create_governed_executor
 from flowvane.bridge.protocol import PublicExecutor
 
 app = create_app()
-serve_a2a(PublicExecutor(Executor.from_registry(app.registry)), name="flowvane")
+serve_a2a(PublicExecutor(create_governed_executor(app.registry)), host="127.0.0.1", name="flowvane")
 ```
 
 For CLI:

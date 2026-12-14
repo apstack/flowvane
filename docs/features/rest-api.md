@@ -48,7 +48,7 @@ Design constraints:
 `serve_rest(registry, …)` runs it under uvicorn; `build_openapi(registry, …)` generates the
 OpenAPI 3.1 document. Error→HTTP-status mapping follows apcore `ModuleError.code`.
 Pass an APCore `ApprovalHandler` as `build_rest_app(registry, approval_handler=handler)`
-when embedding REST with an approval policy. Core 0.35.0-rc.0 returns
+when embedding REST with an approval policy. Governed Assembly returns
 `APPROVAL_DENIED` (HTTP 403) for modules that require approval when the host
 has no handler configured.
 
@@ -126,8 +126,9 @@ of a single JSON body.
 
 Core rejects approval-required task operations by default. Start `flowvane rest`
 or `flowvane serve --all` with `--approval-handler your_app.approvals:build_handler`
-to use a trusted, locally installed approval handler factory. Programmatic
-launchers accept the same policy as an `approval_handler` object.
+to use a trusted, locally installed factory returning a `ApprovalHandler`.
+Programmatic launchers accept the same object as `approval_handler`. An approval
+provider verifies a resume credential and consumes it through separate methods.
 
 ```bash
 curl -N -X POST localhost:8080/modules/flowvane.task.execute \
@@ -271,14 +272,18 @@ On `serve --all`, `--auth` protects all three surfaces at once.
 
 ## Authentication (JWT)
 
-By default the HTTP surfaces are unauthenticated (suitable for trusted networks / local dev).
-Pass `--auth` to require a JWT **Bearer** token. The same token validates on **REST, A2A, and
+The HTTP launchers bind to loopback by default. To listen on another address,
+pass `--auth` and configure JWT verification. The same token validates on **REST, A2A, and
 MCP** — REST reuses apcore-mcp's `AuthMiddleware`, A2A and MCP use their SDK's
 `JWTAuthenticator` — all built from the shared `api.jwt_*` config, so one token works
 everywhere.
 
-`--auth` is opt-in and fails fast: if no verification key is configured, the command errors
-before starting rather than running unauthenticated.
+With `--auth`, a missing verification key prevents startup. The verified identity
+is used by the executor to authorize calls and to filter module discovery. The
+OpenAPI endpoint shows only capabilities visible to the request identity.
+Authenticated launchers persist intent and outcome records to
+`security.audit_log_path`, which defaults to the project's `.data/audit.jsonl`
+or `~/.local/state/flowvane/audit.jsonl` outside a project.
 
 | Command | Effect of `--auth` |
 |---|---|

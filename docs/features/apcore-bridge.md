@@ -241,7 +241,7 @@ from flowvane.app import create_app
 from flowvane.bridge.protocol import FlowVaneMCP
 
 app = create_app()
-FlowVaneMCP(app.registry, name="FlowVane").serve(
+FlowVaneMCP(app.registry, name="FlowVane", require_auth=False).serve(
     transport="streamable-http", host="127.0.0.1", port=8001
 )
 ```
@@ -250,12 +250,12 @@ For A2A, in a separate server process:
 
 ```python
 from apcore_kit.a2a import serve
-from apcore_kit.core import Executor
 from flowvane.app import create_app
+from flowvane.bridge.governance import create_governed_executor
 from flowvane.bridge.protocol import PublicExecutor
 
 app = create_app()
-serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
+serve(PublicExecutor(create_governed_executor(app.registry)), host="127.0.0.1", name="FlowVane")
 ```
 
 These adapters preserve readable usage and budget integers while honoring

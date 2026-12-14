@@ -29,7 +29,8 @@ Defaults → flowvane.yaml → Environment Variables (highest priority)
 ## Authentication (JWT)
 
 These configure the JWT Bearer auth shared by the REST, A2A, and MCP servers
-(enabled per server with `--auth`). The same token validates on every surface.
+(enabled per server with `--auth`). Non-loopback binds require `--auth`.
+The same token validates on every surface.
 See [REST / HTTP API → Authentication](../features/rest-api.md#authentication-jwt).
 
 | Variable | Config Key | Default | Description |
@@ -40,6 +41,7 @@ See [REST / HTTP API → Authentication](../features/rest-api.md#authentication-
 | `FLOWVANE_API_JWT_PUBLIC_KEY_PATH` | `api.jwt_public_key_path` | None | Path to a PEM public-key file (alternative to inline `jwt_public_key`) |
 | `FLOWVANE_API_JWT_AUDIENCE` | `api.jwt_audience` | None | Expected `aud` claim (optional) |
 | `FLOWVANE_API_JWT_ISSUER` | `api.jwt_issuer` | None | Expected `iss` claim (optional) |
+| `FLOWVANE_SECURITY_AUDIT_LOG_PATH` | `security.audit_log_path` | Project or user state directory | JSONL intent and outcome audit file for authenticated surfaces |
 
 > **HS256 vs RS256.** Symmetric (HS*) verifies with `jwt_secret`. Asymmetric
 > (RS*/ES*/PS*) verifies with the **public key** — set `jwt_algorithm=RS256` and

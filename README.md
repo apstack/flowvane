@@ -61,10 +61,10 @@ app = create_app()
 
 # Start A2A server — AI agents can now discover and invoke orchestration
 from apcore_kit.a2a import serve
-from apcore_kit.core import Executor
+from flowvane.bridge.governance import create_governed_executor
 from flowvane.bridge.protocol import PublicExecutor
 
-serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
+serve(PublicExecutor(create_governed_executor(app.registry)), host="127.0.0.1", name="FlowVane")
 ```
 
 ```bash
@@ -86,9 +86,11 @@ flowvane mcp --transport streamable-http --approval  # HTTP + async human-approv
 flowvane info               # Show version, config, and registered modules
 ```
 
-APCore 0.35.0-rc.0 requires a configured approval handler for operations such as
-`task.execute` and `task.cancel`. Applications embedding REST can provide their
-approval policy through `build_rest_app(registry, approval_handler=handler)`.
+FlowVane uses APCore Governed Assembly across its protocol surfaces. Operations
+such as `task.execute` and `task.cancel` require a configured
+`ApprovalHandler`. REST integrations pass it as
+`build_rest_app(registry, approval_handler=handler)`. HTTP launchers bind to
+loopback by default and require `--auth` to listen on another address.
 
 
 ## Core Capabilities

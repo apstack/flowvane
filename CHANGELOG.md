@@ -4,6 +4,17 @@
 
 ### Changed
 
+- Adopt APCore 0.35 / APCore Kit 0.3 governed assembly. `Executor(governed=True)`
+  and `governed_approval_handler=` are gone; the executor is always governed
+  and receives an `ApprovalHandler` through `approval_handler=`.
+  `GovernedApprovalHandler` / `InMemoryGovernedApprovalHandler` are renamed to
+  `ApprovalHandler` / `InMemoryApprovalHandler`.
+- Remove `_PublicErrorMiddleware` and the `executor.use(...)` injection.
+  Output, stream, completion, and error projection stay in `PublicExecutor`,
+  where the transport boundary already redacts payloads.
+- Open one persistent audit sink for every network entry. The combined app
+  opens it explicitly and reuses it for REST, standalone MCP, and A2A, so a
+  misconfigured audit path refuses startup instead of serving unaudited calls.
 - Migrate to `apcore-kit[a2a,cli,mcp]>=0.3.0rc0,<0.4`. The ACL rule engine and
   `GovernanceProjection` now live in `apcore_kit.config`; `ACL` and
   `read_acl_file` moved with them. The governed CLI's audit trail omits
