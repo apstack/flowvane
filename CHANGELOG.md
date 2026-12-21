@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-21
+
 ### Breaking
 
 - HTTP launchers now bind `127.0.0.1` by default. MCP HTTP/SSE and
