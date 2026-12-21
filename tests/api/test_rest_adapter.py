@@ -7,6 +7,8 @@ from typing import Any, Optional
 
 import pytest
 from apcore_kit.core import ModuleAnnotations
+from apcore_kit.core.audit import AuditAck, AuditRecord, InMemoryAuditSink
+from apcore_kit.core.approval import InMemoryApprovalHandler
 from apcore_kit.core.registry.registry import Registry
 from starlette.testclient import TestClient
 
@@ -34,6 +36,54 @@ class EchoModule:
         self, inputs: dict[str, Any], context: Optional[Any] = None
     ) -> dict[str, Any]:
         return {"echo": inputs.get("message", "")}
+
+
+def test_rest_approved_dispatch_records_governed_audit() -> None:
+    registry = Registry()
+    module = EchoModule()
+    module.annotations = ModuleAnnotations(requires_approval=True)
+    registry.register("echo", module)
+    audit = InMemoryAuditSink()
+    approvals = InMemoryApprovalHandler(default_decision="approved")
+    app = build_rest_app(registry, approval_handler=approvals, audit_sink=audit)
+
+    response = TestClient(app).post("/modules/echo", json={"message": "hello"})
+
+    assert response.status_code == 200
+    assert response.json() == {"echo": "hello"}
+    intent, outcome = audit.records
+    assert intent.phase == "intent"
+    assert outcome.phase == "outcome"
+    assert intent.attempt_id == outcome.attempt_id
+    assert intent.trace_id == outcome.trace_id
+    assert outcome.approval_status == "approved"
+    assert outcome.execution_state == "executed"
+
+
+def test_rest_post_dispatch_audit_failure_preserves_the_recovery_state() -> None:
+    class RejectOutcomeAudit:
+        async def record(self, entry: AuditRecord) -> AuditAck:
+            return AuditAck(entry.phase == "intent")
+
+    calls: list[str] = []
+
+    class CountingEcho(EchoModule):
+        async def execute(self, inputs: dict[str, Any], context: Any = None) -> dict[str, Any]:
+            calls.append(inputs["message"])
+            return await super().execute(inputs, context)
+
+    registry = Registry()
+    registry.register("echo", CountingEcho())
+    app = build_rest_app(registry, audit_sink=RejectOutcomeAudit())
+
+    response = TestClient(app).post("/modules/echo", json={"message": "hello"})
+
+    assert response.status_code == 500
+    error = response.json()["error"]
+    assert error["code"] == "AUDIT_POST_COMMIT_FAILED"
+    assert error["retryable"] is False
+    assert error["details"]["execution_state"] == "executed"
+    assert calls == ["hello"]
 
 
 class DatetimeModule:

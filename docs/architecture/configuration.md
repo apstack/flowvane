@@ -26,6 +26,9 @@ security:
     "flowvane.budget.reconcile": [flowvane.admin]
   # Optional path to an apcore ACL YAML policy.
   acl_path: null
+  # Optional JSONL audit path for network-facing protocol surfaces (REST, A2A,
+  # MCP, and the unified server; audited regardless of --auth or loopback bind).
+  audit_log_path: null
   credentials:
     - id: training-service
       env_var: TRAINING_SERVICE_TOKEN
@@ -53,7 +56,7 @@ version prevents startup/readiness and new task admission. Optional executor
 discovery remains optional. Configure `required_schema_versions` only for
 plugins publishing that metadata.
 
-Run network-facing services with `--auth` and configured JWT verification.
+Network-facing services require `--auth` and configured JWT verification.
 `require_identity` also denies anonymous module execution at the bridge. Trusted
 local library use remains compatible when this setting is false. Connection
 profile `allowed_subjects` matches the verified identity ID; role policy is a

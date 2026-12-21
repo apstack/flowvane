@@ -27,5 +27,6 @@ USER appuser
 # Expose port for the unified REST + A2A + MCP server
 EXPOSE 8000
 
-# Start the unified FlowVane service
-CMD ["flowvane", "serve", "--host", "0.0.0.0", "--port", "8000", "--all"]
+# Start the unified FlowVane service. Binding 0.0.0.0 requires JWT auth;
+# provide FLOWVANE_API_JWT_SECRET (or an asymmetric verification key).
+CMD ["flowvane", "serve", "--host", "0.0.0.0", "--port", "8000", "--all", "--auth"]

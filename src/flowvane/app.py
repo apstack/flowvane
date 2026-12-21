@@ -69,10 +69,16 @@ def create_app(
     Example:
         app = create_app()
         # Start A2A server
-        from apcore_kit.core import Executor
         from apcore_kit.a2a import serve
+        from flowvane.bridge.governance import create_governed_executor, open_network_audit
         from flowvane.bridge.protocol import PublicExecutor
-        serve(PublicExecutor(Executor.from_registry(app.registry)), name="FlowVane")
+        serve(
+            PublicExecutor(
+                create_governed_executor(app.registry, audit_sink=open_network_audit())
+            ),
+            host="127.0.0.1",
+            name="FlowVane",
+        )
     """
     from flowvane.core.storage.factory import create_session
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository

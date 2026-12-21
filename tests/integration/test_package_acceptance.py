@@ -74,7 +74,9 @@ def test_declared_dependencies_exclude_removed_integrations() -> None:
         "apcore-cli",
     }.isdisjoint(names)
     kit = next(Requirement(value) for value in requirements if value.startswith("apcore-kit["))
-    assert kit.extras == {"mcp", "a2a", "cli"}
+    # `config` and `ops` are declared directly because FlowVane imports the ACL
+    # authorizer and `GovernedAuditLog` from those layers.
+    assert kit.extras == {"mcp", "a2a", "cli", "config", "ops"}
 
 
 def test_core_dependency_closure_excludes_removed_optional_integrations() -> None:
@@ -252,9 +254,8 @@ def test_offline_wheel_installs_with_current_version_and_working_console_script(
     environment.pop("PYTHONPATH", None)
     wheel = build_local_wheel(tmp_path, environment)
     with ZipFile(wheel) as archive:
-        members = archive.namelist()
-    assert "flowvane/py.typed" in members
-    assert [name for name in members if name.startswith("flowvane/")] == ["flowvane/__init__.py"]
+        members = set(archive.namelist())
+    assert {"flowvane/__init__.py", "flowvane/cli.py", "flowvane/py.typed"} <= members
 
     installation = install_local_wheel(wheel, tmp_path, environment)
     output = run_checked(
@@ -268,25 +269,19 @@ from importlib.metadata import version
 from importlib.util import find_spec
 
 import flowvane
-import flowvane
 
 assert "flowvane.core" not in sys.modules
-assert "flowvane.core" not in sys.modules
-assert find_spec("flowvane.core") is None
-assert flowvane.__all__ == flowvane.__all__
-assert set(flowvane.__all__) <= set(dir(flowvane))
+assert find_spec("flowvane.core") is not None
+assert {"TaskManager", "executor_register"} <= set(flowvane.__all__)
 from flowvane import TaskManager, executor_register
 
 assert TaskManager is flowvane.TaskManager
 assert executor_register is flowvane.executor_register
 assert TaskManager.__module__.startswith("flowvane.")
-assert not any(name.startswith("flowvane.") for name in sys.modules)
 print(json.dumps({
     "version": flowvane.__version__,
-    "legacy_version": flowvane.__version__,
     "metadata": version("flowvane"),
     "file": flowvane.__file__,
-    "legacy_file": flowvane.__file__,
 }))
 """,
         ],
@@ -295,15 +290,12 @@ print(json.dumps({
     )
     installed = json.loads(output)
     expected = project_configuration()["project"]["version"]
-    assert installed["version"] == installed["legacy_version"] == installed["metadata"] == expected
+    assert installed["version"] == installed["metadata"] == expected
     assert Path(installed["file"]).is_relative_to(installation)
-    assert Path(installed["legacy_file"]).is_relative_to(installation)
-    assert expected in run_checked(
-        [str(installation / "bin/flowvane"), "--version"], tmp_path, environment
-    )
-    assert expected in run_checked(
-        [str(installation / "bin/flowvane"), "--version"], tmp_path, environment
-    )
+    for command in ("flowvane", "apflow"):
+        assert expected in run_checked(
+            [str(installation / "bin" / command), "--version"], tmp_path, environment
+        )
     assert "FlowVane" in run_checked(
         [str(installation / "bin/flowvane"), "--help"], tmp_path, environment
     )

@@ -116,7 +116,7 @@ def test_unready_service_blocks_new_execution_before_side_effects(
     operation: str,
     streaming: bool,
 ) -> None:
-    from apcore_kit.core.approval import AutoApproveHandler
+    from apcore_kit.core.approval import InMemoryApprovalHandler
     from starlette.testclient import TestClient
     from flowvane.app import create_app
     from flowvane.api.rest import build_rest_app
@@ -154,7 +154,10 @@ def test_unready_service_blocks_new_execution_before_side_effects(
             assert response.json()["error"]["code"] == "APPROVAL_DENIED"
             assert calls == []
 
-        approved_rest = build_rest_app(application.registry, approval_handler=AutoApproveHandler())
+        approved_rest = build_rest_app(
+            application.registry,
+            approval_handler=InMemoryApprovalHandler(default_decision="approved"),
+        )
         with TestClient(approved_rest) as client:
             configuration.set("service.required_modules", ["service.missing_plugin"])
             assert client.get("/readyz").status_code == 503

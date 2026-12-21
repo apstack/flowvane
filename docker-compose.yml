@@ -23,6 +23,9 @@ services:
     environment:
       - FLOWVANE_LOG_LEVEL=${FLOWVANE_LOG_LEVEL-${APFLOW_LOG_LEVEL:-INFO}}
       - FLOWVANE_DATABASE_URL=${FLOWVANE_DATABASE_URL-${APFLOW_DATABASE_URL:-}}
+      # The container binds 0.0.0.0 and therefore requires --auth. Export a
+      # JWT verification secret (or configure api.jwt_public_key*) before up.
+      - FLOWVANE_API_JWT_SECRET=${FLOWVANE_API_JWT_SECRET:?Set FLOWVANE_API_JWT_SECRET to sign and verify tokens}
       # LLM keys
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}

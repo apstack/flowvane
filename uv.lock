@@ -106,7 +106,7 @@ wheels = [
 
 [[package]]
 name = "apcore"
-version = "0.34.1"
+version = "0.35.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
@@ -114,45 +114,32 @@ dependencies = [
     { name = "referencing" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/aa/6c/5bf3ac82766874dea226dd1ec6b80a7c0c2dd319229b60e8d7bae6f4f88d/apcore-0.34.1.tar.gz", hash = "sha256:62c23e68ae289cffc0c1bb1a9e9ac3db47d45093be44853c84d1939690ee0a1f", size = 861003, upload-time = "2026-12-03T08:19:09.217Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/1b/cf4181af65975d9781d7c92a91f0ff6a9ea768aab8f851368e3669860068/apcore-0.35.0.tar.gz", hash = "sha256:7e23760aaaba2caa0d828e7c2ef42d8137fc3b54e8f5f9abb306d45c560087e7", size = 456034, upload-time = "2026-12-17T04:50:18.305Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/c2/79ebb996e939d783d2bce0b3ac655ab5e15077bd8ad38d2ef1cd24b3417a/apcore-0.34.1-py3-none-any.whl", hash = "sha256:4465a97452c7a5f474c60ac7a80d91081dde1cbf66b3d805c1ffbc8b5e5c9d18", size = 501049, upload-time = "2026-12-03T08:19:07.321Z" },
-]
-
-[package.optional-dependencies]
-config = [
-    { name = "pyyaml" },
-]
-discovery = [
-    { name = "pyyaml" },
-    { name = "watchdog" },
+    { url = "https://files.pythonhosted.org/packages/19/57/fe13f0f795b0beb04e167e5c43b9d0d51186a7216ebb97c17c78be14da1a/apcore-0.35.0-py3-none-any.whl", hash = "sha256:0f09d6b3de4025b1b71e502aa69c624895ce03a5ca4f74782ea7cfd676a7f662", size = 276566, upload-time = "2026-12-17T04:50:16.807Z" },
 ]
 
 [[package]]
 name = "apcore-kit"
-version = "0.2.1"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apcore" },
-    { name = "pydantic" },
-    { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/99/62/988847011a380a19bdf12bf8b00f0145b857894b9ef2f0efd6260a4c141b/apcore_kit-0.2.1.tar.gz", hash = "sha256:02c147a31b3ced9ed9eae6d7404df74cf6597cb34b7c750126c60bde607adb1e", size = 414846, upload-time = "2026-12-07T08:53:23.206Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/c0/62c97d454100e51441620042ae8fee302c510fa870412b0d5a99fd10fc03/apcore_kit-0.3.0.tar.gz", hash = "sha256:af8249d1baef550c5fff4f3f8b8f6f0b3cd34bebeae275a6d3070b2bdfbb83f1", size = 592818, upload-time = "2026-12-18T07:17:25.693Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ae/29/4a284eba565549c4c8b246b96b09b6c04f32f8a368a0f16ea1a224813840/apcore_kit-0.2.1-py3-none-any.whl", hash = "sha256:d41095ab13cebe5eccc6660bb19517fd08ed3c4b257f41545826bb1cbd12eb7a", size = 551501, upload-time = "2026-12-07T08:53:21.68Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/c6/d81c03525e63ec6dde2418cf975850aac03da85078bee03f8d16d711b5b1/apcore_kit-0.3.0-py3-none-any.whl", hash = "sha256:f24c4ab1ff70578d9f494745a0f4537a5482a6c1e2a092e6dd6492c676a40dcf", size = 730616, upload-time = "2026-12-18T07:17:23.371Z" },
 ]
 
 [package.optional-dependencies]
 a2a = [
     { name = "a2a-sdk", extra = ["http-server"] },
-    { name = "apcore", extra = ["config", "discovery"] },
     { name = "httpx" },
     { name = "pyjwt" },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
 cli = [
-    { name = "apcore", extra = ["config", "discovery"] },
     { name = "click" },
     { name = "cryptography" },
     { name = "httpx" },
@@ -160,8 +147,10 @@ cli = [
     { name = "keyring" },
     { name = "rich" },
 ]
+config = [
+    { name = "pyyaml" },
+]
 mcp = [
-    { name = "apcore", extra = ["config", "discovery"] },
     { name = "jsonschema" },
     { name = "mcp" },
     { name = "mcp-embedded-ui" },
@@ -995,7 +984,7 @@ version = "0.27.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
-    { name = "apcore-kit", extra = ["a2a", "cli", "mcp"] },
+    { name = "apcore-kit", extra = ["a2a", "cli", "config", "mcp"] },
     { name = "click" },
     { name = "pydantic", extra = ["email"] },
     { name = "pydantic-settings" },
@@ -1052,7 +1041,7 @@ requires-dist = [
     { name = "aiosmtplib", marker = "extra == 'email'", specifier = ">=3.0.0" },
     { name = "aiosqlite", marker = "extra == 'dev'", specifier = ">=0.20.0" },
     { name = "alembic", specifier = ">=1.13.0" },
-    { name = "apcore-kit", extras = ["a2a", "cli", "mcp"], specifier = ">=0.2.1,<0.3" },
+    { name = "apcore-kit", extras = ["a2a", "cli", "config", "mcp", "ops"], specifier = ">=0.3.0,<0.4" },
     { name = "apdev", marker = "extra == 'dev'", specifier = ">=0.2.3" },
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.29.0" },
     { name = "black", marker = "extra == 'dev'", specifier = "==26.10.1" },

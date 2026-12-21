@@ -42,13 +42,11 @@ def authorize_capability(
     module_id: str, context: Any = None, *, inputs: dict[str, Any] | None = None
 ) -> None:
     """Apply deployment capability restrictions to both public execution paths."""
-    task_owner(context)
     module_id = _current_module_id(module_id)
-    configuration = get_config_manager()
-    acl_path = configuration.get("security.acl_path")
-    if acl_path:
-        acl = _load_acl(str(acl_path), Path(acl_path).stat().st_mtime_ns)
-        from apcore_kit.core.context import GovernanceProjection
+    check_capability_context(module_id, context)
+    acl = load_capability_acl()
+    if acl is not None:
+        from apcore_kit.config import GovernanceProjection
 
         projection = GovernanceProjection.of(inputs) if inputs is not None else None
         caller_id = getattr(context, "caller_id", None)
@@ -59,6 +57,13 @@ def authorize_capability(
             caller_id = _current_module_id(caller_id)
         if not acl.check(caller_id, module_id, context, projection=projection):
             raise ModuleError(code="ACL_DENIED", message=f"Capability '{module_id}' is forbidden")
+
+
+def check_capability_context(module_id: str, context: Any) -> None:
+    """Apply capability rules that do not require invocation arguments."""
+    task_owner(context)
+    module_id = _current_module_id(module_id)
+    configuration = get_config_manager()
     allowed = configuration.get("security.allowed_modules", [])
     if allowed and not any(
         fnmatchcase(module_id, _current_module_id(pattern)) for pattern in allowed
@@ -71,12 +76,17 @@ def authorize_capability(
             raise ModuleError(code="ACL_DENIED", message=f"Capability '{module_id}' is forbidden")
 
 
+def load_capability_acl() -> Any:
+    """Resolve the configured host ACL and reload it when its file changes."""
+    path = get_config_manager().get("security.acl_path")
+    return _load_acl(str(path), Path(path).stat().st_mtime_ns) if path else None
+
+
 @lru_cache(maxsize=8)
 def _load_acl(path: str, modified_at: int) -> Any:
     """Use apcore's policy contract, refreshing when deployment policy changes."""
-    from apcore_kit.core.acl import ACL
-
-    from apcore_kit.core.acl_loader import read_acl_file
+    from apcore_kit.config import ACL
+    from apcore_kit.config.acl_loader import read_acl_file
 
     rules, default_effect, audit_config = read_acl_file(path)
     rules = [

@@ -1365,29 +1365,39 @@ def create_apflow_registry(
 
 #### Entry Points: How Users Start MCP/A2A/CLI Servers
 
-Use the CLI entry points (`flowvane mcp`, `flowvane serve`, or `flowvane serve --all`)
+Use the CLI entry points (`flowvane mcp`, `flowvane serve`, or `flowvane serve --all --auth`)
 or embed the same protocol adapters in Python:
 
 ```python
 # example: start_mcp_server.py
+from flowvane.api.auth import build_mcp_authenticator
 from flowvane.app import create_app
-from flowvane.bridge.protocol import ApflowMCP
+from flowvane.bridge.protocol import FlowVaneMCP
 
 app = create_app()
-ApflowMCP(app.registry, name="flowvane").serve(
+authenticator = build_mcp_authenticator()
+if authenticator is None:
+    raise RuntimeError("Configure a FlowVane JWT verification key")
+FlowVaneMCP(app.registry, name="flowvane", authenticator=authenticator).serve(
     transport="streamable-http", host="127.0.0.1", port=8080
 )
 ```
 
 For A2A:
 ```python
-from apcore_a2a import serve as serve_a2a
-from apcore import Executor
+from apcore_kit.a2a import serve as serve_a2a
 from flowvane.app import create_app
+from flowvane.bridge.governance import create_governed_executor, open_network_audit
 from flowvane.bridge.protocol import PublicExecutor
 
 app = create_app()
-serve_a2a(PublicExecutor(Executor.from_registry(app.registry)), name="flowvane")
+serve_a2a(
+    PublicExecutor(
+        create_governed_executor(app.registry, audit_sink=open_network_audit())
+    ),
+    host="127.0.0.1",
+    name="flowvane",
+)
 ```
 
 For CLI:

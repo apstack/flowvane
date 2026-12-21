@@ -35,7 +35,7 @@ def _load_approval_handler(spec: str | None) -> ApprovalHandler | None:
         ) from exc
     if not isinstance(handler, ApprovalHandler):
         raise click.BadParameter(
-            "Factory did not return an ApprovalHandler", param_hint="--approval-handler"
+            "Factory must return an ApprovalHandler", param_hint="--approval-handler"
         )
     return handler
 
@@ -75,6 +75,15 @@ def _require_webhook_secret(webhook: bool, auth: bool, webhook_secret: Optional[
             "webhook (otherwise POST /webhook/trigger/{task_id} would be "
             "unauthenticated)."
         )
+
+
+def _require_service_auth(host: str, auth: bool) -> None:
+    from flowvane.bridge.governance import require_network_auth
+
+    try:
+        require_network_auth(host, auth)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def _build_module_subgroups(module_group: Any) -> list[click.Group]:
@@ -161,7 +170,7 @@ def _build_cli() -> click.Group:
 
 
 @click.command()
-@click.option("--host", default="0.0.0.0", help="Bind host")
+@click.option("--host", default="127.0.0.1", help="Bind host")
 @click.option("--port", default=8000, type=int, help="Bind port")
 @click.option("--name", default="FlowVane", help="Agent name in A2A Agent Card")
 @click.option("--explorer", is_flag=True, help="Enable A2A Explorer UI")
@@ -246,6 +255,7 @@ def serve(
         )
 
     _require_jwt_key(auth, "serve")
+    _require_service_auth(host, auth)
     _require_webhook_secret(webhook, auth, webhook_secret)
 
     # The in-process scheduler needs the server's own event loop; the plain A2A
@@ -271,6 +281,8 @@ def serve(
     cors_origins = [s.strip() for s in cors.split(",")] if cors else None
 
     if all_protocols:
+        if not auth:
+            raise click.ClickException("Unified A2A and MCP serving requires --auth")
         from flowvane.api import serve_all
 
         click.echo(f"Starting unified REST + A2A + MCP server on {host}:{port}")
@@ -312,8 +324,8 @@ def serve(
         click.echo("Auth: JWT Bearer required")
 
     from apcore_kit.a2a import serve as a2a_serve
-    from apcore_kit.core import Executor
-    from flowvane.bridge.protocol import PublicExecutor
+    from flowvane.bridge.governance import create_governed_executor, open_network_audit
+    from flowvane.bridge.protocol import PublicExecutor, create_authenticated_entry
 
     from flowvane.api.auth import build_a2a_authenticator
 
@@ -323,8 +335,16 @@ def serve(
 
     # A2A protocol 1.0: the Agent Card now carries a version; apcore-a2a resolves
     # execution_timeout from the APCORE_A2A Config Bus when omitted.
+    # Network-facing A2A always audits, whether or not --auth is set.
+    audit_sink = open_network_audit()
+    if a2a_auth is not None:
+        backend = create_authenticated_entry(app.registry, "flowvane.a2a", audit_sink, handler)
+    else:
+        backend = PublicExecutor(
+            create_governed_executor(app.registry, approval_handler=handler, audit_sink=audit_sink)
+        )
     a2a_serve(
-        PublicExecutor(Executor.from_registry(app.registry, approval_handler=handler)),
+        backend,
         host=host,
         port=port,
         name=name,
@@ -390,6 +410,15 @@ def mcp(
     from flowvane.app import create_app
 
     _require_jwt_key(auth, "mcp")
+    if auth and transport == "stdio":
+        raise click.ClickException(
+            "--auth requires an HTTP MCP transport (--transport streamable-http or sse); "
+            "stdio carries no HTTP identity. Drop --auth for stdio or select an HTTP transport."
+        )
+    if transport != "stdio":
+        _require_service_auth(host, auth)
+        if not auth:
+            raise click.ClickException("MCP HTTP requires --auth, including on loopback")
 
     app = create_app(connection_string=db)
 
@@ -429,7 +458,7 @@ def mcp(
 
 
 @click.command()
-@click.option("--host", default="0.0.0.0", help="Bind host")
+@click.option("--host", default="127.0.0.1", help="Bind host")
 @click.option("--port", default=8080, type=int, help="Bind port")
 @click.option("--cors", default=None, help="CORS origins (comma-separated)")
 @click.option(
@@ -473,6 +502,7 @@ def rest(
     from flowvane.app import create_app
 
     _require_jwt_key(auth, "REST")
+    _require_service_auth(host, auth)
     _require_webhook_secret(webhook, auth, webhook_secret)
 
     handler = _load_approval_handler(approval_handler)

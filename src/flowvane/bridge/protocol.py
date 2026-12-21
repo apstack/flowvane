@@ -1,23 +1,35 @@
 """Preserve public accounting data and redact secrets on protocol outputs."""
 
+import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from typing import Any
 
+from apcore.entry import BoundEntry, EntrySpec, compile_bound_entry
+from apcore.executor import Executor
 from apcore_kit.core import (
     Context,
-    Executor,
     Registry,
     StreamCompletion,
     StreamExecution,
     redact_sensitive,
 )
+from apcore_kit.core.approval import ApprovalHandler
+from apcore_kit.core.audit import AuditSink
 from apcore_kit.core.errors import ApprovalPendingError, ModuleError
-from apcore_kit.core.middleware import Middleware
-from apcore_kit.core.pipeline import ExecutionStrategy, PipelineTrace
+from apcore_kit.core.pipeline import PipelineTrace
 from apcore_kit.mcp import APCoreMCP
 
+from flowvane.bridge.governance import (
+    _FlowVaneAuthorizer,
+    _flowvane_executor_settings,
+    create_governed_executor,
+    open_network_audit,
+    require_network_auth,
+)
 from flowvane.core.utils.credentials import redact_public_data
+
+logger = logging.getLogger(__name__)
 
 _USAGE_COUNTERS = frozenset(
     {
@@ -49,6 +61,7 @@ def _public_error(error: ModuleError) -> ModuleError:
     payload = redact_public_data(ModuleError.to_dict(error))
     cause = payload.pop("cause", None)
     timestamp = payload.pop("timestamp", error.timestamp)
+    public: ModuleError
     if isinstance(error, ApprovalPendingError):
         details = payload.get("details", {})
         # Kit binds its private resume credential to the exact Core decision.
@@ -62,27 +75,6 @@ def _public_error(error: ModuleError) -> ModuleError:
         public = ModuleError(**payload, cause=Exception(cause) if cause is not None else None)
     public.timestamp = timestamp
     return public
-
-
-class _PublicErrorMiddleware(Middleware):
-    """Sanitize diagnostics before the SDK's reverse-order error observers run."""
-
-    def __init__(self) -> None:
-        super().__init__(priority=0)
-
-    def on_error(
-        self, module_id: str, inputs: dict[str, Any], error: Exception, context: Any
-    ) -> None:
-        if isinstance(error, ModuleError):
-            public = _public_error(error)
-            # Control metadata and typed causes still belong to SDK middleware.
-            error.message = public.message
-            error.details = public.details
-            error.ai_guidance = public.ai_guidance
-            error.suggestion = public.suggestion
-            error.args = public.args
-        else:
-            error.args = tuple(redact_public_data(error.args))
 
 
 def _restore_accounting(source: Any, target: Any) -> Any:
@@ -144,10 +136,6 @@ class PublicExecutor:
 
     def __init__(self, executor: Executor) -> None:
         self._executor = executor
-        if isinstance(executor, Executor) and not any(
-            isinstance(middleware, _PublicErrorMiddleware) for middleware in executor.middlewares
-        ):
-            executor.use(_PublicErrorMiddleware())
 
     @property
     def registry(self) -> Registry:
@@ -163,7 +151,8 @@ class PublicExecutor:
         schema = definition.output_schema if definition is not None else None
         public = redact_public_data(output, schema)
         masked = redact_sensitive(public, schema or {})
-        return _restore_accounting(public, masked)
+        _restore_accounting(public, masked)
+        return masked
 
     async def call_async(
         self,
@@ -215,25 +204,143 @@ class PublicExecutor:
         context: Context | None = None,
         *,
         version_hint: str | None = None,
-        strategy: ExecutionStrategy | str | None = None,
     ) -> tuple[dict[str, Any], PipelineTrace]:
         try:
             output, trace = await self._executor.call_async_with_trace(
-                module_id, inputs, context, version_hint=version_hint, strategy=strategy
+                module_id, inputs, context, version_hint=version_hint
             )
         except ModuleError as error:
             raise _public_error(error) from None
         return self._redact(module_id, output, version_hint), trace
 
 
+class PublicBoundEntry(BoundEntry):
+    """Apply the host's output projection after the bound Core call."""
+
+    async def call(
+        self,
+        module_id: str,
+        inputs: dict[str, Any] | None = None,
+        context: Context[Any] | None = None,
+        *,
+        version_hint: str | None = None,
+    ) -> dict[str, Any]:
+        try:
+            output = await super().call(module_id, inputs, context, version_hint=version_hint)
+        except ModuleError as error:
+            raise _public_error(error) from None
+        return PublicExecutor(self.executor)._redact(module_id, output, version_hint)
+
+    async def stream(
+        self,
+        module_id: str,
+        inputs: dict[str, Any] | None = None,
+        context: Context[Any] | None = None,
+        *,
+        version_hint: str | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        source = super().stream(module_id, inputs, context, version_hint=version_hint)
+        projection = PublicExecutor(self.executor)
+        try:
+            async for chunk in source:
+                yield projection._redact(module_id, chunk, version_hint)
+        except ModuleError as error:
+            raise _public_error(error) from None
+        finally:
+            await source.aclose()
+
+
+def create_authenticated_entry(
+    registry: Registry,
+    entry_id: str,
+    audit_sink: AuditSink,
+    approval_handler: ApprovalHandler | None = None,
+    authorizer: _FlowVaneAuthorizer | None = None,
+    *,
+    project_outputs: bool = True,
+) -> BoundEntry:
+    """Compile the host policy and audit sink into the Core transport entry."""
+    entry = compile_bound_entry(
+        registry,
+        EntrySpec(
+            mode="host_managed",
+            entry_id=entry_id,
+            audit="required",
+            # The transport supplies verified identity in the request context.
+            has_identity_source=True,
+        ),
+        host_verifier=authorizer if authorizer is not None else _FlowVaneAuthorizer(True),
+        audit_sink=audit_sink,
+        approval_handler=approval_handler,
+        settings_provider=_flowvane_executor_settings,
+    )
+    if not project_outputs:
+        return entry
+    return PublicBoundEntry(registry=entry.registry, executor=entry.executor, scope=entry.scope)
+
+
 class FlowVaneMCP(APCoreMCP):
     """Use flowvane's schema and credential redaction instead of token-name matching."""
 
     def __init__(self, backend: object, **options: Any) -> None:
+        self._verified_http_identity = options.get("authenticator") is not None and options.get(
+            "require_auth", True
+        )
+        self._governance_authorizer: _FlowVaneAuthorizer | None = None
+        if isinstance(backend, Registry) and options.get("governance") is None:
+            handler = options.get("approval_handler")
+            # Kit binds its scoped handlers to both the executor and the polling tool.
+            if isinstance(handler, ApprovalHandler) and callable(
+                getattr(handler, "poll_approval", None)
+            ):
+                handler = None
+            else:
+                options.pop("approval_handler", None)
+            # Audit both transports. HTTP also binds verified request identity
+            # and the host policy to an immutable entry.
+            self._governance_authorizer = _FlowVaneAuthorizer(self._verified_http_identity)
+            audit_sink = open_network_audit()
+            if self._verified_http_identity:
+                backend = create_authenticated_entry(
+                    backend,
+                    "flowvane.mcp",
+                    audit_sink,
+                    handler,
+                    self._governance_authorizer,
+                    project_outputs=False,
+                )
+            else:
+                backend = create_governed_executor(
+                    backend,
+                    approval_handler=handler,
+                    audit_sink=audit_sink,
+                    authorizer=self._governance_authorizer,
+                )
         super().__init__(backend, **{**options, "redact_output": False})
         # Wrap after SDK initialization to preserve its ACL, approval, and middleware.
         # The configured executor is exposed read-only by the current SDK.
-        self._executor = PublicExecutor(self.executor)
+        self._dispatch_backend = self.executor
+        self._executor = PublicExecutor(self._dispatch_backend)
+
+    def _network_entry_executor(self) -> Any:
+        return self._dispatch_backend
+
+    def serve(self, *, transport: str = "stdio", host: str = "127.0.0.1", **options: Any) -> None:
+        if transport == "stdio":
+            # stdio carries no HTTP identity; never require one on a local pipe.
+            if self._verified_http_identity and self._governance_authorizer is not None:
+                logger.warning(
+                    "MCP stdio transport carries no HTTP identity; ignoring --auth "
+                    "identity requirement for the local pipe"
+                )
+                self._governance_authorizer.set_require_identity(False)
+        else:
+            require_network_auth(host, self._verified_http_identity)
+            if not self._verified_http_identity:
+                raise ValueError("FlowVane MCP HTTP requires --auth, including on loopback")
+        # Start the same transport that passed validation.
+        options["_use_config_transport"] = False
+        super().serve(transport=transport, host=host, **options)
 
     def _build_server_components(self) -> tuple[Any, Any, list[Any], Any, str]:
         from flowvane.bridge.output_schema import public_output_schema

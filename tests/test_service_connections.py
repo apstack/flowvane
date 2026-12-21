@@ -351,7 +351,8 @@ def credential_service(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, connection_config: None
 ) -> Iterator[CredentialService]:
     import jwt
-    from apcore_kit.core.approval import AutoApproveHandler
+    from apcore_kit.cli.security.audit import AuditLogger
+    from apcore_kit.core.approval import InMemoryApprovalHandler
     from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
     from flowvane.api.rest import build_rest_app
     from flowvane.app import create_app
@@ -362,7 +363,10 @@ def credential_service(
     manager.set("api.jwt_secret", secret)
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'credential-service.db'}")
     monkeypatch.setattr("flowvane.app.create_app", lambda: application)
-    rest = build_rest_app(application.registry, approval_handler=AutoApproveHandler())
+    monkeypatch.setattr(AuditLogger, "DEFAULT_PATH", tmp_path / "cli" / "audit.jsonl")
+    rest = build_rest_app(
+        application.registry, approval_handler=InMemoryApprovalHandler(default_decision="approved")
+    )
     server = apply_rest_auth(rest, build_mcp_authenticator(manager))
     headers = {"Authorization": "Bearer " + jwt.encode({"sub": "alice"}, secret, algorithm="HS256")}
     try:

@@ -16,6 +16,13 @@ from flowvane.api.combined import _serve_all_async, assemble_combined
 from flowvane.api.rest import build_rest_app
 
 
+@pytest.fixture
+def unified_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    identity_source = object()
+    monkeypatch.setattr("flowvane.api.auth.build_a2a_authenticator", lambda: identity_source)
+    monkeypatch.setattr("flowvane.api.auth.build_mcp_authenticator", lambda: identity_source)
+
+
 def _mcp_adapter(factory: Callable[..., Any]) -> Callable[..., Any]:
     def create(registry: object, **options: Any) -> SimpleNamespace:
         return SimpleNamespace(
@@ -63,7 +70,7 @@ def test_rest_404_envelope_preserved() -> None:
 
 
 @pytest.mark.asyncio
-async def test_serve_all_async_assembles_and_runs() -> None:
+async def test_serve_all_async_assembles_and_runs(unified_auth: None) -> None:
     """_serve_all_async builds REST, awaits the A2A app, enters the MCP context,
     assembles them, and runs uvicorn — verified with the apcore/uvicorn layers mocked."""
     a2a_stub = Starlette()
@@ -112,14 +119,14 @@ async def test_serve_all_async_assembles_and_runs() -> None:
             push_notifications=True,
             webhook=True,
             webhook_secret=None,
-            auth=False,
+            auth=True,
             scheduler=False,
         )
 
     assert served.get("served") is True
     # push_notifications is threaded through to the A2A layer (a2a-sdk owns the feature).
     assert served["a2a_kwargs"]["push_notifications"] is True
-    combined = served["config"].app  # the uvicorn.Config built around the combined app
+    combined = served["config"].app._app  # the combined Starlette app inside AuthMiddleware
     paths = [getattr(r, "path", None) for r in combined.routes]
     assert "/a2a" in paths  # A2A mounted under /a2a
     assert "/healthz" in paths  # REST routes lifted to root
@@ -128,7 +135,7 @@ async def test_serve_all_async_assembles_and_runs() -> None:
 
 
 @pytest.mark.asyncio
-async def test_serve_all_threads_sys_modules() -> None:
+async def test_serve_all_threads_sys_modules(unified_auth: None) -> None:
     """Regression: serve_all/_serve_all_async never accepted or forwarded
     sys_modules to a2a_async_serve, so `flowvane serve --all --sys-modules`
     silently dropped the flag (the plain, non---all `serve` path already
@@ -177,7 +184,7 @@ async def test_serve_all_threads_sys_modules() -> None:
             push_notifications=False,
             webhook=False,
             webhook_secret=None,
-            auth=False,
+            auth=True,
             scheduler=False,
         )
 
@@ -297,7 +304,7 @@ async def test_serve_all_raises_when_auth_requested_but_unconfigured() -> None:
 
 
 @pytest.mark.asyncio
-async def test_serve_all_runs_in_process_scheduler() -> None:
+async def test_serve_all_runs_in_process_scheduler(unified_auth: None) -> None:
     """scheduler=True starts the in-process scheduler and stops it after serving."""
     from unittest.mock import AsyncMock
 
@@ -346,7 +353,7 @@ async def test_serve_all_runs_in_process_scheduler() -> None:
             push_notifications=False,
             webhook=False,
             webhook_secret=None,
-            auth=False,
+            auth=True,
             scheduler=True,
         )
 

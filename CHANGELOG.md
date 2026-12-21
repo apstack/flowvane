@@ -1,5 +1,50 @@
 # Changelog
 
+## [Unreleased]
+
+### Breaking
+
+- HTTP launchers now bind `127.0.0.1` by default. MCP HTTP/SSE and
+  `flowvane serve --all` require `--auth` on every bind. Standalone REST and
+  A2A require it on non-loopback binds. Remote deployments must pass
+  `--host 0.0.0.0 --auth` and configure a JWT verification key. The shipped
+  Docker image starts with `--auth`, and the supplied Compose configuration
+  requires `FLOWVANE_API_JWT_SECRET`.
+- `flowvane mcp --auth` now requires an HTTP transport
+  (`--transport streamable-http` or `sse`); the default stdio transport carries
+  no HTTP identity and rejects `--auth` at CLI startup instead of denying all
+  discovery and calls.
+
+### Changed
+
+- Adopt APCore 0.35 / APCore Kit 0.3 governed assembly. `Executor(governed=True)`
+  and `governed_approval_handler=` are gone; the executor is always governed
+  and receives an `ApprovalHandler` through `approval_handler=`.
+  `GovernedApprovalHandler` / `InMemoryGovernedApprovalHandler` are renamed to
+  `ApprovalHandler` / `InMemoryApprovalHandler`.
+- Bind authenticated REST calls and SSE streams to a dedicated HostManaged
+  Core entry, with the verified caller and entry recorded in the approval scope.
+- Remove `_PublicErrorMiddleware` and the `executor.use(...)` injection.
+  Output, stream, completion, and error projection stay in `PublicExecutor`,
+  where the transport boundary already redacts payloads.
+- Open one persistent audit sink for every protocol entry launched by the CLI
+  or embedded adapters: the unified server, standalone REST, standalone A2A,
+  and MCP (HTTP, SSE, and stdio) all audit regardless of `--auth` or loopback
+  bind, and the combined app reuses one sink across REST, MCP, and A2A. A
+  misconfigured audit path refuses startup instead of serving unaudited calls.
+  `create_governed_executor(registry)` now opens the persistent sink by default
+  as well; only an explicit `audit_disabled=True` opts a genuinely
+  single-principal local assembly out. Observation and trace projections use
+  FlowVane credential redaction before SDK observers see them.
+- Migrate to `apcore-kit[a2a,cli,config,mcp,ops]>=0.3.0,<0.4`. The ACL rule
+  engine and `GovernanceProjection` now live in `apcore_kit.config`; `ACL` and
+  `read_acl_file` moved with them. `apcore_kit.ops` supplies `GovernedAuditLog`
+  for the persistent network audit sink. The governed CLI's audit trail omits
+  `redacted_inputs`/`redacted_output`, so host payload objects that are not JSON
+  scalars (for example datetimes returned by FlowVane) no longer fail the
+  post-commit audit acknowledgement.
+- `uv.lock` resolves APCore `0.35.0` and APCore Kit `0.3.0` from PyPI.
+
 ## [0.27.0] - 2026-12-10
 
 ### Breaking

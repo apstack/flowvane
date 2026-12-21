@@ -10,17 +10,20 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from apcore_kit.core import Executor, Registry
+from apcore.executor import Executor
+from apcore_kit.core import Registry
+from apcore_kit.core.audit import InMemoryAuditSink
 from click.testing import CliRunner
 from mcp import Client
 from mcp.types import TextContent
 from sqlalchemy.orm import Session
 from sqlalchemy.engine import Engine
 
+from flowvane.bridge.governance import create_governed_executor
 from flowvane.api.combined import _serve_all_async
 from flowvane.app import ApflowApp, create_app
 from flowvane.bridge.module_adapter import ExecutableTaskModuleAdapter
-from flowvane.bridge.protocol import FlowVaneMCP, PublicExecutor
+from flowvane.bridge.protocol import FlowVaneMCP, PublicExecutor, create_authenticated_entry
 from flowvane.cli import _build_cli, mcp, serve
 
 
@@ -108,7 +111,7 @@ async def test_direct_executor_validates_before_public_redaction(
     from starlette.testclient import TestClient
 
     module_id = "flowvane.strict_output_probe"
-    native = Executor.from_registry(strict_output_app.registry)
+    native = create_governed_executor(strict_output_app.registry)
     public = PublicExecutor(native)
     if protocol.startswith("rest"):
         with TestClient(build_rest_app(strict_output_app.registry)) as client:
@@ -147,7 +150,7 @@ async def test_direct_executor_rejects_invalid_input_and_output_before_redaction
 ) -> None:
     from apcore_kit.core.errors import ModuleError
 
-    public = PublicExecutor(Executor.from_registry(strict_output_app.registry))
+    public = PublicExecutor(create_governed_executor(strict_output_app.registry))
     with pytest.raises(ModuleError) as failure:
         await public.call_async("flowvane.strict_output_probe", inputs)
     assert failure.value.code == "SCHEMA_VALIDATION_ERROR"
@@ -192,7 +195,7 @@ async def test_public_executor_redacts_using_the_requested_module_version(operat
     module_id = "flowvane.versioned_report"
     registry.register(module_id, private_report, version="1.0.0")
     registry.register(module_id, public_report, version="2.0.0")
-    executor = PublicExecutor(Executor.from_registry(registry))
+    executor = PublicExecutor(create_governed_executor(registry))
     public = {"receipt": "***REDACTED***"}
 
     if operation == "call":
@@ -245,7 +248,7 @@ async def test_mcp_sensitive_output_matches_public_schema_without_weakening_nati
         invalid = await client.call_tool(module_id, {"invalid": True})
         assert invalid.is_error and invalid.structured_content is None
     assert definition.output_schema == original
-    native = await Executor.from_registry(strict_output_app.registry).call_async(module_id, {})
+    native = await create_governed_executor(strict_output_app.registry).call_async(module_id, {})
     assert native["token"] == {"expires_in": 30} and native["private"] == 123
 
 
@@ -342,7 +345,7 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
 
     sdk_app.registry.register("flowvane.failure_probe", FailingModule())
     with pytest.raises(ModuleError) as failure:
-        await PublicExecutor(Executor.from_registry(sdk_app.registry)).call_async(
+        await PublicExecutor(create_governed_executor(sdk_app.registry)).call_async(
             "flowvane.failure_probe", {}
         )
     assert failure.value.code == "UPSTREAM_FAILURE"
@@ -350,11 +353,11 @@ async def test_mcp_errors_redact_credentials_and_preserve_error_contract(
     assert failure.value.details["request_id"] == "request-123"
     assert secret not in json.dumps(failure.value.to_dict())
     if protocol == "a2a":
-        from apcore_kit.a2a import async_serve
-
-        server = await async_serve(PublicExecutor(Executor.from_registry(sdk_app.registry)))
+        server, auth_headers = await _authorized_a2a(sdk_app.registry)
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=server), base_url="http://test"
+            transport=httpx.ASGITransport(app=server),
+            base_url="http://test",
+            headers=auth_headers,
         ) as client:
             response = await client.post(
                 "/",
@@ -415,14 +418,31 @@ async def test_public_protocol_stream_closes_upstream_immediately() -> None:
     assert closed == [True]
 
 
+async def _authorized_a2a(registry: Registry, approval_handler: Any = None):
+    import jwt
+    from apcore_kit.a2a import async_serve
+    from apcore_kit.a2a.auth import JWTAuthenticator
+
+    key = "fixture-key-for-flowvane-test-a2a"
+    entry = create_authenticated_entry(
+        registry, "test.flowvane.a2a", InMemoryAuditSink(), approval_handler
+    )
+    app = await async_serve(entry, auth=JWTAuthenticator(key=key, algorithms=["HS256"]))
+    token = jwt.encode(
+        {"sub": "flowvane-test", "roles": ["flowvane.admin"]}, key, algorithm="HS256"
+    )
+    return app, {"Authorization": f"Bearer {token}"}
+
+
 @asynccontextmanager
 async def _management_client(app: ApflowApp, protocol: str) -> AsyncIterator[ModuleCall]:
-    from apcore_kit.core.approval import AutoApproveHandler
-    from apcore_kit.a2a import async_serve
+    from apcore_kit.core.approval import InMemoryApprovalHandler
 
     # These isolated synthetic reconciliation calls have explicit test approval.
-    executor = Executor.from_registry(app.registry)
-    executor.set_approval_handler(AutoApproveHandler())
+    handler = InMemoryApprovalHandler(default_decision="approved")
+    executor = create_governed_executor(
+        app.registry, approval_handler=handler, audit_sink=InMemoryAuditSink()
+    )
     if protocol.startswith("mcp"):
         async with _mcp_client(app, executor, trace=protocol == "mcp-trace") as client:
 
@@ -434,9 +454,11 @@ async def _management_client(app: ApflowApp, protocol: str) -> AsyncIterator[Mod
 
             yield call
     else:
-        server = await async_serve(PublicExecutor(executor), name="flowvane-management-test")
+        server, auth_headers = await _authorized_a2a(app.registry, handler)
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=server), base_url="http://test"
+            transport=httpx.ASGITransport(app=server),
+            base_url="http://test",
+            headers=auth_headers,
         ) as client:
 
             async def call(action: str, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -513,7 +535,6 @@ async def test_protocol_redacts_secrets_and_preserves_accounting_fields(
 async def test_protocol_management_discovery_respects_a2a_public_approval_filter(
     sdk_app: ApflowApp,
 ) -> None:
-    from apcore_kit.a2a import async_serve
 
     expected = {
         f"flowvane.{action}"
@@ -531,24 +552,32 @@ async def test_protocol_management_discovery_respects_a2a_public_approval_filter
     }
     async with _mcp_client(sdk_app) as client:
         assert expected <= {tool.name for tool in (await client.list_tools()).tools}
-    server = await async_serve(PublicExecutor(Executor.from_registry(sdk_app.registry)))
+    server, auth_headers = await _authorized_a2a(sdk_app.registry)
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=server), base_url="http://test"
+        transport=httpx.ASGITransport(app=server), base_url="http://test", headers=auth_headers
     ) as client:
         response = await client.get("/.well-known/agent-card.json")
+        assert response.status_code == 200
+        public = {skill["id"] for skill in response.json().get("skills", [])}
+        assert not (expected & public)
+        response = await client.post(
+            "/",
+            headers={"A2A-Version": "1.0"},
+            json={"jsonrpc": "2.0", "id": "card", "method": "GetExtendedAgentCard", "params": {}},
+        )
     assert response.status_code == 200
-    visible = {skill["id"] for skill in response.json()["skills"]}
-    assert expected - {"flowvane.budget.reconcile"} <= visible
-    assert "flowvane.budget.reconcile" not in visible
+    visible = {skill["id"] for skill in response.json()["result"]["skills"]}
+    assert expected <= visible
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("approval_source", ["store", "explicit_handler"])
 async def test_mcp_protocol_backend_preserves_sdk_approval_configuration(
-    sdk_app: ApflowApp, streaming: bool
+    sdk_app: ApflowApp, streaming: bool, approval_source: str
 ) -> None:
     from apcore_kit.core import Context, ModuleAnnotations
-    from apcore_kit.mcp import InMemoryApprovalStore
+    from apcore_kit.mcp import InMemoryApprovalStore, StorageBackedApprovalHandler
 
     class ApprovalProbe:
         description = "Run the approved operation once."
@@ -572,7 +601,12 @@ async def test_mcp_protocol_backend_preserves_sdk_approval_configuration(
     module_id = "flowvane.approval_probe"
     sdk_app.registry.register(module_id, ApprovalProbe())
     store = InMemoryApprovalStore()
-    runtime = FlowVaneMCP(sdk_app.registry, approval_store=store, require_auth=False)
+    options = (
+        {"approval_store": store}
+        if approval_source == "store"
+        else {"approval_handler": StorageBackedApprovalHandler(store)}
+    )
+    runtime = FlowVaneMCP(sdk_app.registry, require_auth=False, **options)
     server, _, _, _, _ = runtime._build_server_components()
     async with Client(server, mode="legacy") as client:
         assert "__apcore_approval_check" in {
@@ -615,9 +649,12 @@ async def test_protocol_budget_reconciliation_and_usage_ack_are_idempotent(
     from flowvane.governance.ledger import BudgetLedger
     from flowvane.governance.usage import UsageRecorder
 
+    owner = "flowvane-test" if protocol == "a2a" else None
     async with _management_client(sdk_app, protocol) as call:
         scope = await call("budget.scope", {"scope": "protocol-budget", "limit_tokens": 100})
-        task = await sdk_app.task_repository.create_task(name="Unknown protocol receipt")
+        task = await sdk_app.task_repository.create_task(
+            name="Unknown protocol receipt", user_id=owner
+        )
         recorder = AttemptRecorder(sdk_app.session)
         invocation = await recorder.start(task.id, 0, 1)
         ledger = BudgetLedger(sdk_app.session)
@@ -637,7 +674,7 @@ async def test_protocol_budget_reconciliation_and_usage_ack_are_idempotent(
         assert event["token_usage"]["total"] == 5
         acknowledgement = await call("usage.ack", {"event_id": event["id"]})
         assert await call("usage.ack", {"event_id": event["id"]}) == acknowledgement
-        stored = await UsageRecorder(sdk_app.session).list_events(None)
+        stored = await UsageRecorder(sdk_app.session).list_events(owner)
         assert len(stored) == 1 and stored[0]["delivered_at"] is not None
         assert (await ledger.get_scope(scope["scope_id"])).spent_tokens == 5
 
@@ -649,7 +686,11 @@ async def test_protocol_retry_and_submission_preserve_original_run(
 ) -> None:
     from flowvane.core.execution.runs import RunService
 
-    task = await sdk_app.task_repository.create_task(name="Failed protocol run", status="failed")
+    task = await sdk_app.task_repository.create_task(
+        name="Failed protocol run",
+        status="failed",
+        **({"user_id": "flowvane-test"} if protocol == "a2a" else {}),
+    )
     await RunService(sdk_app.session).ensure_run(task.id)
     async with _management_client(sdk_app, protocol) as call:
         before = await call("run.get", {"run_id": task.id})
@@ -781,10 +822,23 @@ async def test_mcp_wire_rejects_optional_nonnullable_values(
 
 
 @pytest.mark.asyncio
-async def test_combined_a2a_executes_task_module(
-    sdk_app: ApflowApp, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
+async def test_combined_serves_governed_protocols(
+    sdk_app: ApflowApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, host: str
 ) -> None:
+    import jwt
+    from flowvane.core.config_manager import get_config_manager
+
     responses: dict[str, Any] = {}
+    headers: dict[str, str] = {}
+    audit_path = tmp_path / "governed.jsonl"
+    secret = "synthetic-combined-protocol-jwt-secret"
+    config = get_config_manager()
+    monkeypatch.setattr(config, "_data", dict(config._data))
+    config.set("api.jwt_secret", secret)
+    config.set("security.audit_log_path", str(audit_path))
+    token = jwt.encode({"sub": "alice"}, secret, algorithm="HS256")
+    headers["Authorization"] = f"Bearer {token}"
 
     class InProcessServer:
         def __init__(self, config: Any) -> None:
@@ -792,22 +846,34 @@ async def test_combined_a2a_executes_task_module(
 
         async def serve(self) -> None:
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+                transport=httpx.ASGITransport(app=self.app), base_url="http://127.0.0.1"
             ) as client:
+                denied = await client.post("/modules/flowvane.task.list", json={})
+                assert denied.status_code == 401
+                denied = await client.post("/a2a/", json=_list_tasks_request())
+                assert denied.status_code == 401
+                denied = await client.post("/mcp/", json={})
+                assert denied.status_code == 401
+
+                rest = await client.post("/modules/flowvane.task.list", json={}, headers=headers)
+                assert rest.status_code == 200, rest.text
+                assert rest.json() == {"tasks": [], "total": 0}
+
                 card = await client.get("/a2a/.well-known/agent-card.json")
                 responses["card"] = card.json()
                 response = await client.post(
                     "/a2a/",
-                    headers={"A2A-Version": "1.0"},
+                    headers={**headers, "A2A-Version": "1.0"},
                     json=_list_tasks_request(),
                 )
                 assert response.status_code == 200, response.text
                 responses["execution"] = response.json()
+                await _assert_mcp_http_execution(client, headers)
 
     monkeypatch.setattr("uvicorn.Server", InProcessServer)
     await _serve_all_async(
         sdk_app.registry,
-        host="127.0.0.1",
+        host=host,
         port=9999,
         title="flowvane-test",
         version="1.0",
@@ -820,19 +886,73 @@ async def test_combined_a2a_executes_task_module(
         push_notifications=False,
         webhook=False,
         webhook_secret=None,
-        auth=False,
+        auth=True,
         scheduler=False,
     )
-    skills = {skill["id"]: skill for skill in responses["card"]["skills"]}
-    assert "flowvane.task.list" in skills
-    assert "task" in skills["flowvane.task.create"].get("tags", [])
-    assert "schedule" in skills["flowvane.schedule.set"].get("tags", [])
-    assert "budget" in skills["flowvane.budget.scope"].get("tags", [])
+    records = [json.loads(line) for line in audit_path.read_text().splitlines()]
+    assert [record["phase"] for record in records] == ["intent", "outcome"] * 3
+    assert all(record["identity"]["id"] == "alice" for record in records)
     assert "result" in responses["execution"], responses["execution"]
     result = responses["execution"]["result"]
     task = result.get("task", result)
     assert task["status"]["state"] == "TASK_STATE_COMPLETED", responses["execution"]
     assert task["artifacts"][0]["parts"][0]["data"] == {"tasks": [], "total": 0}
+
+
+async def _assert_mcp_http_execution(
+    client: httpx.AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    version = "2025-06-18"
+    headers = {
+        **auth_headers,
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": version,
+    }
+    initialized = await client.post(
+        "/mcp/",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "method": "initialize",
+            "id": 1,
+            "params": {
+                "protocolVersion": version,
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "1"},
+            },
+        },
+    )
+    assert initialized.status_code == 200, initialized.text
+    headers["Mcp-Session-Id"] = initialized.headers["mcp-session-id"]
+    ready = await client.post(
+        "/mcp/", headers=headers, json={"jsonrpc": "2.0", "method": "notifications/initialized"}
+    )
+    assert ready.status_code == 202, ready.text
+    response = await client.post(
+        "/mcp/",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "id": 2,
+            "params": {"name": "flowvane.task.list", "arguments": {}},
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = (
+        response.json()
+        if response.headers["content-type"].startswith("application/json")
+        else json.loads(
+            next(line[6:] for line in response.text.splitlines() if line.startswith("data: "))
+        )
+    )
+    assert payload["result"]["structuredContent"] == {"tasks": [], "total": 0}
+
+
+def test_programmatic_mcp_refuses_unauthenticated_non_loopback() -> None:
+    mcp_server = FlowVaneMCP(Registry(), require_auth=False)
+    with pytest.raises(ValueError, match="require --auth"):
+        mcp_server.serve(transport="streamable-http", host="0.0.0.0")
 
 
 @pytest.mark.parametrize("protocol", ["a2a", "mcp"])
@@ -843,7 +963,7 @@ def test_cli_protocol_servers_receive_working_executors(
 
     def capture_serve(backend: Registry | Executor | PublicExecutor, **kwargs: Any) -> None:
         assert "middleware" not in kwargs
-        executor = Executor.from_registry(backend) if isinstance(backend, Registry) else backend
+        executor = create_governed_executor(backend) if isinstance(backend, Registry) else backend
         assert executor.registry is sdk_app.registry
         outputs.append(asyncio.run(executor.call_async("flowvane.task.list", {})))
 
@@ -861,8 +981,11 @@ def test_cli_protocol_servers_receive_working_executors(
 
 
 def test_generated_cli_task_commands_preserve_defaults_and_payload_nulls(
-    sdk_app: ApflowApp, monkeypatch: pytest.MonkeyPatch
+    sdk_app: ApflowApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    from apcore_kit.cli.security.audit import AuditLogger
+
+    monkeypatch.setattr(AuditLogger, "DEFAULT_PATH", tmp_path / "cli" / "audit.jsonl")
     monkeypatch.setattr("flowvane.app.create_app", lambda **_kwargs: sdk_app)
     command = _build_cli()
     runner = CliRunner()

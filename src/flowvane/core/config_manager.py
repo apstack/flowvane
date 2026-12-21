@@ -53,6 +53,7 @@ _DEFAULTS: Dict[str, Any] = {
     "security.allowed_modules": [],
     "security.module_roles": {},
     "security.acl_path": None,
+    "security.audit_log_path": None,
     "security.credentials": [],
     "network.profiles": [],
     "service.required_modules": [],
