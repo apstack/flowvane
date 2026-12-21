@@ -341,7 +341,7 @@ separate scheduler process.
 flowvane rest --scheduler
 
 # Unified REST + A2A + MCP server with embedded poll loop
-flowvane serve --all --scheduler
+flowvane serve --all --auth --scheduler
 ```
 
 `--scheduler` requires `--all` when used with `flowvane serve`: the A2A-only path runs
@@ -354,7 +354,7 @@ An HTTP webhook endpoint for external push triggers is mounted separately:
 
 ```bash
 flowvane rest --webhook --webhook-secret <hmac-secret>
-flowvane serve --all --webhook --webhook-secret <hmac-secret>
+flowvane serve --all --auth --webhook --webhook-secret <hmac-secret>
 ```
 
 The webhook path (`POST /webhook/trigger/{task_id}`) is JWT-exempt and carries its

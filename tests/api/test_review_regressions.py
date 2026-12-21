@@ -103,7 +103,9 @@ async def test_remote_executor_calls_current_registry_rest_modules(
     registry.register("flowvane.task.update", TaskUpdateModule(repository))
     registry.register("flowvane.task.list", TaskListModule(repository))
     registry.register("flowvane.task.delete", TaskDeleteModule(repository))
-    app = build_rest_app(registry, approval_handler=InMemoryApprovalHandler())
+    app = build_rest_app(
+        registry, approval_handler=InMemoryApprovalHandler(default_decision="approved")
+    )
     client_type = httpx.AsyncClient
     executor = FlowVaneApiExecutor()
 

@@ -12,8 +12,8 @@ Get running in 5 minutes.
 # A2A HTTP server (for services and agents)
 flowvane serve --explorer
 
-# Unified REST + A2A + MCP server
-flowvane serve --all
+# Unified REST + A2A + MCP server with JWT verification configured
+flowvane serve --all --auth
 
 # Or MCP server (for Claude/Cursor)
 flowvane mcp
@@ -23,15 +23,19 @@ Open http://localhost:8000/explorer to see all available tools.
 
 ### Docker Compose
 
-The included Compose file starts the unified server on container port `8000`:
-
-On an existing Compose deployment, set `FLOWVANE_DATA_VOLUME` to the name of
-your existing volume before starting the renamed service. This keeps the
-original SQLite files attached. Update remote MCP, A2A, and REST callers to use
-module IDs such as `flowvane.task.create`.
+The included Compose file starts the unified server on container port `8000`.
+The container binds `0.0.0.0` and therefore runs with `--auth`: every REST
+module call, A2A request, and MCP request needs a JWT Bearer token verified
+with the same key. Export `FLOWVANE_API_JWT_SECRET` before starting Compose; it
+is passed into the container and must also be used to sign client tokens.
 
 ```bash
+export FLOWVANE_API_JWT_SECRET="$(openssl rand -hex 32)"
 docker compose up -d
+
+# Sign a caller token with the same verification secret
+TOKEN=$(python -c 'import jwt, os; print(jwt.encode({"sub": "local"}, os.environ["FLOWVANE_API_JWT_SECRET"], algorithm="HS256"))')
+curl -H "Authorization: Bearer $TOKEN"   -X POST localhost:8000/modules/flowvane.task.list   -H 'content-type: application/json' -d '{}'
 
 # Optional: publish a different host port
 FLOWVANE_API_PORT=9000 docker compose up -d
@@ -39,6 +43,15 @@ FLOWVANE_API_PORT=9000 docker compose up -d
 # Optional: use PostgreSQL storage
 FLOWVANE_DATABASE_URL=postgresql+asyncpg://user:pass@db-host/flowvane docker compose up -d
 ```
+
+For asymmetric verification instead, configure `api.jwt_algorithm` and
+`api.jwt_public_key`/`api.jwt_public_key_path` (see
+[Authentication](../features/rest-api.md#authentication-jwt)).
+
+On an existing Compose deployment, set `FLOWVANE_DATA_VOLUME` to the name of
+your existing volume before starting the renamed service. This keeps the
+original SQLite files attached. Update remote MCP, A2A, and REST callers to use
+module IDs such as `flowvane.task.create`.
 
 For distributed execution, start worker nodes separately with
 `flowvane worker --db <postgres-url>`.
@@ -218,7 +231,7 @@ flowvane.schedule.set       — Configure a task's schedule
 ```
 
 Start `flowvane mcp` for an MCP client such as Claude/Cursor, or `flowvane serve`
-for A2A. Use `flowvane serve --all` to expose REST, MCP, and A2A together. Discovery
+for A2A. Use `flowvane serve --all --auth` to expose REST, MCP, and A2A together. Discovery
 and invocation follow the configured ACL and approval policy; approval-required
 skills such as `flowvane.budget.reconcile` are omitted from the public A2A card.
 

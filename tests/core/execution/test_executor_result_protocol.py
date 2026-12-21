@@ -538,7 +538,9 @@ async def test_apcore_task_execution_accepts_null_and_scalar_business_output(
     monkeypatch.setattr(module, "_new_executor", lambda: SessionExecutor())
     registry = Registry()
     registry.register("protocol.execute", module)
-    executor = create_governed_executor(registry, approval_handler=InMemoryApprovalHandler())
+    executor = create_governed_executor(
+        registry, approval_handler=InMemoryApprovalHandler(default_decision="approved")
+    )
     response = await executor.call_async("protocol.execute", {"task_id": str(task.id)})
     assert response["status"] == "completed"
     assert response["result"] == payload

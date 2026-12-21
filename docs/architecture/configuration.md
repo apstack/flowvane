@@ -26,7 +26,8 @@ security:
     "flowvane.budget.reconcile": [flowvane.admin]
   # Optional path to an apcore ACL YAML policy.
   acl_path: null
-  # Optional JSONL audit path for authenticated protocol surfaces.
+  # Optional JSONL audit path for network-facing protocol surfaces (REST, A2A,
+  # MCP, and the unified server; audited regardless of --auth or loopback bind).
   audit_log_path: null
   credentials:
     - id: training-service

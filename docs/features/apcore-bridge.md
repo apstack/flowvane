@@ -149,7 +149,7 @@ boundaries follow the same module contracts as REST and CLI.
 
 ### MCP
 
-Start `flowvane mcp` for stdio, or `flowvane mcp --transport streamable-http` for HTTP
+Start `flowvane mcp` for stdio, or `flowvane mcp --transport streamable-http --auth` for HTTP
 (default `http://127.0.0.1:8001/mcp`). The unified server exposes `/mcp` on port
 8000. Use an MCP client to initialize the session, discover with `tools/list`,
 and invoke a discovered tool with structured arguments:
@@ -197,7 +197,7 @@ module schema for executor development.
 
 ### A2A
 
-For `flowvane serve --all`, discover at `/a2a/.well-known/agent-card.json` and send
+For `flowvane serve --all --auth`, discover at `/a2a/.well-known/agent-card.json` and send
 JSON-RPC to `/a2a/`. Standalone `flowvane serve` uses `/.well-known/agent-card.json`
 and `/` instead:
 
@@ -234,36 +234,45 @@ responsibilities. See [budget and usage operations](cost-governance.md#public-bu
 ### Embedded Servers
 
 Use the same public output adapters as the CLI servers when embedding either
-protocol. For MCP:
+protocol. Set `FLOWVANE_API_JWT_SECRET` or configure a JWT public key before
+starting MCP over HTTP:
 
 ```python
+from flowvane.api.auth import build_mcp_authenticator
 from flowvane.app import create_app
 from flowvane.bridge.protocol import FlowVaneMCP
 
 app = create_app()
-FlowVaneMCP(app.registry, name="FlowVane", require_auth=False).serve(
+authenticator = build_mcp_authenticator()
+if authenticator is None:
+    raise RuntimeError("Configure a FlowVane JWT verification key")
+FlowVaneMCP(app.registry, name="FlowVane", authenticator=authenticator).serve(
     transport="streamable-http", host="127.0.0.1", port=8001
 )
 ```
 
-For A2A, in a separate server process:
+For standalone A2A on loopback, in a separate server process:
 
 ```python
 from apcore_kit.a2a import serve
 from flowvane.app import create_app
-from flowvane.bridge.governance import create_governed_executor
+from flowvane.bridge.governance import create_governed_executor, open_network_audit
 from flowvane.bridge.protocol import PublicExecutor
 
 app = create_app()
-serve(PublicExecutor(create_governed_executor(app.registry)), host="127.0.0.1", name="FlowVane")
+serve(
+    PublicExecutor(
+        create_governed_executor(app.registry, audit_sink=open_network_audit())
+    ),
+    host="127.0.0.1",
+    name="FlowVane",
+)
 ```
 
 These adapters preserve readable usage and budget integers while honoring
 schema-sensitive fields and credential masking on returned objects and stream
-chunks. `FlowVaneMCP` wraps the executor after SDK initialization so its configured
-ACL, approval store, and middleware remain active. Configure authentication and
-authorization for your deployment; the minimal examples above do not configure
-an identity provider. Run `flowvane dispatcher --db DATABASE_URL` separately for
+chunks. `FlowVaneMCP` preserves the configured ACL and approval store while
+projecting the SDK's results. Run `flowvane dispatcher --db DATABASE_URL` separately for
 durable submissions, using the same database configuration as the embedded app.
 
 ---
@@ -656,4 +665,4 @@ async def test_registry_custom_namespace():
 4. Each module has valid JSON Schema for inputs and outputs (input_schema and output_schema are non-empty dicts with "type" key).
 5. Module registration is automatic: adding a new `@executor_register` decorated class causes it to appear in the registry without any code changes to the bridge.
 6. All built-in executor modules are registered: rest, send_email, aggregate_results, apflow_api (4 executors).
-7. All 21 modules are registered (see `registry_setup.py` as source of truth): 16 task management modules (task.create, task.create_tree, task.execute, task.cancel, task.get, task.update, task.list, task.delete, task.tree, task.children, task.link, task.copy, task.archive, task.clone_mixed, task.running, task.scheduled) and 5 schedule modules (schedule.set, schedule.due, schedule.trigger, schedule.complete, schedule.export_ical).
+7. All built-in modules are registered (see `registry_setup.py` as source of truth): 35 total — 31 built-in management entries (19 `task.*`, 6 `schedule.*` including `schedule.history`, 2 `run.*`, 2 `budget.*`, 2 `usage.*`) plus 4 discovered executor modules (rest, send_email, aggregate_results, apflow_api).

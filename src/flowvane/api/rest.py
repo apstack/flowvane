@@ -12,8 +12,8 @@ Design notes:
   apcore-mcp) -- deliberately NO FastAPI dependency. OpenAPI 3.1 and a Swagger UI
   are generated directly from each module's input/output JSON Schema, so the
   service is self-documenting without extra packages.
-- Execution goes through ``Executor.call_async`` so REST requests run the exact
-  same apcore pipeline (middleware, observability, ACL, approval) as MCP/A2A.
+- Authenticated requests dispatch through a HostManaged Core ``BoundEntry``.
+  REST shares Core authorization, approval, validation, and audit with MCP/A2A.
 - Intentionally self-contained and registry-driven so it can later be extracted
   into a standalone ``apcore-rest`` package.
 
@@ -33,11 +33,12 @@ from decimal import Decimal
 from typing import Any, Optional
 from uuid import UUID
 
+from apcore.entry import BoundEntry
+from apcore.executor import Executor
 from apcore_kit.core import Context
 from apcore_kit.core.approval import ApprovalHandler
 from apcore_kit.core.audit import AuditSink
 from apcore_kit.core.errors import ModuleError
-from apcore_kit.core.executor import Executor
 from apcore_kit.core.registry.registry import Registry
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
@@ -45,7 +46,11 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from flowvane.bridge.governance import create_governed_executor, require_network_auth
+from flowvane.bridge.governance import (
+    create_governed_executor,
+    open_network_audit,
+    require_network_auth,
+)
 from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
@@ -228,7 +233,7 @@ def _request_context(request: Request) -> Context[Any]:
 
 
 async def _execute(
-    executor: Executor, module_id: str, inputs: dict[str, Any], context: Any = None
+    backend: BoundEntry | Executor, module_id: str, inputs: dict[str, Any], context: Any = None
 ) -> tuple[int, dict[str, Any]]:
     """Run the module and map the result/error to an HTTP status + JSON payload."""
     from flowvane.core.utils.credentials import redact_public_data
@@ -237,7 +242,8 @@ async def _execute(
         from apcore_kit.mcp.auth.middleware import auth_identity_var
 
         context = context or Context.create(identity=auth_identity_var.get())
-        output = await executor.call_async(module_id, inputs, context=context)
+        call = backend.call if isinstance(backend, BoundEntry) else backend.call_async
+        output = await call(module_id, inputs, context=context)
     except ModuleError as exc:
         logger.info(
             "REST execute %s failed [%s]: %s", module_id, exc.code, redact_public_data(exc.message)
@@ -246,7 +252,7 @@ async def _execute(
     except Exception as exc:  # noqa: BLE001 — surface unexpected errors as 500
         logger.error("REST execute %s crashed: %s", module_id, type(exc).__name__)
         return 500, {"error": {"code": "INTERNAL_ERROR", "message": "Internal server error"}}
-    definition = executor.registry.get_definition(module_id)
+    definition = backend.registry.get_definition(module_id)
     schema = definition.output_schema if definition is not None else None
     return 200, redact_public_data(output, schema)
 
@@ -258,7 +264,7 @@ def _sse_event(data: dict[str, Any], *, event: Optional[str] = None) -> str:
 
 
 async def _stream_events(
-    executor: Executor, module_id: str, inputs: dict[str, Any], context: Any = None
+    backend: BoundEntry | Executor, module_id: str, inputs: dict[str, Any], context: Any = None
 ) -> AsyncIterator[str]:
     """Stream a module's output as SSE frames.
 
@@ -273,9 +279,9 @@ async def _stream_events(
         from apcore_kit.mcp.auth.middleware import auth_identity_var
 
         context = context or Context.create(identity=auth_identity_var.get())
-        definition = executor.registry.get_definition(module_id)
+        definition = backend.registry.get_definition(module_id)
         schema = definition.output_schema if definition is not None else None
-        async for chunk in executor.stream(module_id, inputs, context=context):
+        async for chunk in backend.stream(module_id, inputs, context=context):
             yield _sse_event(redact_public_data(chunk, schema))
     except ModuleError as exc:
         logger.info(
@@ -341,12 +347,23 @@ def build_rest_app(
     Pass an approval handler for modules that require approval. APCore denies
     those calls when no handler is configured.
     """
-    executor = create_governed_executor(
-        registry,
-        require_identity=require_identity,
-        approval_handler=approval_handler,
-        audit_sink=audit_sink,
-    )
+    entry = None
+    if require_identity:
+        from flowvane.bridge.protocol import create_authenticated_entry
+
+        entry = create_authenticated_entry(
+            registry,
+            "flowvane.rest",
+            audit_sink if audit_sink is not None else open_network_audit(),
+            approval_handler,
+            project_outputs=False,
+        )
+        executor = entry.executor
+    else:
+        executor = create_governed_executor(
+            registry, approval_handler=approval_handler, audit_sink=audit_sink
+        )
+    backend = entry if entry is not None else executor
     factory = getattr(registry, "apflow_session_factory", None)
 
     @asynccontextmanager
@@ -402,13 +419,14 @@ def build_rest_app(
             return JSONResponse({"status": "not_ready"}, status_code=503)
         return JSONResponse({"status": "ready"})
 
+    def is_visible(module_id: str, context: Context[Any]) -> bool:
+        return (entry is None or entry.allows_target(module_id)) and (
+            executor.get_callable_descriptor(module_id, context) is not None
+        )
+
     def visible_module_ids(request: Request) -> Iterable[str]:
         context = _request_context(request)
-        return (
-            module_id
-            for module_id in registry.list()
-            if executor.get_callable_descriptor(module_id, context) is not None
-        )
+        return (module_id for module_id in registry.list() if is_visible(module_id, context))
 
     async def openapi_json(request: Request) -> Response:
         return JSONResponse(
@@ -433,7 +451,7 @@ def build_rest_app(
         module_id = request.path_params["module_id"]
         context = _request_context(request)
         if not registry.has(module_id) or (
-            request.method == "GET" and executor.get_callable_descriptor(module_id, context) is None
+            request.method == "GET" and not is_visible(module_id, context)
         ):
             return JSONResponse(
                 {"error": {"code": "MODULE_NOT_FOUND", "message": f"No module {module_id!r}"}},
@@ -450,7 +468,7 @@ def build_rest_app(
         # Content negotiation: stream execution as SSE when the client asks for it.
         if "text/event-stream" in request.headers.get("accept", ""):
             return StreamingResponse(
-                _stream_events(executor, module_id, inputs, context),
+                _stream_events(backend, module_id, inputs, context),
                 media_type="text/event-stream",
                 headers={
                     "Cache-Control": "no-cache",
@@ -459,7 +477,7 @@ def build_rest_app(
                 },
             )
 
-        status, payload = await _execute(executor, module_id, inputs, context)
+        status, payload = await _execute(backend, module_id, inputs, context)
         return JSONResponse(
             _json_safe(payload), status_code=status, headers={"X-Request-ID": context.trace_id}
         )
@@ -547,6 +565,19 @@ def serve_rest(
             else make_scheduler_lifespan()
         )
 
+    authenticator = None
+    if auth:
+        from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
+
+        authenticator = build_mcp_authenticator()
+        if authenticator is None:
+            raise RuntimeError("REST auth requested but api.jwt_secret is not configured")
+
+    # Every network-facing entry audits, regardless of --auth or loopback bind.
+    # Opening here makes an unusable audit destination refuse startup.
+    if audit_sink is None:
+        audit_sink = open_network_audit()
+
     app: Any = build_rest_app(
         registry,
         title=title,
@@ -559,10 +590,8 @@ def serve_rest(
         require_identity=auth,
     )
     if auth:
-        from flowvane.api.auth import apply_rest_auth, build_mcp_authenticator
+        from flowvane.api.auth import apply_rest_auth
 
-        authenticator = build_mcp_authenticator()
-        if authenticator is None:
-            raise RuntimeError("REST auth requested but api.jwt_secret is not configured")
+        assert authenticator is not None
         app = apply_rest_auth(app, authenticator)
     uvicorn.run(app, host=host, port=port, log_level=(log_level or "info").lower())

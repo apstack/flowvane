@@ -101,7 +101,10 @@ def test_rest_background_tree_survives_submit_and_receives_independent_cancel(
     token = jwt.encode({"sub": "alice"}, secret, algorithm="HS256")
     headers = {"Authorization": f"Bearer {token}"}
     server = apply_rest_auth(
-        build_rest_app(application.registry, approval_handler=InMemoryApprovalHandler()),
+        build_rest_app(
+            application.registry,
+            approval_handler=InMemoryApprovalHandler(default_decision="approved"),
+        ),
         build_mcp_authenticator(configuration),
     )
     try:

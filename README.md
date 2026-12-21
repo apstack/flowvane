@@ -61,17 +61,23 @@ app = create_app()
 
 # Start A2A server — AI agents can now discover and invoke orchestration
 from apcore_kit.a2a import serve
-from flowvane.bridge.governance import create_governed_executor
+from flowvane.bridge.governance import create_governed_executor, open_network_audit
 from flowvane.bridge.protocol import PublicExecutor
 
-serve(PublicExecutor(create_governed_executor(app.registry)), host="127.0.0.1", name="FlowVane")
+serve(
+    PublicExecutor(
+        create_governed_executor(app.registry, audit_sink=open_network_audit())
+    ),
+    host="127.0.0.1",
+    name="FlowVane",
+)
 ```
 
 ```bash
 # Or from the command line
 flowvane serve              # A2A HTTP server
 flowvane serve --explorer   # With Explorer UI
-flowvane serve --all        # Unified REST + A2A + MCP on one port (/, /a2a, /mcp)
+flowvane serve --all --auth # Unified REST + A2A + MCP on one port (/, /a2a, /mcp)
 flowvane worker --db <postgres-url>  # Start distributed worker node (requires PostgreSQL)
 flowvane rest               # REST/HTTP API + OpenAPI docs at /docs (default :8080)
 flowvane scheduler          # Run the internal poll-based scheduler (foreground process)
@@ -82,7 +88,7 @@ flowvane run retry --run-id <old-root-id> --idempotency-key <operation-key>
 flowvane budget scope --scope <name> --limit-tokens 10000
 flowvane usage events --after-index 0 --limit 100
 flowvane mcp                # MCP server (stdio, for Claude/Cursor)
-flowvane mcp --transport streamable-http --approval  # HTTP + async human-approval workflow
+flowvane mcp --transport streamable-http --auth --approval  # HTTP + async human-approval workflow
 flowvane info               # Show version, config, and registered modules
 ```
 
@@ -90,7 +96,9 @@ FlowVane uses APCore Governed Assembly across its protocol surfaces. Operations
 such as `task.execute` and `task.cancel` require a configured
 `ApprovalHandler`. REST integrations pass it as
 `build_rest_app(registry, approval_handler=handler)`. HTTP launchers bind to
-loopback by default and require `--auth` to listen on another address.
+loopback by default. MCP over HTTP and the unified server require `--auth`
+and a JWT verification key on every bind. Other HTTP launchers require
+`--auth` on non-loopback binds.
 
 
 ## Core Capabilities

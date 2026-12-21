@@ -155,7 +155,8 @@ def test_unready_service_blocks_new_execution_before_side_effects(
             assert calls == []
 
         approved_rest = build_rest_app(
-            application.registry, approval_handler=InMemoryApprovalHandler()
+            application.registry,
+            approval_handler=InMemoryApprovalHandler(default_decision="approved"),
         )
         with TestClient(approved_rest) as client:
             configuration.set("service.required_modules", ["service.missing_plugin"])

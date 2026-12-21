@@ -1,24 +1,35 @@
 """Preserve public accounting data and redact secrets on protocol outputs."""
 
+import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from typing import Any
 
+from apcore.entry import BoundEntry, EntrySpec, compile_bound_entry
+from apcore.executor import Executor
 from apcore_kit.core import (
     Context,
-    Executor,
     Registry,
     StreamCompletion,
     StreamExecution,
     redact_sensitive,
 )
 from apcore_kit.core.approval import ApprovalHandler
+from apcore_kit.core.audit import AuditSink
 from apcore_kit.core.errors import ApprovalPendingError, ModuleError
 from apcore_kit.core.pipeline import PipelineTrace
 from apcore_kit.mcp import APCoreMCP
 
-from flowvane.bridge.governance import create_governed_executor, require_network_auth
+from flowvane.bridge.governance import (
+    _FlowVaneAuthorizer,
+    _flowvane_executor_settings,
+    create_governed_executor,
+    open_network_audit,
+    require_network_auth,
+)
 from flowvane.core.utils.credentials import redact_public_data
+
+logger = logging.getLogger(__name__)
 
 _USAGE_COUNTERS = frozenset(
     {
@@ -203,6 +214,71 @@ class PublicExecutor:
         return self._redact(module_id, output, version_hint), trace
 
 
+class PublicBoundEntry(BoundEntry):
+    """Apply the host's output projection after the bound Core call."""
+
+    async def call(
+        self,
+        module_id: str,
+        inputs: dict[str, Any] | None = None,
+        context: Context[Any] | None = None,
+        *,
+        version_hint: str | None = None,
+    ) -> dict[str, Any]:
+        try:
+            output = await super().call(module_id, inputs, context, version_hint=version_hint)
+        except ModuleError as error:
+            raise _public_error(error) from None
+        return PublicExecutor(self.executor)._redact(module_id, output, version_hint)
+
+    async def stream(
+        self,
+        module_id: str,
+        inputs: dict[str, Any] | None = None,
+        context: Context[Any] | None = None,
+        *,
+        version_hint: str | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        source = super().stream(module_id, inputs, context, version_hint=version_hint)
+        projection = PublicExecutor(self.executor)
+        try:
+            async for chunk in source:
+                yield projection._redact(module_id, chunk, version_hint)
+        except ModuleError as error:
+            raise _public_error(error) from None
+        finally:
+            await source.aclose()
+
+
+def create_authenticated_entry(
+    registry: Registry,
+    entry_id: str,
+    audit_sink: AuditSink,
+    approval_handler: ApprovalHandler | None = None,
+    authorizer: _FlowVaneAuthorizer | None = None,
+    *,
+    project_outputs: bool = True,
+) -> BoundEntry:
+    """Compile the host policy and audit sink into the Core transport entry."""
+    entry = compile_bound_entry(
+        registry,
+        EntrySpec(
+            mode="host_managed",
+            entry_id=entry_id,
+            audit="required",
+            # The transport supplies verified identity in the request context.
+            has_identity_source=True,
+        ),
+        host_verifier=authorizer if authorizer is not None else _FlowVaneAuthorizer(True),
+        audit_sink=audit_sink,
+        approval_handler=approval_handler,
+        settings_provider=_flowvane_executor_settings,
+    )
+    if not project_outputs:
+        return entry
+    return PublicBoundEntry(registry=entry.registry, executor=entry.executor, scope=entry.scope)
+
+
 class FlowVaneMCP(APCoreMCP):
     """Use flowvane's schema and credential redaction instead of token-name matching."""
 
@@ -210,6 +286,7 @@ class FlowVaneMCP(APCoreMCP):
         self._verified_http_identity = options.get("authenticator") is not None and options.get(
             "require_auth", True
         )
+        self._governance_authorizer: _FlowVaneAuthorizer | None = None
         if isinstance(backend, Registry) and options.get("governance") is None:
             handler = options.get("approval_handler")
             # Kit binds its scoped handlers to both the executor and the polling tool.
@@ -219,19 +296,48 @@ class FlowVaneMCP(APCoreMCP):
                 handler = None
             else:
                 options.pop("approval_handler", None)
-            backend = create_governed_executor(
-                backend,
-                require_identity=self._verified_http_identity,
-                approval_handler=handler,
-            )
+            # Audit both transports. HTTP also binds verified request identity
+            # and the host policy to an immutable entry.
+            self._governance_authorizer = _FlowVaneAuthorizer(self._verified_http_identity)
+            audit_sink = open_network_audit()
+            if self._verified_http_identity:
+                backend = create_authenticated_entry(
+                    backend,
+                    "flowvane.mcp",
+                    audit_sink,
+                    handler,
+                    self._governance_authorizer,
+                    project_outputs=False,
+                )
+            else:
+                backend = create_governed_executor(
+                    backend,
+                    approval_handler=handler,
+                    audit_sink=audit_sink,
+                    authorizer=self._governance_authorizer,
+                )
         super().__init__(backend, **{**options, "redact_output": False})
         # Wrap after SDK initialization to preserve its ACL, approval, and middleware.
         # The configured executor is exposed read-only by the current SDK.
-        self._executor = PublicExecutor(self.executor)
+        self._dispatch_backend = self.executor
+        self._executor = PublicExecutor(self._dispatch_backend)
+
+    def _network_entry_executor(self) -> Any:
+        return self._dispatch_backend
 
     def serve(self, *, transport: str = "stdio", host: str = "127.0.0.1", **options: Any) -> None:
-        if transport != "stdio":
+        if transport == "stdio":
+            # stdio carries no HTTP identity; never require one on a local pipe.
+            if self._verified_http_identity and self._governance_authorizer is not None:
+                logger.warning(
+                    "MCP stdio transport carries no HTTP identity; ignoring --auth "
+                    "identity requirement for the local pipe"
+                )
+                self._governance_authorizer.set_require_identity(False)
+        else:
             require_network_auth(host, self._verified_http_identity)
+            if not self._verified_http_identity:
+                raise ValueError("FlowVane MCP HTTP requires --auth, including on loopback")
         # Start the same transport that passed validation.
         options["_use_config_transport"] = False
         super().serve(transport=transport, host=host, **options)

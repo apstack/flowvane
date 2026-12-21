@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Optional
 
-from apcore_kit.core import Executor, Registry
+from apcore_kit.core import Registry
 from apcore_kit.core.approval import ApprovalHandler
 from apcore_kit.core.audit import AuditSink
 from starlette.applications import Starlette
@@ -28,7 +28,6 @@ from starlette.routing import Mount
 
 from flowvane.api.rest import build_rest_app
 from flowvane.bridge.governance import (
-    create_governed_executor,
     open_network_audit,
     require_network_auth,
 )
@@ -111,9 +110,11 @@ async def _serve_all_async(
     """
     import uvicorn
     from apcore_kit.a2a import async_serve as a2a_async_serve
-    from flowvane.bridge.protocol import FlowVaneMCP, PublicExecutor
+    from flowvane.bridge.protocol import FlowVaneMCP, create_authenticated_entry
 
     require_network_auth(host, auth)
+    if not auth:
+        raise ValueError("Unified A2A and MCP serving requires --auth")
     base_url = f"http://{host}:{port}"
     # The webhook route is lifted to the top level alongside the other REST routes
     # by assemble_combined (*rest_app.routes), so it serves at /webhook/trigger/...
@@ -161,16 +162,9 @@ async def _serve_all_async(
         require_identity=auth,
     )
 
-    def executor() -> Executor:
-        return create_governed_executor(
-            registry,
-            require_identity=auth,
-            approval_handler=approval_handler,
-            audit_sink=audit_sink,
-        )
-
+    a2a_entry = create_authenticated_entry(registry, "flowvane.a2a", audit_sink, approval_handler)
     a2a_app = await a2a_async_serve(
-        PublicExecutor(executor()),
+        a2a_entry,
         name=title,
         version=version,
         description=description,
@@ -185,8 +179,11 @@ async def _serve_all_async(
 
     # The MCP transport session manager lives for the duration of this block, so
     # uvicorn must run inside it (per apcore_kit.mcp.async_serve's documented pattern).
+    mcp_entry = create_authenticated_entry(
+        registry, "flowvane.mcp", audit_sink, approval_handler, project_outputs=False
+    )
     mcp_server = FlowVaneMCP(
-        executor(),
+        mcp_entry,
         name=title,
         version=version,
         observability=metrics,

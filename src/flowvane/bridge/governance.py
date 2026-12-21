@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import ipaddress
+import json
+import os
+import re
 from pathlib import Path
 from typing import Any
 
+from apcore.entry import EntryScope
+from apcore.executor import Executor
+from apcore.executor_settings import ExecutorSettings
+from apcore.utils.redaction import AuditRedactionSettings
 from apcore_kit.config import ACLAuthorizer
-from apcore_kit.core import Context, Executor, Registry
+from apcore_kit.core import Context, Registry
 from apcore_kit.core.approval import ApprovalHandler
 from apcore_kit.core.audit import AuditSink
 from apcore_kit.core.authorizer import AccessDecision, AuthorizationRequest, VisibilityDecision
@@ -24,6 +31,10 @@ class _FlowVaneAuthorizer:
     """Apply the deployment's capability policy during admission and discovery."""
 
     def __init__(self, require_identity: bool) -> None:
+        self._require_identity = require_identity
+
+    def set_require_identity(self, require_identity: bool) -> None:
+        """Select the identity requirement once the transport is known."""
         self._require_identity = require_identity
 
     def _check_context(self, module_id: str, context: Context[Any]) -> None:
@@ -66,28 +77,85 @@ def require_network_auth(host: str, auth: bool) -> None:
     raise ValueError("Non-loopback FlowVane servers require --auth")
 
 
+def _flowvane_audit_redaction() -> AuditRedactionSettings:
+    """Compile FlowVane credential rules for Core's pre-observer/watch redaction."""
+    configured = get_config_manager().get("security.credentials", [])
+    patterns = [
+        r"\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+",
+        r"https?://[^/@\s]+@",
+        r"[?&](?:api[_-]?key|token|access_token|password)=[^&#\s]*",
+    ]
+    if isinstance(configured, list):
+        for entry in configured:
+            if not isinstance(entry, dict):
+                continue
+            secret = os.environ.get(str(entry.get("env_var", "")), "")
+            if not secret:
+                continue
+            variants = {
+                secret,
+                repr(secret)[1:-1],
+                ascii(secret)[1:-1],
+                json.dumps(secret)[1:-1],
+                json.dumps(secret, ensure_ascii=False)[1:-1],
+            }
+            patterns.extend(re.escape(variant) for variant in variants if variant)
+    compiled = tuple(
+        re.compile(pattern, flags=re.IGNORECASE) for pattern in dict.fromkeys(patterns)
+    )
+    defaults = AuditRedactionSettings()
+    extra_keys = (
+        "proxyauthorization",
+        "smtppassword",
+        "authtoken",
+        "accesstoken",
+        "refreshtoken",
+        "clientsecret",
+        "setcookie",
+    )
+    return AuditRedactionSettings(
+        sensitive_keys=tuple(dict.fromkeys((*defaults.sensitive_keys, *extra_keys))),
+        compiled_regex_patterns=compiled,
+        replacement=defaults.replacement,
+        max_regex_scan_length=defaults.max_regex_scan_length,
+    )
+
+
+def _flowvane_executor_settings() -> ExecutorSettings:
+    return ExecutorSettings(audit_redaction=_flowvane_audit_redaction())
+
+
 def create_governed_executor(
     registry: Registry,
     *,
     require_identity: bool = False,
     approval_handler: ApprovalHandler | None = None,
     audit_sink: AuditSink | None = None,
+    audit_disabled: bool = False,
+    authorizer: _FlowVaneAuthorizer | None = None,
+    entry_scope: EntryScope | None = None,
 ) -> Executor:
-    """Assemble the common governed executor for FlowVane's protocol surfaces."""
+    """Assemble the common governed executor for FlowVane's protocol surfaces.
+
+    The executor audits by default: when no ``audit_sink`` is supplied it opens
+    the persistent network audit sink, regardless of ``require_identity`` or a
+    loopback bind. Only a genuinely single-principal local assembly may pass
+    ``audit_disabled=True`` explicitly; a bad sink still refuses startup.
+    """
+    if audit_disabled and audit_sink is not None:
+        raise ValueError("audit_disabled conflicts with an explicit audit_sink")
     if approval_handler is not None and not isinstance(approval_handler, ApprovalHandler):
         raise TypeError("FlowVane approval requires an ApprovalHandler")
-    audit_disabled = False
-    if audit_sink is None:
-        if require_identity:
-            audit_sink = open_network_audit()
-        else:
-            audit_disabled = True
+    if audit_sink is None and not audit_disabled:
+        audit_sink = open_network_audit()
     return Executor(
         registry,
-        authorizer=_FlowVaneAuthorizer(require_identity),
+        authorizer=authorizer or _FlowVaneAuthorizer(require_identity),
         audit_sink=audit_sink,
         audit_disabled=audit_disabled,
         approval_handler=approval_handler,
+        settings_provider=_flowvane_executor_settings,
+        entry_scope=entry_scope,
     )
 
 

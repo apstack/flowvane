@@ -135,13 +135,16 @@ def _public_contract(
         ),
         (
             {
-                "$schema": "http://json-schema.org/draft-07/schema#",
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
                     "values": {
                         "type": "array",
-                        "items": [{"type": "integer", "x-sensitive": True}, {"type": "boolean"}],
-                        "additionalItems": False,
+                        "prefixItems": [
+                            {"type": "integer", "x-sensitive": True},
+                            {"type": "boolean"},
+                        ],
+                        "items": False,
                     }
                 },
             },

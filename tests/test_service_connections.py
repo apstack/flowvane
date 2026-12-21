@@ -364,7 +364,9 @@ def credential_service(
     application = create_app(connection_string=f"sqlite:///{tmp_path / 'credential-service.db'}")
     monkeypatch.setattr("flowvane.app.create_app", lambda: application)
     monkeypatch.setattr(AuditLogger, "DEFAULT_PATH", tmp_path / "cli" / "audit.jsonl")
-    rest = build_rest_app(application.registry, approval_handler=InMemoryApprovalHandler())
+    rest = build_rest_app(
+        application.registry, approval_handler=InMemoryApprovalHandler(default_decision="approved")
+    )
     server = apply_rest_auth(rest, build_mcp_authenticator(manager))
     headers = {"Authorization": "Bearer " + jwt.encode({"sub": "alice"}, secret, algorithm="HS256")}
     try:

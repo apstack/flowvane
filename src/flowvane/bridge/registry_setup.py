@@ -11,13 +11,14 @@ Example:
     registry = create_flowvane_registry(task_manager, task_creator, task_repository)
 
     # Expose via MCP
-    from apcore_kit.mcp import serve
-    serve(registry, transport="streamable-http")
+    from flowvane.bridge.protocol import FlowVaneMCP
+    FlowVaneMCP(registry).serve(transport="stdio")
 """
 
 from typing import Any
 
-from apcore_kit.core import APCore, Registry
+from apcore.client import APCore
+from apcore_kit.core import Registry
 
 from flowvane.bridge.scanner_bridge import discover_executor_modules
 from flowvane.bridge.governance_modules import (

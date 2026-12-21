@@ -281,6 +281,8 @@ def serve(
     cors_origins = [s.strip() for s in cors.split(",")] if cors else None
 
     if all_protocols:
+        if not auth:
+            raise click.ClickException("Unified A2A and MCP serving requires --auth")
         from flowvane.api import serve_all
 
         click.echo(f"Starting unified REST + A2A + MCP server on {host}:{port}")
@@ -322,8 +324,8 @@ def serve(
         click.echo("Auth: JWT Bearer required")
 
     from apcore_kit.a2a import serve as a2a_serve
-    from flowvane.bridge.governance import create_governed_executor
-    from flowvane.bridge.protocol import PublicExecutor
+    from flowvane.bridge.governance import create_governed_executor, open_network_audit
+    from flowvane.bridge.protocol import PublicExecutor, create_authenticated_entry
 
     from flowvane.api.auth import build_a2a_authenticator
 
@@ -333,10 +335,16 @@ def serve(
 
     # A2A protocol 1.0: the Agent Card now carries a version; apcore-a2a resolves
     # execution_timeout from the APCORE_A2A Config Bus when omitted.
+    # Network-facing A2A always audits, whether or not --auth is set.
+    audit_sink = open_network_audit()
+    if a2a_auth is not None:
+        backend = create_authenticated_entry(app.registry, "flowvane.a2a", audit_sink, handler)
+    else:
+        backend = PublicExecutor(
+            create_governed_executor(app.registry, approval_handler=handler, audit_sink=audit_sink)
+        )
     a2a_serve(
-        PublicExecutor(
-            create_governed_executor(app.registry, require_identity=auth, approval_handler=handler)
-        ),
+        backend,
         host=host,
         port=port,
         name=name,
@@ -402,8 +410,15 @@ def mcp(
     from flowvane.app import create_app
 
     _require_jwt_key(auth, "mcp")
+    if auth and transport == "stdio":
+        raise click.ClickException(
+            "--auth requires an HTTP MCP transport (--transport streamable-http or sse); "
+            "stdio carries no HTTP identity. Drop --auth for stdio or select an HTTP transport."
+        )
     if transport != "stdio":
         _require_service_auth(host, auth)
+        if not auth:
+            raise click.ClickException("MCP HTTP requires --auth, including on loopback")
 
     app = create_app(connection_string=db)
 

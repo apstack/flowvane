@@ -75,7 +75,7 @@ Start with `flowvane rest` (default `:8080`).
 | `GET /` | Service info (name, version, module count, doc links) |
 | `GET /healthz` | Liveness probe (`{"status": "ok"}`) |
 | `GET /readyz` | Database and required capability readiness; returns 503 when unavailable |
-| `GET /modules` | List all module descriptors; response: `{"modules": [...], "count": N}` — each item has `module_id`, `description`, `input_schema`, `output_schema`, `tags` |
+| `GET /modules` | List module descriptors visible to the caller (`visible_module_ids` — filtered by `--auth` identity/ACL and `security.allowed_modules`); response: `{"modules": [...], "count": N}` — each item has `module_id`, `description`, `input_schema`, `output_schema`, `tags` |
 | `GET /modules/{id}` | Single module descriptor |
 | `POST /modules/{id}` | Execute a module with a JSON-object body (the module `inputs`) |
 | `GET /openapi.json` | Generated OpenAPI 3.1 document |
@@ -125,7 +125,7 @@ of a single JSON body.
 `{"type": "result", …}` event — so a UI can show live execution progress.
 
 Core rejects approval-required task operations by default. Start `flowvane rest`
-or `flowvane serve --all` with `--approval-handler your_app.approvals:build_handler`
+or `flowvane serve --all --auth` with `--approval-handler your_app.approvals:build_handler`
 to use a trusted, locally installed factory returning a `ApprovalHandler`.
 Programmatic launchers accept the same object as `approval_handler`. An approval
 provider verifies a resume credential and consumes it through separate methods.
@@ -244,7 +244,7 @@ For MCP discovery and result validation, see the separate
 
 ## Unified Server (`flowvane serve --all`)
 
-`flowvane serve --all` mounts all three protocol surfaces on one port/process (default `:8000`,
+`flowvane serve --all --auth` mounts all three protocol surfaces on one port/process (default `:8000`,
 which differs from the REST-only `flowvane rest` default of `:8080`):
 
 | Path | Surface |
@@ -262,34 +262,39 @@ the server (the documented embedding pattern).
 The dedicated `flowvane rest` (REST only) and `flowvane serve` (A2A only) / `flowvane mcp` (MCP
 only) commands remain available for single-protocol deployments.
 
-Cross-cutting flags: `--auth` (JWT — see below), `--webhook` / `--webhook-secret` (inbound
+Cross-cutting flags include `--webhook` / `--webhook-secret` (inbound
 webhook), `--push-notifications` (A2A out-bound push: the server POSTs task results to a
 client-supplied webhook, a standard A2A capability provided by `apcore-a2a`), and `--scheduler`
 (run the built-in scheduler poll loop in-process — see [Triggering due tasks](#triggering-due-tasks)).
-On `serve --all`, `--auth` protects all three surfaces at once.
+The unified server requires JWT verification and protects all three surfaces on every bind.
 
 ---
 
 ## Authentication (JWT)
 
 The HTTP launchers bind to loopback by default. To listen on another address,
-pass `--auth` and configure JWT verification. The same token validates on **REST, A2A, and
+pass `--auth` and configure JWT verification. MCP over HTTP and the unified
+server also require JWT verification on loopback. The same token validates on **REST, A2A, and
 MCP** — REST reuses apcore-mcp's `AuthMiddleware`, A2A and MCP use their SDK's
 `JWTAuthenticator` — all built from the shared `api.jwt_*` config, so one token works
 everywhere.
 
-With `--auth`, a missing verification key prevents startup. The verified identity
-is used by the executor to authorize calls and to filter module discovery. The
-OpenAPI endpoint shows only capabilities visible to the request identity.
-Authenticated launchers persist intent and outcome records to
-`security.audit_log_path`, which defaults to the project's `.data/audit.jsonl`
-or `~/.local/state/flowvane/audit.jsonl` outside a project.
+With `--auth`, a missing verification key prevents startup. REST binds module
+calls and SSE streams to the `flowvane.rest` HostManaged Core entry. The verified
+identity controls execution and module visibility, and approval credentials are
+scoped to that entry. Both
+`GET /modules` and `/openapi.json` show only capabilities visible to the caller
+(or request identity). Network-facing launchers (REST, A2A, MCP, and the combined
+server) persist intent and outcome records to `security.audit_log_path` for both
+authenticated and unauthenticated traffic, and even on a loopback bind; the path
+defaults to the project's `.data/audit.jsonl` or
+`~/.local/state/flowvane/audit.jsonl` outside a project.
 
 | Command | Effect of `--auth` |
 |---|---|
 | `flowvane rest --auth` | REST module calls require a Bearer token |
 | `flowvane serve --auth` | A2A requests require a Bearer token |
-| `flowvane mcp --auth` | MCP HTTP transports require a Bearer token (`require_auth`) |
+| `flowvane mcp --auth` | MCP HTTP transports (`streamable-http`, `sse`) require a Bearer token (`require_auth`); the default stdio transport carries no HTTP identity and rejects `--auth` |
 | `flowvane serve --all --auth` | REST `/modules/*`, A2A, and MCP all require it |
 
 **Algorithms — HS256 and RS256.** Set `api.jwt_algorithm` (default `HS256`; comma-separate for
@@ -351,7 +356,7 @@ the database** (the built-in scheduler has no API/RPC mode):
 
 - **Pull (built-in scheduler):** one poll loop calls `get_due_scheduled_tasks`, executes each
   due task, then advances the next run. Run it two ways:
-  - **In-process with a server** (recommended for single-node): `flowvane serve --all --scheduler`
+  - **In-process with a server** (recommended for single-node): `flowvane serve --all --auth --scheduler`
     or `flowvane rest --scheduler` runs the loop inside the server's event loop, so it shares the
     single SQLite writer — no second process contends for the database.
   - **Standalone process:** `flowvane scheduler` (foreground) with `--poll-interval` (default
