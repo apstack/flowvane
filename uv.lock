@@ -162,14 +162,20 @@ mcp = [
 
 [[package]]
 name = "apdev"
-version = "0.2.3"
+version = "0.2.11"
 source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "build" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/9d/217c4a4b853d0e760caf0f67cb3b591ca40e8266db1319a0d07009b33890/apdev-0.2.3.tar.gz", hash = "sha256:56f7e57dbfe729960a2e98b789eadaf77780fad6996b3694ad99f6d946bbdeb1", size = 25341, upload-time = "2026-03-09T13:53:25.621Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ef/b4/8b020395b436c954c497e7256b575a137f94e64c23761d7c26010276eafb/apdev-0.2.11.tar.gz", hash = "sha256:7d5304351847e6ef58a259d4813ccfd202b04c5c5815d3dc7d954f80ac42e421", size = 41857, upload-time = "2026-12-03T10:31:31.961Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/72/0d4f8d13a8a7a5c878f71d31286037ba5e543b798f509835e512ec51fed8/apdev-0.2.3-py3-none-any.whl", hash = "sha256:5062eac2ce4eb291ab98e6470fd01334d4c4e62aee530e55c93bb725a22b7600", size = 21047, upload-time = "2026-03-09T13:53:23.976Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/dc/6e223f1bcd620d913a63809ee483a814fa25f4a5c4fa5a71cfd0c92b1aa1/apdev-0.2.11-py3-none-any.whl", hash = "sha256:2642d996ae6503185f386fbe773eb5f69e4338d6bd9050f88513af3c64210995", size = 30183, upload-time = "2026-12-03T10:31:30.991Z" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "build" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "twine" },
 ]
 
 [[package]]
@@ -1004,7 +1010,7 @@ all = [
 ]
 dev = [
     { name = "aiosqlite" },
-    { name = "apdev" },
+    { name = "apdev", extra = ["dev"] },
     { name = "black" },
     { name = "build" },
     { name = "mypy" },
@@ -1042,7 +1048,7 @@ requires-dist = [
     { name = "aiosqlite", marker = "extra == 'dev'", specifier = ">=0.20.0" },
     { name = "alembic", specifier = ">=1.13.0" },
     { name = "apcore-kit", extras = ["a2a", "cli", "config", "mcp", "ops"], specifier = ">=0.3.0,<0.4" },
-    { name = "apdev", marker = "extra == 'dev'", specifier = ">=0.2.3" },
+    { name = "apdev", extras = ["dev"], marker = "extra == 'dev'", specifier = ">=0.2.11" },
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.29.0" },
     { name = "black", marker = "extra == 'dev'", specifier = "==26.10.1" },
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.0.0" },
