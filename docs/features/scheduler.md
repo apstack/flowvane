@@ -27,10 +27,9 @@ fetches tasks whose `next_run_at` has passed. This complements the **push-based*
 external tools (cron, Kubernetes CronJob, Temporal) call `POST /modules/schedule.trigger` or
 the `POST /webhook/trigger/{task_id}` endpoint to fire a task on demand.
 
-**Consistency model (single-node):** one poll loop runs in one process. Duplicate fires are
-prevented by the in-process active-task set; each fire produces an isolated run instance, so
-there is no shared-row contention. For multi-node clusters, use `flowvane worker`
-(PostgreSQL lease-based coordination) — see [Distributed Scheduling](#distributed-scheduling-cluster).
+A process keeps an active-task set to avoid queuing the same definition twice.
+The database serializes dispatch across pollers and webhook requests. For multi-node
+clusters, use [distributed scheduling](#distributed-scheduling-cluster) with PostgreSQL.
 
 ---
 
@@ -67,10 +66,9 @@ flowvane scheduler --user-id alice --verbose
 flowvane scheduler --db sqlite:///./tasks.db --log-level DEBUG
 ```
 
-**Database binding:** When `--db` is provided, the global session pool is initialized
-against that database before the scheduler loop starts, so the direct-DB execution path
-uses it end to end. Without `--db`, the pool falls back to `FLOWVANE_DATABASE_URL` /
-the active config.
+The CLI creates one application and uses its session factory for polling,
+dispatch, and execution. `--db` overrides application configuration. Without
+`--db`, the scheduler uses the same database selection as `create_app()`.
 
 **Execution path:** The scheduler reads due tasks directly from the database. It no
 longer has a REST/API execution mode, so `FLOWVANE_API_SERVER_URL` does not affect the
@@ -84,9 +82,8 @@ Six modules are registered under `flowvane.schedule.*` and are accessible over R
 MCP, A2A, and the CLI. Together they form the scheduling lifecycle:
 
 ```
-schedule.set → schedule.due → schedule.trigger → schedule.complete
-                                  ↓
-                           schedule.history
+schedule.set → built-in poll or schedule.trigger → schedule.history
+             → schedule.due → external execution → schedule.complete
 
 schedule.export_ical → calendar feed
 ```
@@ -137,8 +134,9 @@ that want to poll and execute tasks themselves.
 Trigger a scheduled task to fire now. This is the registry-native form of the
 inbound webhook: external schedulers (cron, Kubernetes CronJob, Temporal) call it
 to push-fire a task, complementing the built-in poll loop's pull model. Internally
-reuses `WebhookGateway`, which spawns a fresh run instance, executes it, and advances
-the definition's next run time (the returned payload includes the `run_id`).
+it uses `WebhookGateway` to commit a fresh run and the next schedule time together,
+then executes that run. The synchronous response includes the `run_id`. No additional
+`schedule.complete` call is needed.
 
 **Inputs:**
 
@@ -237,17 +235,18 @@ one-shot task the distributed machinery already handles — see
 
 ### Design
 
-On each fire (both the poll loop and the `schedule.trigger` push path):
+Both the built-in poll loop and `schedule.trigger` use the same dispatch transaction.
 
-1. `TaskCreator.instantiate_scheduled_run(definition)` clones the definition's tree into a
-   fresh **pending** run stamped `origin_type=scheduled_run`, with all `schedule_*` fields
-   cleared (`schedule_enabled=false` → never re-selected by `schedule.due`) and
-   `original_task_id` pointing back to the definition.
-2. The scheduler executes the **run instance** (single-node: in-process; distributed:
-   the leader leaves it `pending` for a worker to lease — same model, different execution
-   venue; see [Distributed Scheduling](#distributed-scheduling-cluster)).
-3. `complete_scheduled_run(definition)` advances the definition's `run_count` and
-   `next_run_at`. The definition's own execution fields are never touched.
+1. Lock the definition. A poll rechecks eligibility and matches the exact
+   `next_run_at` it observed before queuing the task. A trigger can fire early.
+2. Clone the definition's tree into a fresh pending run with
+   `origin_type=scheduled_run`. Clear scheduling on the clone and retain the
+   source reference for history.
+3. Commit the clone, `run_count`, `last_run_at`, and the next slot together.
+   If creation or schedule advancement fails, roll back all changes. A one-time
+   schedule remains eligible for a later poll.
+4. Execute the committed clone locally or leave it pending for a distributed worker.
+   An executor failure remains visible in run history and consumes the occurrence.
 
 Reuses the existing Copy/Mixed clone engine (`_clone_task_tree`) — no new table, and no
 `is_template` / `template_id` columns.
@@ -278,8 +277,9 @@ In a multi-node cluster, scheduling and execution are decoupled:
 
 - **The elected leader** runs a *dispatch-only* scheduler. On each due schedule it
   instantiates a fresh pending run instance (`instantiate_scheduled_run`) and advances the
-  definition's schedule — but does **not** execute it. Because leadership is single-holder
-  (leader election), exactly one node dispatches, so a schedule never fires on every node.
+  definition's schedule. The initial leader only dispatches. An `auto` worker
+  promoted to leader keeps its execution loop active to preserve in-flight work
+  and serve the queue even if it becomes the last remaining node.
 - **Workers** across the cluster lease the pending run instances (`status=pending`) and
   execute them, using the existing lease / idempotency / checkpoint machinery. Each run is
   a distinct `task_id`, so those primitives work unchanged — the reason clone-per-fire is
@@ -297,9 +297,9 @@ Configuration (env or `DistributedConfig`):
 | `scheduling_enabled` | `FLOWVANE_CLUSTER_SCHEDULING` | `false` | Leader runs the dispatch scheduler |
 | `scheduler_poll_interval_seconds` | `FLOWVANE_SCHEDULER_POLL_INTERVAL` | `30` | Seconds between due-schedule checks |
 
-On leader change (renewal failure → demotion, or graceful shutdown) the dispatch scheduler
-is stopped, so the new leader becomes the sole dispatcher. Distributed mode requires a
-PostgreSQL `--db` (the coordination primitives need its atomic guarantees).
+When the leader loses its lease or shuts down, its dispatch scheduler stops.
+Surviving `auto` workers periodically retry election with jitter. The new leader
+runs its scheduler against the same PostgreSQL database selected by `--db`.
 
 **Boundary:** distributed execution of a run *tree* (children, cross-node dependency
 ordering) is the worker runtime's existing responsibility; the scheduler only produces the
@@ -307,26 +307,19 @@ pending run instances.
 
 ### Duplicate-dispatch safety (effectively-once)
 
-Two independent layers keep scheduling safe:
+A queued poll carries its observed slot through the concurrency queue.
+If a peer advanced or disabled that schedule, the stale poll skips it. The leader
+also checks its lease before polling, when the queued task starts, and before commit.
 
-1. **No duplicate execution** — a run instance is a distinct `task_id`, leased by exactly
-   one worker (proven by `test_lease_prevents_double_execution`). So a run never executes
-   twice.
-2. **Effectively-once dispatch** — in the rare leader-handoff window two nodes could both
-   dispatch the same due slot. Each dispatch stamps a **deterministic occurrence key** on
-   the run root: `sched-<sha256(definition_id | next_run_at)>` (`scheduled_dispatch_key`),
-   stored in the `idempotency_key` column. A **partial unique index**
-   (`uq_<table>_idempotency_key WHERE idempotency_key IS NOT NULL`, migration `005`) then
-   **rejects the second dispatch at INSERT** — `instantiate_scheduled_run` returns `None`
-   and the scheduler skips it. So the duplicate never even becomes a run. This is
-   enforcement at the orchestration layer, on top of the standard *at-least-once delivery +
-   idempotent consumer* idea; the same stable key is also available to the business/executor
-   step for its own optimistic lock if it wants defence in depth. Ad-hoc / manual triggers
-   pass no key (each is intentionally distinct, and NULL keys are not constrained).
+An occurrence key derived from the definition ID and `next_run_at` is stored on
+the run root. Migration `005` enforces uniqueness for non-null keys. A webhook
+that observes a slot uses the same key, even when execution is queued. A fresh
+manual request can fire the next slot early. Requests without a slot are distinct.
 
-A compare-and-swap claim on `next_run_at` (to avoid even *creating* the losing duplicate
-rather than rejecting it at INSERT) remains a possible efficiency-only hardening, not
-required for correctness.
+The scheduler advances a slot left behind by an older scheduler only when a
+matching scheduled run already exists. This recovery does not increment the run
+count again. Worker leases coordinate execution of the committed run. External
+side effects still require idempotent consumers.
 
 ---
 

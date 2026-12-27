@@ -70,21 +70,20 @@ class WorkerRuntime:
             executor_types=self._config.node_executor_types,
             capabilities=self._config.node_capabilities,
         )
-        logger.info("Worker %s started", self._node_id)
+        await self.run_registered()
 
+    async def run_registered(self) -> None:
+        """Run polling and heartbeats for an already registered node."""
+        logger.info("Worker %s started", self._node_id)
         poll_task = asyncio.create_task(self._poll_loop())
         heartbeat_task = asyncio.create_task(self._heartbeat_loop())
 
-        await self._shutdown_event.wait()
-
-        poll_task.cancel()
-        heartbeat_task.cancel()
-
-        for t in [poll_task, heartbeat_task]:
-            try:
-                await t
-            except asyncio.CancelledError:
-                pass
+        try:
+            await self._shutdown_event.wait()
+        finally:
+            poll_task.cancel()
+            heartbeat_task.cancel()
+            await asyncio.gather(poll_task, heartbeat_task, return_exceptions=True)
 
     async def shutdown(self) -> None:
         """Cancel tasks, persist recovery state, and relinquish ownership."""
@@ -202,6 +201,8 @@ class WorkerRuntime:
                     ),
                 ),
                 TaskModel.schedule_enabled.isnot(True),
+                TaskModel.schedule_type.is_(None),
+                TaskModel.requires_submission.is_not(True),
                 TaskModel.parent_id.is_(None),
                 TaskModel.cancel_requested_at.is_(None),
                 or_(
@@ -271,48 +272,34 @@ class WorkerRuntime:
     async def _execute_task(self, task: TaskModel) -> None:
         """Full task lifecycle: acquire -> check idempotency -> execute -> report."""
         task_id = cast(str, task.id)
-        attempt_id = cast(int, task.attempt_id)
+        try:
+            async with self._semaphore:
+                lease = self._lease_manager.acquire_lease(task_id, self._node_id)
+                if lease is None:
+                    return
+                token = cast(str, lease.lease_token)
+                self._active_leases[task_id] = token
+                await self._run_under_lease(task, token)
+        finally:
+            # A transient acquisition failure must also free the poller's capacity.
+            self._running_tasks.pop(task_id, None)
+            self._active_leases.pop(task_id, None)
 
-        async with self._semaphore:
-            lease = self._lease_manager.acquire_lease(task_id, self._node_id)
-            if lease is None:
-                # Lost the acquire race (another worker holds it, or it completed
-                # while we waited on the semaphore). _poll_loop registered this
-                # task in _running_tasks before spawning us; pop it here or the
-                # entry leaks forever AND _poll_loop's in-flight skip permanently
-                # blocks this worker from re-attempting the task after its lease
-                # expires and it reverts to pending.
-                self._running_tasks.pop(task_id, None)
-                return
-
-            token = cast(str, lease.lease_token)
-            self._active_leases[task_id] = token
-            emit_task_event(self._session_factory, task_id, "task_assigned", self._node_id)
-
-            # Compute the idempotency key once (incorporating the task inputs, per
-            # the documented contract) so the cache-check, success-store, and
-            # failure-store paths all key on the same value.
-            key = IdempotencyManager.generate_key(
-                task_id, attempt_id, cast("dict[str, Any] | None", task.inputs)
-            )
-
-            renewal_task = asyncio.create_task(self._renew_lease_loop(task_id, token))
-
-            try:
-                await self._execute_and_report(task, token, key)
-            except asyncio.CancelledError:
-                logger.warning("Task %s cancelled", task_id)
-                # Cancellation cannot prove whether external side effects completed.
-                self._lease_manager.recover_lease(task_id, token)
-                raise
-            finally:
-                renewal_task.cancel()
-                try:
-                    await renewal_task
-                except asyncio.CancelledError:
-                    pass
-                self._running_tasks.pop(task_id, None)
-                self._active_leases.pop(task_id, None)
+    async def _run_under_lease(self, task: TaskModel, token: str) -> None:
+        """Renew ownership during execution and reconcile interrupted outcomes."""
+        task_id = str(task.id)
+        emit_task_event(self._session_factory, task_id, "task_assigned", self._node_id)
+        key = IdempotencyManager.generate_key(task_id, task.attempt_id, task.inputs)
+        renewal = asyncio.create_task(self._renew_lease_loop(task_id, token))
+        try:
+            await self._execute_and_report(task, token, key)
+        except asyncio.CancelledError:
+            logger.warning("Task %s cancelled", task_id)
+            self._lease_manager.recover_lease(task_id, token)
+            raise
+        finally:
+            renewal.cancel()
+            await asyncio.gather(renewal, return_exceptions=True)
 
     async def _execute_and_report(self, task: TaskModel, token: str, key: str) -> None:
         """Report executor failures without treating recovery failures as task outcomes."""
@@ -374,7 +361,11 @@ class WorkerRuntime:
         interval = self._config.lease_duration_seconds / 3
         while not self._shutdown_event.is_set():
             await asyncio.sleep(interval)
-            success = self._lease_manager.renew_lease(lease_token)
+            try:
+                success = self._lease_manager.renew_lease(lease_token)
+            except Exception:
+                logger.error("Could not confirm lease for %s", task_id, exc_info=True)
+                success = False
             if not success:
                 logger.error(
                     "Lease renewal failed for task %s, cancelling",

@@ -98,9 +98,17 @@ class TaskBuilder:
     async def build(self) -> TaskTreeNode:
         self._validate_required_fields()
         task_repository = self._get_task_repository()
+        owner = self.user_id
+        if self.parent_id:
+            parent = await task_repository.get_task_by_id(self.parent_id)
+            if parent is None:
+                raise ValueError("Parent task not found")
+            if owner is not None and owner != parent.user_id:
+                raise ValueError("Task and parent must have the same owner")
+            owner = parent.user_id
         task = await task_repository.create_task(
             name=self.name or "Unnamed Task",
-            user_id=self.user_id,
+            user_id=owner,
             parent_id=self.parent_id,
             priority=self.priority,
             dependencies=self.dependencies or None,

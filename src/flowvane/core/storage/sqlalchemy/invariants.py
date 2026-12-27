@@ -12,7 +12,7 @@ from sqlalchemy.sql.elements import BindParameter
 from sqlalchemy.sql.dml import Insert, Update
 
 _registered_models: set[type] = set()
-TASK_TOPOLOGY_FIELDS = frozenset({"parent_id", "task_tree_id"})
+TASK_TOPOLOGY_FIELDS = frozenset({"parent_id", "task_tree_id", "requires_submission"})
 MANAGED_DEFINITION_FIELDS = {
     "id",
     "max_attempts",

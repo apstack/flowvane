@@ -98,7 +98,9 @@ def _build_module_subgroups(module_group: Any) -> list[click.Group]:
     group_meta: dict[str, str] = {
         "task": "Task management (create, list, get, update, clone, link, etc.).",
         "schedule": "Schedule management (set, due, trigger, complete, etc.).",
-        "run": "Run management (get accepted definitions, create retry runs).",
+        "run": "Validate, plan, inspect, diagnose and retry runs.",
+        "cluster": "Inspect node health and active leases.",
+        "executor": "Inspect executor capabilities.",
         "budget": "Shared token budgets (configure, inspect, reconcile usage).",
         "usage": "Usage event delivery (read events, acknowledge persistence).",
     }
@@ -670,6 +672,7 @@ def scheduler(
     """
     import asyncio
 
+    from flowvane.app import create_app
     from flowvane.scheduler.base import SchedulerConfig
     from flowvane.scheduler.internal import run_scheduler
 
@@ -678,15 +681,6 @@ def scheduler(
 
         setup_logging(log_level)
 
-    # The scheduler's direct-DB path uses the global pooled session, which binds
-    # its connection on first use from FLOWVANE_DATABASE_URL / config — not from
-    # --db. Initialize the pool against the requested DB up front so --db is
-    # honored end to end rather than silently connecting to the default database.
-    if db:
-        from flowvane.core.storage.factory import get_session_pool_manager
-
-        get_session_pool_manager().initialize(connection_string=db)
-
     config = SchedulerConfig(
         poll_interval=poll_interval,
         max_concurrent_tasks=max_concurrent,
@@ -694,10 +688,11 @@ def scheduler(
         user_id=user_id,
     )
 
+    app = create_app(connection_string=db)
     click.echo(f"Starting scheduler (poll={poll_interval}s, max_concurrent={max_concurrent})")
     click.echo("Press Ctrl+C to stop")
     try:
-        asyncio.run(run_scheduler(config, verbose=verbose))
+        asyncio.run(run_scheduler(config, verbose=verbose, session_factory=app.session_factory))
     except KeyboardInterrupt:
         click.echo("Scheduler stopped")
 

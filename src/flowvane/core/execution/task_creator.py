@@ -25,10 +25,7 @@ from flowvane.logger import get_logger
 from flowvane.core.config.registry import get_task_model_class
 from sqlalchemy_session_proxy import SqlalchemySessionProxy
 from flowvane.core.validator import check_tasks_user_ownership
-from flowvane.core.validator.dependency_validator import (
-    detect_circular_dependencies,
-    validate_dependent_task_inclusion,
-)
+from flowvane.core.validator.dependency_validator import detect_circular_dependencies
 
 logger = get_logger(__name__)
 
@@ -166,48 +163,10 @@ class TaskCreator:
                         new_deps.append(dep)
                 task["dependencies"] = new_deps
 
-        # Step 3: Assign task_tree_id for each root task and propagate to children
-        root_tasks = [task for task in tasks if task.get("parent_id") is None]
-        tree_ids: Set[str] = set()
-        for root_task in root_tasks:
-            task_tree_id = root_task.get("task_tree_id") or root_task["id"]
-            self._update_task_tree_id_for_task_dics(tasks, root_task, task_tree_id)
-            if task_tree_id in tree_ids:
-                raise ValueError("Different root tasks cannot share the same task_tree_id")
-            tree_ids.add(task_tree_id)
-
-        all_ids = {task["id"] for task in tasks}
-
-        # Step 4: Detect cycles and validate dependent task inclusion.
-        # detect_circular_dependencies only covers the dependency DAG; parent_id
-        # forms the structure tree and needs its own acyclicity check, or a self-
-        # or mutually-parented task would persist (parent_id has no FK) and later
-        # make the DB-backed tree walk recurse without bound.
-        self._validate_parent_ids_acyclic(tasks)
+        # All references were resolved against this array above. Structure and
+        # dependencies are independent graphs and both must be acyclic.
+        self._assign_tree_ids(tasks)
         detect_circular_dependencies(tasks=tasks)
-        validate_dependent_task_inclusion(tasks)
-
-        # Step 5: Validate all references (parent_id, dependencies) are valid ids
-        for idx, task in enumerate(tasks):
-            parent_id = task.get("parent_id")
-            if parent_id and parent_id not in all_ids:
-                raise ValueError(
-                    f"Task at index {idx} has parent_id '{parent_id}' which is not a valid id in the task array."
-                )
-            dependencies = task.get("dependencies")
-            if dependencies:
-                for dep in dependencies:
-                    if isinstance(dep, dict):
-                        dep_id = dep.get("id")
-                        if dep_id and dep_id not in all_ids:
-                            raise ValueError(
-                                f"Task at index {idx} has dependency id '{dep_id}' which is not in the task array."
-                            )
-                    else:
-                        if dep not in all_ids:
-                            raise ValueError(
-                                f"Task at index {idx} has dependency '{dep}' which is not in the task array."
-                            )
 
         tasks_models: List[TaskModel] = []
         for task_data in tasks:
@@ -357,40 +316,24 @@ class TaskCreator:
         Returns:
             List of TaskTreeNode representing the root nodes of the task tree
         """
-        root_tasks: List[TaskModel] = [task for task in tasks if task.parent_id is None]
-        task_trees: List[TaskTreeNode] = []
+        nodes = self._index_task_nodes(tasks)
+        return [nodes[task.id] for task in tasks if task.parent_id is None]
 
-        for root_task in root_tasks:
-            task_node = self.build_task_tree_from_task_models(root_task, tasks)
-            task_trees.append(task_node)
-
-        return task_trees
+    @staticmethod
+    def _index_task_nodes(tasks: list[TaskModel]) -> dict[str, TaskTreeNode]:
+        """Link each child once, preserving input order even for out-of-order parents."""
+        nodes = {task.id: TaskTreeNode(task=task) for task in tasks}
+        for task in tasks:
+            if task.parent_id is not None and task.parent_id in nodes:
+                nodes[task.parent_id].add_child(nodes[task.id])
+        return nodes
 
     def build_task_tree_from_task_models(
         self, root_task: TaskModel, all_tasks: List[TaskModel]
     ) -> TaskTreeNode:
-        """
-        Build task tree structure from root task
-
-        Args:
-            root_task: Root task
-            all_tasks: All created tasks
-
-        Returns:
-            TaskTreeNode: Root task node with children
-        """
-        # Create task node
-        task_node = TaskTreeNode(task=root_task)
-
-        # Find children (tasks with parent_id == root_task.id)
-        children = [task for task in all_tasks if task.parent_id == root_task.id]
-
-        # Recursively build children
-        for child_task in children:
-            child_node = self.build_task_tree_from_task_models(child_task, all_tasks)
-            task_node.add_child(child_node)
-
-        return task_node
+        """Build the requested tree in linear time, even when the root is supplied separately."""
+        descendants = [task for task in all_tasks if task.id != root_task.id]
+        return self._index_task_nodes([root_task, *descendants])[root_task.id]
 
     async def _find_dependent_tasks_for_identifiers(
         self, task_identifiers: Set[str], all_tasks: List[TaskModel]
@@ -873,6 +816,7 @@ class TaskCreator:
         await self._check_scheduled_definition_available(_definition_task)
         reset_kwargs: Dict[str, Any] = {
             "origin_type": TaskOriginType.scheduled_run,
+            "requires_submission": False,
             # Fresh execution state — this instance is about to run.
             "status": "pending",
             "result": None,
@@ -1496,49 +1440,31 @@ class TaskCreator:
         await collect_children(root_task_id)
         return all_tasks
 
-    def _validate_parent_ids_acyclic(self, tasks: List[Dict[str, Any]]) -> None:
-        """Reject self-referential or cyclic parent_id chains in a task array.
+    @staticmethod
+    def _assign_tree_ids(tasks: list[dict[str, Any]]) -> None:
+        """Propagate root IDs iteratively. Remaining nodes must be part of a parent cycle."""
+        children: dict[str, list[dict[str, Any]]] = {}
+        pending: list[dict[str, Any]] = []
+        tree_ids: set[str] = set()
+        for task in tasks:
+            parent = task.get("parent_id")
+            if parent is not None:
+                children.setdefault(parent, []).append(task)
+                continue
+            tree_id = task.get("task_tree_id") or task["id"]
+            if tree_id in tree_ids:
+                raise ValueError("Different root tasks cannot share the same task_tree_id")
+            task["task_tree_id"] = tree_id
+            tree_ids.add(tree_id)
+            pending.append(task)
 
-        parent_id references are already resolved to ids at this point. A cycle
-        (A.parent=B, B.parent=A) or a self-parent (A.parent=A) has no root; because
-        parent_id has no foreign key it would be persisted and later crash the
-        DB-backed tree walk (get_child_tasks_by_parent_id has no cycle guard) with
-        unbounded recursion.
-        """
-        parent_of: Dict[str, Any] = {task["id"]: task.get("parent_id") for task in tasks}
-        for start_id in parent_of:
-            seen: Set[str] = set()
-            node: Any = start_id
-            while node is not None:
-                if node in seen:
-                    raise ValueError(
-                        f"Task '{start_id}' is part of a parent_id cycle "
-                        "(self-reference or circular parent chain); parent_id must form a tree."
-                    )
-                seen.add(node)
-                node = parent_of.get(node)
-
-    def _update_task_tree_id_for_task_dics(
-        self,
-        all_tasks: List[Dict],
-        parent_task: Dict,
-        task_tree_id: str,
-    ) -> None:
-        """
-        Update task_tree_id for task dicts in the array
-
-        Args:
-            tasks: List of task dicts
-        """
-
-        parent_task["task_tree_id"] = task_tree_id
-
-        # Find children (tasks with parent_id == parent_task['id'])
-        children = [task for task in all_tasks if task.get("parent_id") == parent_task.get("id")]
-
-        # Recursively build children
-        for child_task in children:
-            self._update_task_tree_id_for_task_dics(all_tasks, child_task, task_tree_id)
+        while pending:
+            parent_task = pending.pop()
+            for child in children.pop(parent_task["id"], []):
+                child["task_tree_id"] = parent_task["task_tree_id"]
+                pending.append(child)
+        if children:
+            raise ValueError("Detected a parent_id cycle. Each task must belong to a rooted tree.")
 
 
 __all__ = [

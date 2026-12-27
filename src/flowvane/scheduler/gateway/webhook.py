@@ -291,12 +291,16 @@ class WebhookGateway:
                         "task_id": task_id,
                     }
 
+                from flowvane.scheduler.internal import scheduled_dispatch_key
+
+                expected_key = scheduled_dispatch_key(task)
+
             # Clone-per-fire: _execute_task spawns a fresh run instance from the
             # definition and executes that. The definition is never executed in
             # place, so it is not marked in_progress here.
             if async_exec:
                 # Execute in background
-                asyncio.create_task(self._execute_task_background(task_id))
+                asyncio.create_task(self._execute_task_background(task_id, expected_key))
                 return {
                     "success": True,
                     "status": "triggered",
@@ -305,7 +309,7 @@ class WebhookGateway:
                 }
             else:
                 # Execute synchronously
-                result = await self._execute_task(task_id)
+                result = await self._execute_task(task_id, expected_key)
                 return result
 
         except Exception as e:
@@ -316,165 +320,50 @@ class WebhookGateway:
                 "task_id": task_id,
             }
 
-    async def _execute_task(self, task_id: str) -> Dict[str, Any]:
-        """
-        Execute a task synchronously.
+    async def _execute_task(self, task_id: str, expected_key: str | None = None) -> Dict[str, Any]:
+        """Commit the requested occurrence before executing its cloned tree."""
+        from flowvane.scheduler.internal import dispatch_scheduled_run, execute_scheduled_run
 
-        Args:
-            task_id: Task ID to execute
-
-        Returns:
-            Execution result
-        """
-        from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
-        from flowvane.core.execution.task_creator import TaskCreator
-        from flowvane.core.execution.task_executor import TaskExecutor
-        from flowvane.scheduler.internal import scheduled_dispatch_key
-
-        run_created = False
         try:
-            async with self._session_context() as db_session:
-                task_repository = TaskRepository(db_session)
-                task_executor = TaskExecutor()
-
-                # Get the scheduled definition.
-                definition = await task_repository.get_task_by_id(task_id)
-                if not definition:
+            async with self._session_context() as session:
+                run_id = await dispatch_scheduled_run(session, task_id, expected_key=expected_key)
+                if run_id is None:
                     return {
                         "success": False,
-                        "error": "Task not found",
-                        "error_code": "TASK_NOT_FOUND",
+                        "error": "Schedule unavailable or occurrence already dispatched",
                         "task_id": task_id,
                     }
-
-                # Spawn a fresh run instance from the definition. The definition is
-                # never executed in place — the clone is what runs, giving isolated
-                # per-fire history (origin_type=scheduled_run) and matching the
-                # distributed one-task-id-per-run model. Stamp the SAME deterministic
-                # occurrence key the poll/leader dispatch path uses (internal.py), so
-                # this push-dispatch path dedupes against the same scheduled slot
-                # instead of always creating a fresh, uncontested run — without this,
-                # a webhook trigger racing the poll loop for the same due slot could
-                # both succeed, executing the occurrence twice (breaks effectively-once).
-                run_tree = await TaskCreator(db_session).instantiate_scheduled_run(
-                    definition, idempotency_key=scheduled_dispatch_key(definition)
-                )
-                if run_tree is None:
-                    return {
-                        "success": False,
-                        "error": "Run instance could not be created (duplicate occurrence)",
-                        "task_id": task_id,
-                    }
-                run_id = str(run_tree.task.id)
-                run_created = True
-
-                # Load the run tree from DB — unified with the tree execution model.
-                run = await task_repository.get_task_by_id(run_id)
-                if run is None:
-                    return {
-                        "success": False,
-                        "error": "Run instance disappeared after creation",
-                        "task_id": task_id,
-                    }
-                run_tree = await task_repository.get_task_tree_for_api(run)
-                logger.info(
-                    f"Executing run {run_id} for schedule {task_id}: "
-                    f"{len(run_tree.children)} children"
-                )
-
-                await task_executor.execute_task_tree(
-                    task_tree=run_tree,
-                    root_task_id=run_id,
-                    use_streaming=False,
-                    db_session=db_session,
-                )
-
-                # Capture the run instance's terminal state.
-                run = await task_repository.get_task_by_id(run_id)
-                if run is None:
-                    return {
-                        "success": False,
-                        "error": "Run instance disappeared during execution",
-                        "task_id": task_id,
-                    }
-                task_status = run.status
-                task_result = run.result
-                task_error = run.error
-                execution_success = task_status == "completed"
-
-                # Collect children results for visibility
-                children_results = []
-                if getattr(run, "has_children", False):
-                    children = await task_repository.get_child_tasks_by_parent_id(run_id)
-                    for child in children:
-                        children_results.append(
-                            {
-                                "task_id": child.id,
-                                "name": getattr(child, "name", ""),
-                                "status": child.status,
-                                "error": child.error,
-                            }
-                        )
-
-                # Advance the definition's schedule for the next run. A None
-                # return means this failed (e.g. corrupt stored schedule)
-                # even though the task run itself just executed — surface it
-                # distinctly so an external poller doesn't see the task still
-                # due and re-trigger it (undermines effectively-once dispatch).
-                schedule_result = await task_repository.complete_scheduled_run(
-                    task_id=task_id,
-                    success=execution_success,
-                    error=task_error,
-                    calculate_next_run=True,
-                )
-                schedule_advanced = schedule_result is not None
-                if not schedule_advanced:
-                    logger.error(
-                        f"Failed to advance schedule for task '{task_id}' after run "
-                        f"{run_id} completed — task may incorrectly remain due for re-trigger"
-                    )
-
+                run, children = await execute_scheduled_run(session, run_id, include_children=True)
                 return {
-                    "success": execution_success,
-                    "status": task_status,
+                    "success": run.status == "completed",
+                    "status": run.status,
                     "task_id": task_id,
                     "run_id": run_id,
-                    "result": task_result,
-                    "error": task_error,
-                    "children": children_results,
-                    "schedule_advanced": schedule_advanced,
+                    "result": run.result,
+                    "error": run.error,
+                    "children": [
+                        {
+                            "task_id": child.id,
+                            "name": child.name,
+                            "status": child.status,
+                            "error": child.error,
+                        }
+                        for child in children
+                    ],
+                    "schedule_advanced": True,
                 }
+        except Exception as exc:
+            logger.error("Task execution error for %s: %s", task_id, exc, exc_info=True)
+            return {"success": False, "error": str(exc), "task_id": task_id}
 
-        except Exception as e:
-            logger.error(f"Task execution error: {e}", exc_info=True)
-
-            # Try to complete schedule tracking even on failure
-            try:
-                async with self._session_context() as db_session:
-                    task_repository = TaskRepository(db_session)
-                    await task_repository.complete_scheduled_run(
-                        task_id=task_id,
-                        success=False,
-                        error=str(e),
-                        count_run=run_created,
-                    )
-            except Exception:
-                pass
-
-            return {
-                "success": False,
-                "error": str(e),
-                "task_id": task_id,
-            }
-
-    async def _execute_task_background(self, task_id: str) -> None:
+    async def _execute_task_background(self, task_id: str, expected_key: str | None = None) -> None:
         """
         Execute a task in the background.
 
         Args:
             task_id: Task ID to execute
         """
-        result = await self._execute_task(task_id)
+        result = await self._execute_task(task_id, expected_key)
 
         # Notify callbacks
         for callback in self._execution_callbacks:

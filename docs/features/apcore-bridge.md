@@ -78,13 +78,41 @@ Contains 6 scheduling modules:
 - `usage.events` — read a caller-scoped page of immutable consumption events.
 - `usage.ack` — acknowledge an event after the consumer's durable commit.
 
-There are 31 built-in management entries, including the rejecting
+**Read-only diagnostics**
+
+| Action | Input | Result |
+|---|---|---|
+| `task.explain` | `task_id` | State, draft submission requirement, unmet dependencies and readiness |
+| `run.validate` | Root `task_id`, optional `required_output_ids` | Structural and dependency validation, task count, or an input error |
+| `run.plan` | Same as `run.validate` | Validation plus ordered batches of task IDs |
+| `run.diagnose` | `run_id` | Failure codes and whether receipt reconciliation is needed |
+| `cluster.status` | Empty object | Leader, lease and node counts for administrators or trusted local use |
+| `executor.capabilities` | `executor_id` | Result format, schema fallback, declared idempotence and implemented hooks |
+
+Plans are snapshots of the saved graph. They do not submit work, reserve budgets,
+check every executor permission or predict resource availability. Readiness
+covers task state and dependency conditions. Hook presence alone cannot promise
+successful cancellation or recovery. Executor inspection checks access to the
+target capability. When a plugin overrides a built-in executor, discovery uses
+the active class for both the contract and invocation.
+
+Governed calls on a registry created by `create_app()` feed APCore's
+`ErrorHistoryObserver` and APCore Kit's `MetricsObserver`. Inspect
+`app.error_history`, `app.metrics.get_call_counts(module_id)` and
+`app.metrics.export_prometheus()` in the host process. Each app has separate
+in-memory observations. The durable audit log remains independent. Direct
+calls to a module's Python `execute()` bypass executor observers.
+
+There are 37 built-in management entries, including the rejecting
 `task.reconcile` compatibility entry, plus discovered executors. With the default
 namespace, REST exposes them at `/modules/flowvane.<action>` and MCP/A2A use the
-same registry IDs. CLI promotes the five groups `task`, `schedule`, `run`,
-`budget`, and `usage`; for example:
+same registry IDs. CLI promotes seven groups including `cluster` and `executor`.
 
 ```bash
+flowvane run plan --task-id ROOT_ID
+flowvane task explain --task-id TASK_ID
+flowvane run diagnose --run-id ROOT_ID
+flowvane executor capabilities --executor-id rest_executor
 flowvane run get --run-id ROOT_ID
 flowvane run retry --run-id OLD_ROOT_ID --idempotency-key retry-operation-1
 flowvane budget scope --scope experiment-1 --limit-tokens 10000
@@ -356,10 +384,10 @@ def _create_adapter_from_metadata(
 
 ```python
 class TaskCreateModule:
-    description: str = "Create a new task in the FlowVane task engine."
+    description: str = "Create a standalone draft. Use task.create_tree for parents and dependencies."
     input_schema: Dict[str, Any]   # JSON Schema with: name (required), inputs, params,
-                                    # parent_id, priority (0-3), dependencies, token_budget,
-                                    # cost_policy, max_attempts (1-100), backoff_strategy
+                                    # priority, token_budget, cost_policy, max_attempts,
+                                    # budget_scope_id, idempotency_key
     output_schema: Dict[str, Any]  # JSON Schema with: id (required), name, status, created_at
 
     def __init__(self, task_creator: Any, task_repository: Any) -> None: ...
@@ -665,4 +693,4 @@ async def test_registry_custom_namespace():
 4. Each module has valid JSON Schema for inputs and outputs (input_schema and output_schema are non-empty dicts with "type" key).
 5. Module registration is automatic: adding a new `@executor_register` decorated class causes it to appear in the registry without any code changes to the bridge.
 6. All built-in executor modules are registered: rest, send_email, aggregate_results, apflow_api (4 executors).
-7. All built-in modules are registered (see `registry_setup.py` as source of truth): 35 total — 31 built-in management entries (19 `task.*`, 6 `schedule.*` including `schedule.history`, 2 `run.*`, 2 `budget.*`, 2 `usage.*`) plus 4 discovered executor modules (rest, send_email, aggregate_results, apflow_api).
+7. All built-in modules are registered (see `registry_setup.py` as source of truth): 41 total with 37 built-in management entries (20 `task.*`, 6 `schedule.*`, 5 `run.*`, 2 `budget.*`, 2 `usage.*`, `cluster.status` and `executor.capabilities`) plus 4 discovered executor modules (rest, send_email, aggregate_results, apflow_api).

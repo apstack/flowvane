@@ -5,20 +5,10 @@ Built-in scheduler for FlowVane that polls for due tasks and fires them
 in-process against the database. Uses asyncio for lightweight scheduling
 without external dependencies.
 
-Clone-per-fire model: each fire clones the scheduled definition into a fresh
-pending run instance (origin_type=scheduled_run) and executes that instance;
-the definition itself never executes, it only advances its schedule. The set of
-run instances is the history (see TaskRepository.list_scheduled_runs). This is
-also the distributed-native model — a future worker bridge would lease the
-run instances instead of executing them in-process.
-
-Consistency model (single-node): one poll loop runs in one process, so there is
-no cross-process contention. Duplicate fires are prevented by the in-process
-``_active_task_ids`` set (a task already firing is skipped). Run it inside the
-server process (``serve --scheduler``) so it shares the single SQLite writer.
-For multi-node clusters use ``flowvane worker`` instead, whose distributed runtime
-leases tasks atomically via PostgreSQL — that is the supported path for
-distributed coordination.
+Each dispatch commits a fresh pending run together with its schedule update.
+The polling loop carries the observed slot through the concurrency queue and
+verifies it under a database lock. A leader leaves the committed instance for
+distributed workers. A standalone scheduler executes it locally.
 """
 
 from __future__ import annotations
@@ -26,7 +16,13 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.orm import Session
+
+    from flowvane.core.storage.sqlalchemy.models import TaskModel
 
 from flowvane.scheduler.base import (
     BaseScheduler,
@@ -54,6 +50,81 @@ def scheduled_dispatch_key(definition: Any) -> Optional[str]:
         return None
     digest = hashlib.sha256(f"{definition.id}|{next_run_at.isoformat()}".encode()).hexdigest()
     return f"sched-{digest}"
+
+
+async def dispatch_scheduled_run(
+    session: Session | AsyncSession,
+    task_id: str,
+    due_slot: datetime | None = None,
+    *,
+    expected_key: str | None = None,
+    can_dispatch: Callable[[], bool] | None = None,
+) -> str | None:
+    """Commit one run and its schedule together. Ignore stale polls and duplicate pushes."""
+    from flowvane.core.execution.task_creator import TaskCreator
+
+    creator = TaskCreator(session)
+    repo = creator.task_repository
+    try:
+        definition = await repo.lock_schedule(task_id, due_slot)
+        if definition is None:
+            await repo.db.rollback()
+            return None
+        key = scheduled_dispatch_key(definition)
+        if expected_key is not None and expected_key != key:
+            await repo.db.rollback()
+            return None
+
+        # Legacy schedulers could commit a run before advancing its definition.
+        # Only a confirmed occurrence can advance a slot without creating a run.
+        duplicate = key is not None and await repo.scheduled_occurrence_exists(key)
+        run_id = None
+        if not duplicate:
+            tree = await creator.instantiate_scheduled_run(
+                definition, _save=False, idempotency_key=key
+            )
+            if tree is None:
+                raise RuntimeError("Could not create scheduled run")
+            run_id = str(tree.task.id)
+            await repo.stage_task_tree(tree)
+
+        advanced = await repo.complete_scheduled_run(task_id, count_run=not duplicate, commit=False)
+        if advanced is None:
+            raise RuntimeError("Could not advance schedule")
+        if can_dispatch is not None and not can_dispatch():
+            await repo.db.rollback()
+            return None
+        await repo.db.commit()
+        return run_id
+    except BaseException:
+        await repo.db.rollback()
+        raise
+
+
+async def execute_scheduled_run(
+    session: Session | AsyncSession, run_id: str, *, include_children: bool
+) -> tuple[TaskModel, list[TaskModel]]:
+    """Execute the committed clone and return its persisted outcome."""
+    from flowvane.core.execution.task_executor import TaskExecutor
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    repository = TaskRepository(session)
+    run = await repository.get_task_by_id(run_id)
+    if run is None:
+        raise RuntimeError("Run instance disappeared after creation")
+    await TaskExecutor().execute_task_tree(
+        task_tree=await repository.get_task_tree_for_api(run),
+        root_task_id=run_id,
+        use_streaming=False,
+        db_session=session,
+    )
+    run = await repository.get_task_by_id(run_id)
+    if run is None:
+        raise RuntimeError("Run instance disappeared during execution")
+    children = []
+    if include_children and run.has_children:
+        children = await repository.get_child_tasks_by_parent_id(run_id)
+    return run, children
 
 
 class InternalScheduler(BaseScheduler):
@@ -86,9 +157,11 @@ class InternalScheduler(BaseScheduler):
         verbose: bool = False,
         dispatch_only: bool = False,
         session_factory: Any = None,
+        can_dispatch: Callable[[], bool] | None = None,
     ):
         super().__init__(config)
         self._session_factory = session_factory
+        self._can_dispatch = can_dispatch
         # Dispatch-only (distributed) mode: each fire instantiates a pending run
         # instance and advances the definition's schedule, but does NOT execute
         # the run in-process — distributed workers lease and execute it. Used by
@@ -301,6 +374,9 @@ class InternalScheduler(BaseScheduler):
                 if self._stop_event.is_set():
                     break
 
+                if self._can_dispatch is not None and not self._can_dispatch():
+                    break
+
                 # Record poll time
                 self.stats.last_poll_at = datetime.now(timezone.utc)
                 self.stats.next_poll_at = self.stats.last_poll_at + timedelta(
@@ -333,7 +409,9 @@ class InternalScheduler(BaseScheduler):
                             # duplicate scheduling during semaphore wait
                             self._active_task_ids.add(task_id)
                             try:
-                                asyncio.create_task(self._execute_task(task_id))
+                                asyncio.create_task(
+                                    self._execute_task(task_id, task["next_run_at"])
+                                )
                             except Exception as e:
                                 # Rollback if task creation fails
                                 self._active_task_ids.discard(task_id)
@@ -384,7 +462,7 @@ class InternalScheduler(BaseScheduler):
             logger.error(f"Failed to get due tasks: {e}", exc_info=True)
             return []
 
-    async def _execute_task(self, task_id: str) -> None:
+    async def _execute_task(self, task_id: str, due_slot: datetime | None = None) -> None:
         """
         Execute a single scheduled task in-process against the database.
 
@@ -399,7 +477,9 @@ class InternalScheduler(BaseScheduler):
             # Acquire semaphore to limit concurrency
             async with self._semaphore:
                 self.stats.active_tasks = len(self._active_task_ids)
-                await self._execute_task_via_db(task_id)
+                if self._can_dispatch is not None and not self._can_dispatch():
+                    return
+                await self._execute_task_via_db(task_id, due_slot)
 
         finally:
             # Always remove from active tasks, even if semaphore wait was cancelled.
@@ -408,167 +488,60 @@ class InternalScheduler(BaseScheduler):
             self._active_task_ids.discard(task_id)
             self.stats.active_tasks = len(self._active_task_ids)
 
-    async def _execute_task_via_db(self, task_id: str) -> None:
-        """Fire a scheduled task via direct database access (clone-per-fire).
-
-        Each fire clones the scheduled definition into a fresh pending run
-        instance (origin_type=scheduled_run) and executes that instance. The
-        definition itself never executes — it only advances its schedule. Run
-        history is the set of instances (see TaskRepository.list_scheduled_runs).
-        """
+    async def _execute_task_via_db(self, task_id: str, due_slot: datetime | None = None) -> None:
+        """Claim a scheduled slot, then dispatch or execute the committed clone."""
         success = False
         result = None
         error = None
-        run_id: Optional[str] = None
-        # Defaults to False and flips True only once a run instance is
-        # actually created below — that way ANY early exit before that point
-        # (definition not found, duplicate occurrence, or an exception from
-        # the definition lookup/instantiation) leaves run_count un-incremented
-        # for a fire that never produced a run, rather than requiring every
-        # such path to remember to opt back out.
-        count_this_run = False
         task_name = self._task_names.pop(task_id, "")
-
         try:
-            logger.debug(f"Firing scheduled task via DB: {task_id}")
-
-            from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
-            from flowvane.core.execution.task_creator import TaskCreator
-            from flowvane.core.execution.task_executor import TaskExecutor
-
-            # Spawn a fresh run instance from the definition. The definition is
-            # never executed in place — the clone is what runs, giving isolated
-            # per-fire history and matching the distributed one-task-id-per-run
-            # model.
-            async with self._session_context() as db_session:
-                task_repository = TaskRepository(db_session)
-                definition = await task_repository.get_task_by_id(task_id)
-                if not definition:
-                    logger.debug(f"Scheduled task {task_id} not found")
-                    return
-                task_name = task_name or getattr(definition, "name", "")
-                # Stamp a deterministic occurrence key so a duplicate dispatch of
-                # this same slot (e.g. a leader handoff) is recognizable and can be
-                # deduped by the business layer (effectively-once).
-                run_tree = await TaskCreator(db_session).instantiate_scheduled_run(
-                    definition, idempotency_key=scheduled_dispatch_key(definition)
+            async with self._session_context() as session:
+                run_id = await dispatch_scheduled_run(
+                    session, task_id, due_slot, can_dispatch=self._can_dispatch
                 )
-                if run_tree is None:
-                    # This slot's occurrence was already dispatched (duplicate
-                    # rejected by the unique key). Nothing runs here. The finally
-                    # block still advances next_run_at (guaranteeing progress even
-                    # if this was a persistent save failure rather than a genuine
-                    # duplicate) but does NOT count the run — the winning node
-                    # already counted it.
-                    logger.info(f"Scheduled task {task_id} occurrence already dispatched; skipping")
-                    return
-                run_id = str(run_tree.task.id)
-                # A real run instance now exists — safe to count this fire.
-                count_this_run = True
-
-            if self._dispatch_only:
-                # Distributed mode: leave the run instance pending for a worker to
-                # lease and execute. The dispatch (fire) itself succeeded; the run's
-                # own outcome is recorded by whichever worker executes it. The finally
-                # block still advances the definition's schedule.
-                success = True
-                self.stats.tasks_executed += 1
-                self.stats.tasks_succeeded += 1
-                logger.info(
-                    f"Dispatched run {run_id} for schedule {task_id} (pending worker execution)"
-                )
-                self._print_task_result(task_id, task_name, "dispatched", error=None)
+            if run_id is None:
+                logger.debug("Schedule %s is stale or already dispatched", task_id)
                 return
 
-            # Execute the run instance in-process (single-node mode).
-            task_executor = TaskExecutor()
-
-            async with self._session_context() as db_session:
-                task_repository = TaskRepository(db_session)
-
-                run = await task_repository.get_task_by_id(run_id)
-                if not run:
-                    logger.error(f"Run instance {run_id} not found for schedule {task_id}")
-                    return
-
-                # Load the run tree from DB — unified with the tree execution model.
-                run_tree = await task_repository.get_task_tree_for_api(run)
-                logger.debug(
-                    f"Executing run {run_id} for schedule {task_id}: "
-                    f"{len(run_tree.children)} children"
-                )
-
-                await task_executor.execute_task_tree(
-                    task_tree=run_tree,
-                    root_task_id=run_id,
-                    use_streaming=False,
-                    db_session=db_session,
-                )
-
-                # Refresh the run instance to get its result.
-                run = await task_repository.get_task_by_id(run_id)
-                if run:
-                    success = run.status == "completed"
-                    result = run.result
-                    if run.error:
-                        error = run.error
-
-                    # Print children results in verbose mode
-                    if self._console and getattr(run, "has_children", False):
-                        children = await task_repository.get_child_tasks_by_parent_id(run_id)
-                        for child in children:
-                            self._print_task_result(
-                                child.id,
-                                getattr(child, "name", ""),
-                                child.status,
-                                error=child.error,
-                            )
-
-            self.stats.tasks_executed += 1
-            if success:
-                self.stats.tasks_succeeded += 1
-                logger.info(f"Scheduled task {task_id} run {run_id} completed successfully")
-            elif error:
-                self.stats.tasks_failed += 1
-                logger.warning(f"Scheduled task {task_id} run {run_id} failed: {error}")
+            if self._dispatch_only:
+                success = True
+                logger.info("Dispatched run %s for schedule %s", run_id, task_id)
             else:
-                self.stats.tasks_failed += 1
-                logger.debug(f"Scheduled task {task_id} run {run_id} not completed")
-
-            self._print_task_result(
-                task_id, task_name, "completed" if success else "failed", error=error
-            )
-
-        except Exception as e:
-            success = False
-            error = str(e)
-            self.stats.tasks_executed += 1
-            self.stats.tasks_failed += 1
-            logger.error(f"Error firing scheduled task {task_id}: {e}", exc_info=True)
-            self._print_task_result(task_id, task_name, "failed", error=error)
-
-        finally:
-            # Advance the definition's schedule (next run time, run_count).
-            try:
-                from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
-
-                async with self._session_context() as db_session:
-                    task_repository = TaskRepository(db_session)
-                    await task_repository.complete_scheduled_run(
-                        task_id=task_id,
-                        success=success,
-                        error=error,
-                        calculate_next_run=True,
-                        count_run=count_this_run,
+                async with self._session_context() as session:
+                    run, children = await execute_scheduled_run(
+                        session, run_id, include_children=bool(self._console)
                     )
-            except Exception as e:
-                logger.error(f"Failed to complete scheduled run for {task_id}: {e}")
+                    success = run.status == "completed"
+                    result, error = run.result, run.error
+                    for child in children:
+                        self._print_task_result(
+                            child.id, child.name, child.status, error=child.error
+                        )
+                logger.info(
+                    "Scheduled task %s run %s finished (success=%s)", task_id, run_id, success
+                )
+        except Exception as exc:
+            success = False
+            error = str(exc)
+            logger.error("Error firing scheduled task %s: %s", task_id, exc, exc_info=True)
 
-            # Notify callbacks
-            self._notify_task_complete(task_id, success, result)
+        self.stats.tasks_executed += 1
+        if success:
+            self.stats.tasks_succeeded += 1
+            status = "dispatched" if self._dispatch_only else "completed"
+        else:
+            self.stats.tasks_failed += 1
+            status = "failed"
+        self._print_task_result(task_id, task_name, status, error=error)
+        self._notify_task_complete(task_id, success, result)
 
 
-async def run_scheduler(config: Optional[SchedulerConfig] = None, verbose: bool = False) -> None:
+async def run_scheduler(
+    config: Optional[SchedulerConfig] = None,
+    verbose: bool = False,
+    *,
+    session_factory: Callable[[], Session | AsyncSession] | None = None,
+) -> None:
     """
     Run the internal scheduler (blocking).
 
@@ -578,6 +551,7 @@ async def run_scheduler(config: Optional[SchedulerConfig] = None, verbose: bool 
     Args:
         config: Optional scheduler configuration
         verbose: Show task execution results in console
+        session_factory: Bind polling and execution to an existing application.
 
     Usage:
         import asyncio
@@ -586,7 +560,7 @@ async def run_scheduler(config: Optional[SchedulerConfig] = None, verbose: bool 
         config = SchedulerConfig(poll_interval=30)
         asyncio.run(run_scheduler(config))
     """
-    scheduler = InternalScheduler(config, verbose=verbose)
+    scheduler = InternalScheduler(config, verbose=verbose, session_factory=session_factory)
 
     # Handle shutdown signals
     import signal

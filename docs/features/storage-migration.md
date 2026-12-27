@@ -4,6 +4,24 @@ description: Storage migration reference for SQLite, PostgreSQL, and the 0.24.0 
 
 # Feature Spec: Storage Migration (DuckDB to SQLite)
 
+## Migration 008 and worker eligibility
+
+Stop all previous workers and writers, back up the database and initialize it
+once with the new release before restarting workers. Migration
+`008_add_submission_requirement` marks pending service roots recognizable by
+an execution identity or a creation receipt. Workers skip these drafts and
+scheduled definitions. Submitted service work uses durable dispatch.
+
+Review anonymous pending roots without receipts before enabling workers.
+Old anonymous drafts and legacy queued jobs can have identical rows. The
+migration preserves legacy polling for ambiguous rows. Mark any confirmed
+drafts with `requires_submission = TRUE` while workers are stopped.
+
+Both direct and pooled sessions initialize the selected schema and run
+migrations. An explicit PostgreSQL selection requires a PostgreSQL URL and
+the `postgres` extra. Initialization fails if the selected dialect and URL
+disagree or the driver is unavailable.
+
 ## Upgrading to 0.24.0 (SQLite and PostgreSQL)
 
 The original DuckDB-to-SQLite specification follows this upgrade section.

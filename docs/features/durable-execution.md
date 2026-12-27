@@ -642,14 +642,10 @@ async def test_checkpoint_persists_across_sessions(tmp_path):
 
 ## Execution Wiring
 
-Durability lives in `TaskManager`, but execution runs through the singleton
-`TaskExecutor`, which builds a `TaskManager` per execution. The components are
-wired via the global `ConfigRegistry`: `app.py` registers the process-singleton
-`CircuitBreakerRegistry` and calls `set_durability_enabled(True)`; per execution,
-`TaskExecutor._build_execution_components(session)` builds the session-bound
-`CheckpointManager(session)` + `RetryManager` on the live execution session and
-passes them to the `TaskManager`. This makes durability apply on every execution
-path (module/REST/MCP/A2A/scheduler), not just a dependency-injected instance.
+`TaskExecutor` builds a `TaskManager` for each execution. Sessions created
+through `app.session_factory()` share `app.circuit_breaker_registry` within
+that application. Each execution session gets its own checkpoint and retry
+managers. Unbound standalone sessions use the legacy configuration defaults.
 See the matching section in [Cost Governance](cost-governance.md#execution-wiring).
 
 ---

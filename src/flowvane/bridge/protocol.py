@@ -25,6 +25,7 @@ from flowvane.bridge.governance import (
     _flowvane_executor_settings,
     create_governed_executor,
     open_network_audit,
+    outcome_observers,
     require_network_auth,
 )
 from flowvane.core.utils.credentials import redact_public_data
@@ -273,6 +274,7 @@ def create_authenticated_entry(
         audit_sink=audit_sink,
         approval_handler=approval_handler,
         settings_provider=_flowvane_executor_settings,
+        outcome_observers=outcome_observers(registry),
     )
     if not project_outputs:
         return entry

@@ -13,8 +13,18 @@ jobs:
   test:
     name: Test on Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
-    # container:
-    #   image: python:${{ matrix.python-version }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     strategy:
       fail-fast: false
       matrix:
@@ -50,3 +60,19 @@ jobs:
 
     - name: Run ignored custom task model tests
       run: uv run --no-sync pytest tests/core/storage/sqlalchemy/test_custom_task_model.py
+
+    - name: Run isolated migration tests
+      run: uv run --no-sync pytest tests/core/storage/test_migration.py
+
+    - name: Verify offline wheel installation
+      run: |
+        uv pip install "setuptools>=61" setuptools-scm wheel
+        uv run --no-sync pytest tests/integration/test_package_acceptance.py::test_offline_wheel_installs_with_current_version_and_working_console_script
+
+    - name: Verify PostgreSQL orchestration and leader handoff
+      env:
+        FLOWVANE_TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/postgres
+      run: |
+        uv sync --locked --extra dev --extra all
+        uv run --no-sync pytest tests/integration/test_postgres*.py
+        FLOWVANE_TEST_DATABASE_URL="$FLOWVANE_TEST_POSTGRES_URL" uv run --no-sync pytest tests/scheduler/test_distributed_scheduling_e2e.py

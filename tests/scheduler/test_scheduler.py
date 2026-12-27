@@ -316,7 +316,7 @@ class TestInternalScheduler:
         task_started = asyncio.Event()
         active_ids_snapshot = None
 
-        async def mock_execute(task_id: str, manual: bool = False) -> None:
+        async def mock_execute(task_id: str, due_slot: datetime | None = None) -> None:
             nonlocal active_ids_snapshot
             # Capture state at the moment _execute_task starts
             active_ids_snapshot = scheduler._active_task_ids.copy()
@@ -344,7 +344,7 @@ class TestInternalScheduler:
         # Don't initialize semaphore to cause failure in _execute_task
 
         # Mock _execute_task to raise exception
-        async def failing_execute(task_id: str, manual: bool = False) -> None:
+        async def failing_execute(task_id: str, due_slot: datetime | None = None) -> None:
             raise RuntimeError("Simulated failure")
 
         scheduler._execute_task = failing_execute
@@ -415,7 +415,7 @@ class TestInternalScheduler:
 
         execute_called = False
 
-        async def mock_execute(task_id: str, manual: bool = False) -> None:
+        async def mock_execute(task_id: str, due_slot: datetime | None = None) -> None:
             nonlocal execute_called
             execute_called = True
 
@@ -445,7 +445,7 @@ class TestInternalScheduler:
         scheduler._active_task_ids.add("task123")
 
         # Mock _execute_task to just clean up (simulating normal completion path)
-        async def mock_execute(task_id: str, manual: bool = False) -> None:
+        async def mock_execute(task_id: str, due_slot: datetime | None = None) -> None:
             try:
                 async with scheduler._semaphore:
                     # Simulate some work

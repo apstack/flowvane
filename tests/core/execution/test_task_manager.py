@@ -4,6 +4,7 @@ Test TaskManager functionality
 
 import asyncio
 import pytest
+from sqlalchemy.orm import Session
 from unittest.mock import AsyncMock, patch
 
 from flowvane.core.execution.task_manager import TaskManager
@@ -793,3 +794,19 @@ class TestCheckpointAndRetryDurability:
         await manager._execute_task_with_schemas(task, {"_checkpoint": {"x": 1}})
 
         assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_post_hook_keeps_business_inputs_out_of_logs(
+    sync_db_session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    hook = AsyncMock()
+    manager = TaskManager(sync_db_session, post_hooks=[hook])
+    data = {"customer_note": "FICTITIOUS-CONTENT"}
+    task = await manager.task_repository.create_task(name="probe", status="completed", inputs=data)
+    with caplog.at_level(logging.INFO, logger="flowvane"):
+        await manager.execute_after_task(task)
+    hook.assert_awaited_once_with(task, data, task.result)
+    assert "FICTITIOUS-CONTENT" not in caplog.text

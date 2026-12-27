@@ -157,9 +157,18 @@ survive a disconnected client:
 
 REST and the unified server run a dispatcher during their application lifespan.
 For standalone MCP, A2A, or CLI submission, run `flowvane dispatcher --db <url>`
-against the same database. Unsubmitted `pending` rows remain drafts for the
-dispatcher. A dispatcher executes the complete tree and its dependency DAG.
+against the same database. Roots created by `task.create` and `task.create_tree`
+remain drafts until explicitly submitted or executed. Both worker polling
+and lease acquisition exclude these drafts. Legacy plain pending jobs and
+scheduled run instances remain eligible for distributed workers.
+A dispatcher executes the complete tree and its dependency DAG.
 Each operation uses a fresh session bound to the application's selected engine.
+
+**Mixed deployment upgrade.** Stop old workers before migration 008 and
+upgrade all worker processes together. The migration recognizes pending service
+roots with an execution identity or a creation receipt. Older anonymous jobs
+without a receipt are indistinguishable from legacy worker jobs. Review these
+pending roots and resolve any unsubmitted drafts before restarting workers.
 
 `task.execute` and its SSE stream retain request-scoped execution behavior;
 the durable path above is the background execution contract. A stream is an

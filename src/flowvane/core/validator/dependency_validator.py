@@ -7,6 +7,7 @@ including circular dependency detection and dependency reference validation.
 All dependency validation logic is centralized here for maintainability.
 """
 
+from graphlib import CycleError, TopologicalSorter
 from typing import Dict, Any, List, Set, Optional, Union, Protocol
 from flowvane.core.storage.sqlalchemy.models import TaskModel
 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
@@ -47,10 +48,12 @@ def detect_circular_dependencies(
         ValueError: If circular dependencies are detected.
     """
     dependency_graph = _build_dependency_graph(tasks, task_id, new_dependencies)
-    if detail:
-        _detect_circular_dependencies_detail(dependency_graph)
-    else:
-        _detect_circular_dependencies_fast(dependency_graph)
+    try:
+        TopologicalSorter(dependency_graph).prepare()
+    except CycleError as error:
+        path = error.args[1]
+        location = f": {' -> '.join(map(str, path))}" if detail else f" involving task '{path[0]}'"
+        raise ValueError(f"Circular dependency detected{location}.") from error
 
 
 def _build_dependency_graph(
@@ -98,78 +101,6 @@ def _build_dependency_graph(
             if dep_id and dep_id in dependency_graph:
                 dependency_graph[tid].add(dep_id)
     return dependency_graph
-
-
-def _detect_circular_dependencies_fast(dependency_graph: Dict[str, Set[str]]) -> None:
-    """
-    Fast cycle detection using DFS, only reports the first node involved in a cycle.
-
-    Args:
-        dependency_graph: The dependency graph to check.
-
-    Raises:
-        ValueError: If a cycle is detected.
-    """
-    visited: Set[str] = set()
-    stack: Set[str] = set()
-
-    def dfs(node: str):
-        if node in stack:
-            raise ValueError(
-                f"Circular dependency detected involving task '{node}'. "
-                f"Tasks cannot have circular dependencies as this would cause infinite loops."
-            )
-        if node in visited:
-            return
-        stack.add(node)
-        for dep in dependency_graph[node]:
-            dfs(dep)
-        stack.remove(node)
-        visited.add(node)
-
-    for identifier in dependency_graph.keys():
-        if identifier not in visited:
-            dfs(identifier)
-
-
-def _detect_circular_dependencies_detail(dependency_graph: Dict[str, Set[str]]) -> None:
-    """
-    Detailed cycle detection using DFS, reports the full cycle path.
-
-    Args:
-        dependency_graph: The dependency graph to check.
-
-    Raises:
-        ValueError: If a cycle is detected, with the full cycle path.
-    """
-    visited: Set[str] = set()
-
-    def dfs(node: str, path: List[str]) -> Optional[List[str]]:
-        if node in path:
-            cycle_start = path.index(node)
-            cycle = path[cycle_start:] + [node]
-            return cycle
-        if node in visited:
-            return None
-        visited.add(node)
-        path.append(node)
-        for dep in dependency_graph.get(node, set()):
-            if dep not in dependency_graph:
-                continue
-            cycle = dfs(dep, path)
-            if cycle:
-                return cycle
-        path.pop()
-        return None
-
-    for identifier in dependency_graph.keys():
-        if identifier not in visited:
-            cycle_path = dfs(identifier, [])
-            if cycle_path:
-                raise ValueError(
-                    f"Circular dependency detected: {' -> '.join(cycle_path)}. "
-                    f"Tasks cannot have circular dependencies as this would cause infinite loops."
-                )
 
 
 def validate_dependent_task_inclusion(tasks: List[Dict[str, Any]]) -> None:

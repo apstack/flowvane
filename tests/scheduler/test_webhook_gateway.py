@@ -35,11 +35,14 @@ async def test_execute_task_surfaces_schedule_advance_failure(caplog) -> None:
     run_tree = SimpleNamespace(task=SimpleNamespace(id="run1"), children=[])
 
     repo = AsyncMock()
-    repo.get_task_by_id.side_effect = [definition, run_instance, run_instance]
+    repo.get_task_by_id.side_effect = [run_instance, run_instance]
+    repo.lock_schedule.return_value = definition
+    repo.scheduled_occurrence_exists.return_value = False
     repo.get_task_tree_for_api.return_value = run_tree
     repo.complete_scheduled_run.return_value = None  # schedule failed to advance
 
     creator = MagicMock()
+    creator.task_repository = repo
     creator.instantiate_scheduled_run = AsyncMock(return_value=run_tree)
 
     executor = MagicMock()
@@ -58,10 +61,11 @@ async def test_execute_task_surfaces_schedule_advance_failure(caplog) -> None:
         with caplog.at_level(logging.ERROR):
             result = await gateway._execute_task("sched1")
 
-    # The task run itself succeeded ...
-    assert result["success"] is True
-    # ... but the schedule failing to advance must be surfaced, not swallowed.
-    assert result["schedule_advanced"] is False
+    # A failed advancement now prevents execution and rolls back the clone.
+    assert result["success"] is False
+    assert "advance schedule" in result["error"]
+    executor.execute_task_tree.assert_not_awaited()
+    repo.db.rollback.assert_awaited_once()
     assert any("schedule" in record.message.lower() for record in caplog.records)
 
 
@@ -74,11 +78,14 @@ async def test_execute_task_reports_schedule_advanced_on_success() -> None:
     run_tree = SimpleNamespace(task=SimpleNamespace(id="run1"), children=[])
 
     repo = AsyncMock()
-    repo.get_task_by_id.side_effect = [definition, run_instance, run_instance]
+    repo.get_task_by_id.side_effect = [run_instance, run_instance]
+    repo.lock_schedule.return_value = definition
+    repo.scheduled_occurrence_exists.return_value = False
     repo.get_task_tree_for_api.return_value = run_tree
     repo.complete_scheduled_run.return_value = definition  # advanced successfully
 
     creator = MagicMock()
+    creator.task_repository = repo
     creator.instantiate_scheduled_run = AsyncMock(return_value=run_tree)
 
     executor = MagicMock()
@@ -118,11 +125,14 @@ async def test_execute_task_stamps_same_idempotency_key_as_poll_dispatch() -> No
     run_tree = SimpleNamespace(task=SimpleNamespace(id="run1"), children=[])
 
     repo = AsyncMock()
-    repo.get_task_by_id.side_effect = [definition, run_instance, run_instance]
+    repo.get_task_by_id.side_effect = [run_instance, run_instance]
+    repo.lock_schedule.return_value = definition
+    repo.scheduled_occurrence_exists.return_value = False
     repo.get_task_tree_for_api.return_value = run_tree
     repo.complete_scheduled_run.return_value = definition
 
     creator = MagicMock()
+    creator.task_repository = repo
     creator.instantiate_scheduled_run = AsyncMock(return_value=run_tree)
 
     executor = MagicMock()
@@ -143,5 +153,5 @@ async def test_execute_task_stamps_same_idempotency_key_as_poll_dispatch() -> No
     expected_key = scheduled_dispatch_key(definition)
     assert expected_key is not None
     creator.instantiate_scheduled_run.assert_awaited_once_with(
-        definition, idempotency_key=expected_key
+        definition, _save=False, idempotency_key=expected_key
     )

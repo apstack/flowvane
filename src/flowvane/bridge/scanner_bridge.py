@@ -30,12 +30,13 @@ def discover_executor_modules() -> list[ExecutableTaskModuleAdapter]:
     """
     scanner = ExtensionScanner()
     metadata_map = scanner.scan_builtin_executors()
-    adapters: list[ExecutableTaskModuleAdapter] = []
-
+    # Import lazy built-ins before plugins so explicit replacements win.
+    registry = get_registry()
+    builtins = {}
     for executor_id, metadata in metadata_map.items():
         adapter = _create_adapter_from_metadata(executor_id, metadata)
         if adapter is not None:
-            adapters.append(adapter)
+            builtins[executor_id] = adapter
 
     # Discover executors from entry points (third-party packages)
     try:
@@ -54,19 +55,24 @@ def discover_executor_modules() -> list[ExecutableTaskModuleAdapter]:
         # rather than silently dropping all entry-point executors.
         logger.warning(f"Failed to enumerate 'flowvane.executors' entry points: {e}")
 
-    registry = get_registry()
-    seen_ids = {adapter.executor_id for adapter in adapters}
+    # Use the active registration after all plugins have loaded. AST metadata
+    # belongs only to the exact built-in class that declared it.
+    adapters = builtins.copy()
     for executor in registry.list_executors():
         executor_class = registry.get_executor_class(executor.id)
-        if executor.id in seen_ids or executor_class is None:
+        if executor_class is None:
+            continue
+        original = builtins.get(executor.id)
+        if original is not None and original._executor_class is executor_class:
             continue
         adapter = _create_adapter_from_class(executor.id, executor_class)
-        if adapter is not None:
-            adapters.append(adapter)
-            seen_ids.add(executor.id)
+        if adapter is None:
+            adapters.pop(executor.id, None)
+        else:
+            adapters[executor.id] = adapter
 
     logger.info(f"Discovered {len(adapters)} executor modules for apcore registration")
-    return adapters
+    return list(adapters.values())
 
 
 def _create_adapter_from_metadata(

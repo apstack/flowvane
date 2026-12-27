@@ -52,6 +52,7 @@ def _migrate_schema_if_needed(engine: Engine) -> None:
     Supports: SQLite, PostgreSQL
     """
     try:
+        Base.metadata.create_all(engine)
         migration_manager = MigrationManager()
         migration_manager.run_pending(engine)
     except Exception as e:
@@ -291,7 +292,7 @@ class SessionPoolManager:
                 current_key = self._get_config_key(
                     self._connection_string, self._path, self._async_mode
                 )
-                if config_key == current_key:
+                if config_key == current_key and kwargs == self._engine_kwargs:
                     logger.debug("SessionPoolManager already initialized with matching config")
                     return
                 else:
@@ -313,112 +314,9 @@ class SessionPoolManager:
             self._async_mode = async_mode
             self._engine_kwargs = kwargs.copy()
 
-            # Determine dialect and connection string
-            if connection_string is not None:
-                if is_postgresql_url(connection_string):
-                    dialect = "postgresql"
-                    if async_mode is None:
-                        async_mode = True
-                    connection_string = normalize_postgresql_url(connection_string, async_mode)
-                elif connection_string.startswith("sqlite://"):
-                    dialect = "sqlite"
-                    if async_mode is None:
-                        async_mode = False
-                    path = connection_string.replace("sqlite:///", "").replace("sqlite://", "")
-                    if path == "" or path == ":memory:":
-                        path = ":memory:"
-                    else:
-                        path = str(Path(path).absolute())
-                        _ensure_database_directory_exists(path)
-                else:
-                    raise ValueError(
-                        f"Unsupported connection string format: {connection_string}. "
-                        f"Supported formats: postgresql://..., postgresql+asyncpg://..., sqlite://..."
-                    )
-            else:
-                dialect = "sqlite"
-                if async_mode is None:
-                    async_mode = False
-                if path is None:
-                    path = _get_default_db_path()
-                elif path != ":memory:":
-                    path = str(Path(path).absolute())
-                    _ensure_database_directory_exists(path)
-
-            try:
-                dialect_config = get_dialect_config(dialect)
-            except ValueError:
-                if dialect == "postgresql":
-                    logger.warning(
-                        "PostgreSQL not available (install with [postgres] extra), "
-                        "falling back to SQLite"
-                    )
-                    dialect = "sqlite"
-                    dialect_config = get_dialect_config(dialect)
-                    if path is None:
-                        path = _get_default_db_path()
-                    connection_string = dialect_config.get_connection_string(path=path)
-                    async_mode = False
-                else:
-                    raise
-
-            # Generate connection string if not provided
-            if connection_string is None:
-                if dialect == "sqlite":
-                    connection_string = dialect_config.get_connection_string(path=path)
-                else:
-                    raise ValueError("Connection string is required for PostgreSQL")
-            if connection_string is None:
-                raise ValueError("Database connection string could not be resolved")
-
-            # Get engine kwargs from dialect config and merge with user-provided kwargs
-            engine_kwargs = dialect_config.get_engine_kwargs()
-            engine_kwargs.update(kwargs)
-            self._engine_kwargs = engine_kwargs
-
-            # Create engine and sessionmaker
-            if async_mode:
-                engine = create_async_engine(connection_string, **engine_kwargs)
-                self._sessionmaker = async_sessionmaker(
-                    engine, class_=AsyncSession, expire_on_commit=False
-                )
-            else:
-                engine = create_engine(connection_string, **engine_kwargs)
-                _apply_sqlite_pragmas(engine)
-                self._sessionmaker = sessionmaker(engine, class_=Session, expire_on_commit=False)
-            self._engine = engine
-
-            logger.info(f"SessionPoolManager initialized: {dialect} engine with pool")
-
-            # Ensure tables exist
-            if self._engine:
-                # Table creation is idempotent and best-effort (first use retries),
-                # so a failure here is not fatal.
-                if isinstance(engine, Engine):
-                    try:
-                        Base.metadata.create_all(engine)
-                    except Exception as e:
-                        logger.warning(
-                            f"Could not pre-create tables (will retry on first use): {e}"
-                        )
-                else:
-                    logger.debug("Async engine created, tables will be created on first use")
-
-                # Migrations must NOT be silently swallowed: a failed migration
-                # leaves an out-of-date schema and defers the real failure to later,
-                # opaque query errors. Log at error and let it propagate so startup
-                # fails loudly instead of running on a stale schema.
-                try:
-                    if isinstance(engine, Engine):
-                        _migrate_schema_if_needed(engine)
-                    else:
-                        _migrate_schema_for_async_engine(connection_string, dialect)
-                except Exception as e:
-                    logger.error(
-                        f"Schema migration failed during initialization: {e}", exc_info=True
-                    )
-                    self._dispose_current_engine()
-                    raise
+            self._engine, self._sessionmaker = _prepare_storage(
+                connection_string, path, async_mode, kwargs
+            )
 
     def create_session(self) -> Union[Session, AsyncSession]:
         """
@@ -705,179 +603,77 @@ def _get_default_db_path() -> str:
     return str(path)
 
 
-def create_session(
-    connection_string: Optional[str] = None,
-    path: Optional[Union[str, Path]] = None,
-    async_mode: Optional[bool] = None,
-    **kwargs,
-) -> Union[Session, AsyncSession]:
-    """
-    Create database session
-
-    This function automatically detects the database type from the connection string.
-    If connection_string is provided, it will be used directly (supports PostgreSQL with SSL).
-    If connection_string is None, it defaults to SQLite.
-
-    Args:
-        connection_string: Full database connection string. Examples:
-            - PostgreSQL: "postgresql://user:password@host:port/dbname"
-            - PostgreSQL: "postgresql+asyncpg://user:password@host:port/dbname?sslmode=require"
-            - SQLite: "sqlite:///path/to/file.db" or "sqlite:///:memory:"
-            If None, defaults to SQLite using path parameter
-        path: Database file path (SQLite only, used when connection_string is None)
-            - If None and connection_string is None: uses default persistent path
-            - If ":memory:": uses in-memory database
-            - Otherwise: uses file path
-        async_mode: Whether to use async mode. If None:
-            - For PostgreSQL: defaults to True (async mode)
-            - For SQLite: defaults to False (sync mode)
-        **kwargs: Additional engine parameters (e.g., pool_size, pool_pre_ping)
-
-    Returns:
-        Database session (Session or AsyncSession)
-
-    Examples:
-        # Default SQLite (persistent file)
-        session = create_session()
-
-        # SQLite in-memory
-        session = create_session(path=":memory:")
-
-        # SQLite file
-        session = create_session(path="./data/flowvane.db")
-
-        # PostgreSQL with connection string (recommended for library usage)
-        session = create_session(
-            connection_string="postgresql://user:password@localhost/dbname"
-        )
-
-        # PostgreSQL with SSL
-        session = create_session(
-            connection_string="postgresql://user:password@host:port/dbname?sslmode=require"
-        )
-    """
-    # Determine dialect and connection string
-    if connection_string is not None:
-        # Connection string provided - detect dialect from connection string
-        if is_postgresql_url(connection_string):
-            dialect = "postgresql"
-            if async_mode is None:
-                async_mode = True
-            connection_string = normalize_postgresql_url(connection_string, async_mode)
-        elif connection_string.startswith("sqlite://"):
-            dialect = "sqlite"
-            if async_mode is None:
-                async_mode = False
-            path = connection_string.replace("sqlite:///", "").replace("sqlite://", "")
-            if path == "" or path == ":memory:":
-                path = ":memory:"
-            else:
-                path = str(Path(path).absolute())
-                _ensure_database_directory_exists(path)
-        else:
-            raise ValueError(
-                f"Unsupported connection string format: {connection_string}. "
-                f"Supported formats: postgresql://..., postgresql+asyncpg://..., sqlite://..."
-            )
+def _prepare_storage(
+    connection_string: str | None,
+    path: str | Path | None,
+    async_mode: bool | None,
+    options: dict[str, Any],
+) -> tuple[Engine | AsyncEngine, sessionmaker | async_sessionmaker]:
+    """Validate the selected backend and initialize it before publishing sessions."""
+    postgres = bool(connection_string and is_postgresql_url(connection_string))
+    dialect = "postgresql" if postgres else "sqlite"
+    options = options.copy()
+    selected = options.pop("dialect", None)
+    if selected == "postgres":
+        selected = "postgresql"
+    if selected is not None and selected != dialect:
+        raise ValueError("Explicit dialect does not match the database connection string")
+    if (
+        connection_string is not None
+        and not postgres
+        and not connection_string.startswith("sqlite://")
+    ):
+        raise ValueError("Unsupported connection string format. Use postgresql:// or sqlite://")
+    try:
+        config = get_dialect_config(dialect)
+    except ValueError as error:
+        if postgres:
+            raise ValueError("PostgreSQL requires the flowvane[postgres] extra") from error
+        raise
+    asynchronous = postgres if async_mode is None else async_mode
+    if postgres and connection_string:
+        url = normalize_postgresql_url(connection_string, asynchronous)
     else:
-        # No connection string - use SQLite with path
-        dialect = "sqlite"
-        if async_mode is None:
-            async_mode = False
+        if connection_string is not None:
+            from sqlalchemy.engine import make_url
+
+            path = make_url(connection_string).database or ":memory:"
         if path is None:
             path = _get_default_db_path()
-        elif path != ":memory:":
+        if path != ":memory:":
             path = str(Path(path).absolute())
             _ensure_database_directory_exists(path)
+        url = connection_string or config.get_connection_string(path=path)
 
+    kwargs = {**config.get_engine_kwargs(), **options}
+    if asynchronous:
+        # Do not borrow an async connection on a temporary or already running loop.
+        _migrate_schema_for_async_engine(url, dialect)
+        async_engine = create_async_engine(url, **kwargs)
+        return async_engine, async_sessionmaker(async_engine, expire_on_commit=False)
+    engine = create_engine(url, **kwargs)
     try:
-        dialect_config = get_dialect_config(dialect)
-    except ValueError:
-        if dialect == "postgresql":
-            logger.warning(
-                "PostgreSQL not available (install with [postgres] extra), "
-                "falling back to SQLite"
-            )
-            dialect = "sqlite"
-            dialect_config = get_dialect_config(dialect)
-            if path is None:
-                path = _get_default_db_path()
-            connection_string = dialect_config.get_connection_string(path=path)
-            async_mode = False
-        else:
-            raise
-
-    # Generate connection string if not provided
-    if connection_string is None:
-        if dialect == "sqlite":
-            connection_string = dialect_config.get_connection_string(path=path)
-        else:
-            raise ValueError("Connection string is required for PostgreSQL")
-    if connection_string is None:
-        raise ValueError("Database connection string could not be resolved")
-
-    # Get engine kwargs from dialect config and merge with user-provided kwargs
-    engine_kwargs = dialect_config.get_engine_kwargs()
-    engine_kwargs.update(kwargs)
-
-    # Create engine and session
-    if async_mode:
-        engine = create_async_engine(connection_string, **engine_kwargs)
-        session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    else:
-        engine = create_engine(connection_string, **engine_kwargs)
         _apply_sqlite_pragmas(engine)
-        session_maker = sessionmaker(engine, class_=Session, expire_on_commit=False)
+        _migrate_schema_if_needed(engine)
+    except Exception:
+        engine.dispose()
+        raise
+    return engine, sessionmaker(engine, expire_on_commit=False)
 
-    logger.info(f"Created {dialect} session")
 
-    # Ensure tables exist
-    if engine:
-        try:
-            if not isinstance(engine, Engine):
-                # For async, create tables using async context
-                # We need to use asyncio.run() since this is a sync function
-                async def create_tables_async():
-                    async with engine.begin() as conn:
-                        await conn.run_sync(Base.metadata.create_all)
+def create_session(
+    connection_string: str | None = None,
+    path: str | Path | None = None,
+    async_mode: bool | None = None,
+    **kwargs: Any,
+) -> Session | AsyncSession:
+    """Open an initialized session. SQLite defaults to sync, PostgreSQL to async.
 
-                # Check if we're already in an event loop
-                try:
-                    asyncio.get_running_loop()
-                    # If we're in an event loop, we can't use asyncio.run()
-                    # In this case, we'll skip table creation here and let it happen later
-                    # when the async session is actually used (e.g., in main.py)
-                    logger.debug(
-                        "Skipping async table creation (already in event loop, will be created in main.py)"
-                    )
-                except RuntimeError:
-                    # No event loop running, we can use asyncio.run()
-                    try:
-                        asyncio.run(create_tables_async())
-                    except Exception as e:
-                        logger.warning(f"Could not create tables automatically (async): {str(e)}")
-
-                # Migrations run on a separate short-lived sync engine regardless
-                # of event-loop state above: MigrationManager can't run against
-                # an AsyncEngine, and this never touches the async engine/session.
-                _migrate_schema_for_async_engine(connection_string, dialect)
-            else:
-                Base.metadata.create_all(engine)
-                _migrate_schema_if_needed(engine)
-        except Exception as e:
-            logger.error(f"Database initialization failed: {e}", exc_info=True)
-            if isinstance(engine, AsyncEngine):
-                try:
-                    loop = asyncio.get_running_loop()
-                except RuntimeError:
-                    asyncio.run(engine.dispose())
-                else:
-                    loop.create_task(engine.dispose())
-            else:
-                engine.dispose()
-            raise
-
-    return session_maker()
+    An explicit URL must be usable as requested. With no URL, path selects a
+    SQLite file or ":memory:". The optional dialect must agree with the URL.
+    """
+    _, factory = _prepare_storage(connection_string, path, async_mode, kwargs)
+    return factory()
 
 
 def get_default_session(

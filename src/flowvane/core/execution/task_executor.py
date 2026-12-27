@@ -130,12 +130,9 @@ class TaskExecutor:
     ) -> Dict[str, Any]:
         """Assemble durability + governance components for a per-execution TaskManager.
 
-        Process-singletons (PolicyEngine, CircuitBreakerRegistry) come from the
-        ConfigRegistry; session-bound ones (BudgetManager, CheckpointManager,
-        RetryManager) are built fresh on the live execution session so they share
-        its transaction (the registry never stores a session-bound component built
-        on a different session). Returns TaskManager kwargs; empty when disabled,
-        so behaviour is unchanged unless the app opts in via app.py registration.
+        Bound sessions carry the application's services. Standalone callers
+        retain the legacy configuration defaults. Transactional components
+        always use the current execution session.
         """
         from flowvane.core.config import (
             get_circuit_breaker_registry,
@@ -146,22 +143,32 @@ class TaskExecutor:
 
         components: Dict[str, Any] = {}
 
-        if is_governance_enabled():
+        from flowvane.core.execution.context import ExecutionServices
+
+        services = db_session.info.get("flowvane_execution")
+        if not isinstance(services, ExecutionServices):
+            services = None
+
+        if services or is_governance_enabled():
             from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
             from flowvane.governance import BudgetManager
 
             components["budget_manager"] = BudgetManager(
                 TaskRepository(db_session, task_model_class=self.task_model_class)
             )
-            components["policy_engine"] = get_policy_engine()
+            components["policy_engine"] = (
+                services.policy_engine if services else get_policy_engine()
+            )
 
-        if is_durability_enabled():
+        if services or is_durability_enabled():
             from flowvane.durability import CheckpointManager, RetryManager
 
             checkpoint_manager = CheckpointManager(db_session)
             components["checkpoint_manager"] = checkpoint_manager
             components["retry_manager"] = RetryManager(checkpoint_manager=checkpoint_manager)
-            components["circuit_breaker_registry"] = get_circuit_breaker_registry()
+            components["circuit_breaker_registry"] = (
+                services.circuit_breaker_registry if services else get_circuit_breaker_registry()
+            )
 
         return components
 
@@ -398,6 +405,7 @@ class TaskExecutor:
                 use_demo=use_demo,  # Pass use_demo flag
                 # Durability (F-003) + governance (F-004): wired once here so every
                 # execution path (module/REST/MCP/A2A/scheduler) is consistently governed.
+                branch_components=self._build_execution_components,
                 **self._build_execution_components(db_session),
             )
 

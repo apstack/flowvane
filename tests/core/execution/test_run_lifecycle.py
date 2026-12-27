@@ -534,8 +534,9 @@ async def test_required_output_cannot_refer_to_a_misfiled_child(sync_db_session:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("entrypoint", ["submit", "stream"])
-async def test_async_deliverable_runs_preserve_blocked_and_retry_state(
-    tmp_path: Path, entrypoint: str
+@pytest.mark.parametrize("deliverable", [True, False])
+async def test_async_runs_preserve_sibling_attempts_and_retry_state(
+    tmp_path: Path, entrypoint: str, deliverable: bool
 ) -> None:
     import asyncio
 
@@ -552,8 +553,11 @@ async def test_async_deliverable_runs_preserve_blocked_and_retry_state(
     from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
-    fail_source = True
+    fail_source = deliverable
     calls: list[str] = []
+
+    sessions: dict[str, object] = {}
+    overlap = asyncio.Barrier(2)
 
     class AsyncDeliverableProbe(BaseTask):
         id = "async_deliverable_probe"
@@ -564,7 +568,13 @@ async def test_async_deliverable_runs_preserve_blocked_and_retry_state(
         async def execute(self, inputs: dict) -> dict:
             step = inputs["step"]
             calls.append(step)
-            await asyncio.sleep(0)
+            if step in {"source", "independent"} and step not in sessions:
+                from flowvane.core.storage.context import get_hook_repository
+
+                repository = get_hook_repository()
+                assert repository is not None
+                sessions[step] = repository.db.session
+                await asyncio.wait_for(overlap.wait(), timeout=3)
             if step == "source" and fail_source:
                 raise ValueError("Source failed")
             return {"result": step}
@@ -597,7 +607,9 @@ async def test_async_deliverable_runs_preserve_blocked_and_retry_state(
                 )
             ]
             await TaskCreator(session).create_task_tree_from_array(definitions)
-            submission = {"task_id": "root", "required_output_ids": ["output"]}
+            submission: dict[str, object] = {"task_id": "root"}
+            if deliverable:
+                submission["required_output_ids"] = ["output"]
             submit = TaskSubmitModule(repository)
             dispatcher = TaskDispatcher(factory)
             if entrypoint == "submit":
@@ -607,9 +619,18 @@ async def test_async_deliverable_runs_preserve_blocked_and_retry_state(
                 executor = TaskExecuteModule(TaskManager(session))
                 events = [event async for event in executor.stream(submission, None)]
                 assert events[-1]["type"] == "result"
-                assert events[-1]["result"]["status"] == "failed"
+                assert events[-1]["result"]["status"] == ("failed" if deliverable else "completed")
 
             run = await session.get(WorkflowRun, "root", populate_existing=True)
+            assert sessions["source"] is not sessions["independent"]
+            if not deliverable:
+                expected = ["independent", "output", "root", "source"]
+                assert sorted(calls) == expected
+                assert run is not None and run.status == "completed"
+                attempts = (await session.scalars(select(ExecutionAttempt))).all()
+                assert sorted(record.task_id for record in attempts) == expected
+                assert all(record.status == "completed" for record in attempts)
+                return
             assert run is not None and run.status == "failed"
             blocked = await repository.get_task_by_id("output")
             assert blocked is not None and blocked.status == "blocked"
@@ -638,3 +659,25 @@ async def test_async_deliverable_runs_preserve_blocked_and_retry_state(
     finally:
         await engine.dispose()
         registry.unregister(AsyncDeliverableProbe.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outputs", [None, ["merge"]])
+async def test_submit_rejects_cross_root_dependencies_before_acceptance(
+    sync_db_session: Session, outputs: list[str] | None
+) -> None:
+    from flowvane.core.execution.dispatch import accept_task
+    from flowvane.core.execution.task_creator import TaskCreator
+
+    await TaskCreator(sync_db_session).create_task_trees_from_array(
+        [
+            {"id": "a", "name": "a"},
+            {"id": "b", "name": "b"},
+            {"id": "merge", "name": "merge", "parent_id": "a", "dependencies": ["a", "b"]},
+        ]
+    )
+    with pytest.raises(ModuleError, match="Dependencies must belong to the run"):
+        await accept_task(sync_db_session, "a", None, required_output_ids=outputs)
+    assert sync_db_session.get(WorkflowRun, "a") is None
+    assert sync_db_session.get(TaskDispatch, "a") is None
+    assert not sync_db_session.query(TaskModel).filter(TaskModel.run_id.isnot(None)).count()

@@ -10,6 +10,7 @@ from flowvane.core.base import BaseTask
 from flowvane.core.extensions.decorators import executor_register
 
 TASK_AND_SCHEDULE_MODULES = {
+    "task.explain",
     "task.create",
     "task.create_tree",
     "task.execute",

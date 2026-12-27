@@ -52,7 +52,12 @@ class LeaseManager:
             # Share the admission lock with durable submission before either owner is recorded.
             locked = session.execute(
                 update(TaskModel)
-                .where(TaskModel.id == task_id)
+                .where(
+                    TaskModel.id == task_id,
+                    TaskModel.requires_submission.is_not(True),
+                    TaskModel.schedule_type.is_(None),
+                    TaskModel.schedule_enabled.is_not(True),
+                )
                 .values(id=TaskModel.id, updated_at=TaskModel.updated_at)
             )
             if not locked.rowcount:

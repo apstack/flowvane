@@ -125,6 +125,19 @@ def _flowvane_executor_settings() -> ExecutorSettings:
     return ExecutorSettings(audit_redaction=_flowvane_audit_redaction())
 
 
+def outcome_observers(registry: Registry) -> list[Any]:
+    """Use the same application collectors for local and authenticated entries."""
+    from apcore.perception import ErrorHistoryObserver
+    from apcore_kit.ops import MetricsObserver
+
+    observers: list[Any] = []
+    if (metrics := getattr(registry, "flowvane_metrics", None)) is not None:
+        observers.append(MetricsObserver(metrics))
+    if (history := getattr(registry, "flowvane_error_history", None)) is not None:
+        observers.append(ErrorHistoryObserver(history))
+    return observers
+
+
 def create_governed_executor(
     registry: Registry,
     *,
@@ -155,6 +168,7 @@ def create_governed_executor(
         audit_disabled=audit_disabled,
         approval_handler=approval_handler,
         settings_provider=_flowvane_executor_settings,
+        outcome_observers=outcome_observers(registry),
         entry_scope=entry_scope,
     )
 

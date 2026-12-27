@@ -706,3 +706,46 @@ class TestExecutableTaskFiltering:
             assert ids == {"run", "plain"}
         finally:
             engine.dispose()
+
+
+def test_service_drafts_are_excluded_from_polling_and_leasing(session_factory: Any) -> None:
+    from flowvane.core.distributed.lease_manager import LeaseManager
+    from flowvane.core.storage.sqlalchemy.models import TaskModel
+
+    with session_factory() as session:
+        draft = TaskModel.create({"id": "draft", "name": "draft", "requires_submission": True})
+        session.add(draft)
+        session.add(TaskModel(id="legacy", name="legacy", status="pending"))
+        session.add(TaskModel(id="once", name="once", schedule_type="once", schedule_enabled=False))
+        session.commit()
+        assert draft.copy().requires_submission is True
+    worker = _make_worker(session_factory=session_factory)
+    assert [row.id for row in worker._find_executable_tasks()] == ["legacy"]
+    leases = LeaseManager(session_factory, _make_config())
+    for task_id in ("draft", "once"):
+        assert leases.acquire_lease(task_id, "test-worker") is None
+
+
+@pytest.mark.asyncio
+async def test_renewal_error_fences_the_executing_worker() -> None:
+    leases = MagicMock()
+    leases.renew_lease.side_effect = RuntimeError("Storage unreachable")
+    worker = _make_worker(lease_manager=leases)
+    running = asyncio.create_task(asyncio.sleep(10))
+    worker._running_tasks["task"] = running
+    await asyncio.wait_for(worker._renew_lease_loop("task", "token"), timeout=1)
+    with pytest.raises(asyncio.CancelledError):
+        await running
+
+
+@pytest.mark.asyncio
+async def test_acquire_error_releases_worker_capacity_for_retry() -> None:
+    leases = MagicMock()
+    leases.acquire_lease.side_effect = RuntimeError("Storage unreachable")
+    worker = _make_worker(lease_manager=leases)
+    job = _make_task_model("transient")
+    task = asyncio.create_task(worker._execute_task(job))
+    worker._running_tasks["transient"] = task
+    with pytest.raises(RuntimeError, match="Storage unreachable"):
+        await task
+    assert not worker._running_tasks

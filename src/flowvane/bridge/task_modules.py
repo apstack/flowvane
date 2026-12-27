@@ -137,7 +137,6 @@ _TASK_CREATE_INPUT = {
         "name": {"type": "string", "minLength": 1, "description": "Task name"},
         "inputs": {"type": "object", "description": "Task input parameters"},
         "params": {"type": "object", "description": "Executor init parameters"},
-        "parent_id": {"type": "string", "description": "Parent task ID"},
         "priority": {
             "type": "integer",
             "minimum": 0,
@@ -145,7 +144,6 @@ _TASK_CREATE_INPUT = {
             "default": 2,
             "description": "Priority: 0=urgent, 1=high, 2=normal, 3=low",
         },
-        "dependencies": {"type": "array", "items": {"type": "object"}},
         "token_budget": {"type": "integer", "minimum": 0},
         "cost_policy": {"type": "string"},
         "budget_scope_id": {"type": "string", "minLength": 1},
@@ -195,7 +193,7 @@ _TASK_LIST_INPUT = {
 class TaskCreateModule:
     """Create a new task in the FlowVane task engine."""
 
-    description = "Create a new task in the FlowVane task engine."
+    description = "Create a standalone draft. Use task.create_tree for parents and dependencies."
     annotations = ModuleAnnotations()
 
     def __init__(self, task_creator: Any, task_repository: Any) -> None:
@@ -217,13 +215,13 @@ class TaskCreateModule:
         if not name:
             raise invalid_input_error("Task name must be non-empty")
 
-        task_data: dict[str, Any] = {"name": name}
+        if inputs.get("parent_id") or inputs.get("dependencies"):
+            raise invalid_input_error("Use task.create_tree to declare parents and dependencies")
+        task_data: dict[str, Any] = {"name": name, "requires_submission": True}
         for field in [
             "inputs",
             "params",
-            "parent_id",
             "priority",
-            "dependencies",
             "token_budget",
             "cost_policy",
             "max_attempts",
@@ -616,6 +614,7 @@ _TASK_CREATE_TREE_INPUT = {
                     },
                     "token_budget": {"type": "integer", "minimum": 0},
                     "cost_policy": {"type": "string"},
+                    "budget_scope_id": {"type": "string", "minLength": 1},
                     "max_attempts": {"type": "integer", "minimum": 1, "maximum": 100, "default": 3},
                 },
                 "required": ["name"],
@@ -681,6 +680,7 @@ class TaskCreateTreeModule:
             if not t.get("name"):
                 raise invalid_input_error("Each task must have a non-empty 'name'")
             task_data = _filter_task_tree_item(t)
+            task_data["requires_submission"] = True
             if task_owner(context) is not None:
                 task_data["user_id"] = task_owner(context)
                 identity = context.identity
@@ -845,6 +845,7 @@ class TaskCopyModule:
             reject_inline_credentials(overrides)
         tree = await self._creator.from_copy(
             task,
+            requires_submission=True,
             _recursive=inputs.get("recursive", True),
             _auto_include_deps=inputs.get("auto_include_deps", True),
             **overrides,
@@ -960,6 +961,7 @@ class TaskCloneMixedModule:
             raise invalid_input_error("link_task_ids must be an array")
         tree = await self._creator.from_mixed(
             task,
+            requires_submission=True,
             _recursive=inputs.get("recursive", True),
             _link_task_ids=link_task_ids,
             **overrides,

@@ -71,7 +71,11 @@ async def create_with_receipt(
         # Authentication snapshots are service metadata, not request content.
         # Token refreshes must not turn a retry into a conflicting submission.
         request_tasks = [
-            {key: value for key, value in task.items() if key != "execution_identity"}
+            {
+                key: value
+                for key, value in task.items()
+                if key not in {"execution_identity", "requires_submission"}
+            }
             for task in tasks
         ]
         canonical = json.dumps(

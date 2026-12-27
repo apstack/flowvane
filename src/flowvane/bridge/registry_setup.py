@@ -21,6 +21,13 @@ from apcore.client import APCore
 from apcore_kit.core import Registry
 
 from flowvane.bridge.scanner_bridge import discover_executor_modules
+from flowvane.bridge.diagnostics import (
+    GraphInspection,
+    TaskExplainModule,
+    RunDiagnoseModule,
+    ClusterStatusModule,
+    ExecutorCapabilitiesModule,
+)
 from flowvane.bridge.governance_modules import (
     BudgetScopeModule,
     BudgetReconcileModule,
@@ -133,6 +140,12 @@ def create_flowvane_registry(
 
     # 2. Register task management modules
     task_modules = {
+        "task.explain": TaskExplainModule(task_repository),
+        "run.validate": GraphInspection(task_repository, plan=False),
+        "run.plan": GraphInspection(task_repository, plan=True),
+        "run.diagnose": RunDiagnoseModule(task_repository),
+        "cluster.status": ClusterStatusModule(task_repository),
+        "executor.capabilities": ExecutorCapabilitiesModule(registry),
         "budget.scope": BudgetScopeModule(task_repository),
         "budget.reconcile": BudgetReconcileModule(task_repository),
         "usage.events": UsageEventsModule(task_repository),

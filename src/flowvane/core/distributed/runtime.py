@@ -8,8 +8,9 @@ and graceful shutdown.
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from random import uniform
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import sessionmaker
 
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Connection, Engine
     from sqlalchemy.ext.asyncio import AsyncSession
     from sqlalchemy.orm import Session
+    from flowvane.scheduler.internal import InternalScheduler
 
 from flowvane.core.distributed.config import DistributedConfig, utcnow as _utcnow
 from flowvane.core.distributed.idempotency import IdempotencyManager
@@ -86,6 +88,7 @@ class DistributedRuntime:
         self._config = config
         self._node_id = config.node_id or "unknown"
         self._session_factory = session_factory
+        self._scheduler_factory: Callable[[], Any] = session_factory
 
         self._node_registry = NodeRegistry(session_factory, config)
         self._leader_election = LeaderElection(session_factory, config)
@@ -97,10 +100,7 @@ class DistributedRuntime:
         self._lease_token: str | None = None
         self._lease_expires_at: float | None = None
         self._worker_runtime: WorkerRuntime | None = None
-        # Leader-only dispatch scheduler (started when this node is leader and
-        # config.scheduling_enabled). Typed loosely to avoid importing the
-        # scheduler package at module load.
-        self._scheduler: object | None = None
+        self._scheduler: InternalScheduler | None = None
         self._background_tasks: list[asyncio.Task[None]] = []
         self._shutdown_event = asyncio.Event()
 
@@ -132,9 +132,13 @@ class DistributedRuntime:
                 runs as a coordinator only (leader election + lease/health loops)
                 and does not execute tasks.
         """
+        from flowvane.core.storage.session import session_factory_for
+
         engine = _ensure_sync_engine(session.get_bind())
         session_factory = sessionmaker(bind=engine, expire_on_commit=False)
-        return cls(config, session_factory, task_executor=task_executor)
+        runtime = cls(config, session_factory, task_executor=task_executor)
+        runtime._scheduler_factory = session_factory_for(session)
+        return runtime
 
     @property
     def is_leader(self) -> bool:
@@ -146,7 +150,7 @@ class DistributedRuntime:
         :meth:`_leader_renewal_loop`; this getter never mutates state, so reading it
         (from a status endpoint, log line, or test) cannot silently change the role.
         """
-        if self._role != "leader":
+        if self._shutdown_event.is_set() or self._role != "leader":
             return False
         if self._lease_expires_at is not None and _utcnow().timestamp() >= self._lease_expires_at:
             return False
@@ -161,8 +165,8 @@ class DistributedRuntime:
         """Register node, select role, launch background tasks."""
         self._node_registry.register_node(
             node_id=self._node_id,
-            executor_types=["default"],
-            capabilities={},
+            executor_types=self._config.node_executor_types,
+            capabilities=self._config.node_capabilities,
         )
         logger.info("Node %s registered", self._node_id)
 
@@ -172,9 +176,14 @@ class DistributedRuntime:
         if self._role == "worker":
             self._start_worker_runtime()
 
-        await self._shutdown_event.wait()
-
-        await self._cancel_background_tasks()
+        self._background_tasks.append(asyncio.create_task(self._node_health_loop()))
+        if self._config.node_role in ("auto", "leader"):
+            self._background_tasks.append(asyncio.create_task(self._leader_renewal_loop()))
+            self._background_tasks.append(asyncio.create_task(self._lease_cleanup_loop()))
+        try:
+            await self._shutdown_event.wait()
+        finally:
+            await self._cancel_background_tasks()
 
     async def shutdown(self) -> None:
         """Cancel background tasks, release leadership, deregister node."""
@@ -182,19 +191,15 @@ class DistributedRuntime:
 
         await self._stop_leader_scheduler()
 
-        worker_deregistered = self._worker_runtime is not None
-        if self._worker_runtime is not None:
-            # WorkerRuntime.shutdown() already deregisters this node.
-            await self._worker_runtime.shutdown()
-
-        if self._role == "leader" and self._lease_token is not None:
+        # A promoted worker owns both rows. Release the leader FK before deregistration.
+        if self._lease_token is not None:
             self._leader_election.release_leadership(self._node_id, self._lease_token)
+            self._lease_token = None
             logger.info("Leadership released by node %s", self._node_id)
 
-        # Deregister the node exactly once. When a worker runtime ran (worker or a
-        # demoted leader), it already deregistered; a second deregister here would
-        # raise NodeNotFoundError and abort the graceful shutdown.
-        if not worker_deregistered:
+        if self._worker_runtime is not None:
+            await self._worker_runtime.shutdown()
+        else:
             self._node_registry.deregister_node(self._node_id)
         logger.info("Node %s shut down gracefully", self._node_id)
 
@@ -211,15 +216,13 @@ class DistributedRuntime:
             return
 
         if role_config in ("auto", "leader"):
+            expires_at = _utcnow().timestamp() + self._config.leader_lease_seconds
             acquired, token = self._leader_election.try_acquire(self._node_id)
 
             if acquired:
                 self._role = "leader"
                 self._lease_token = token
-                self._lease_expires_at = (
-                    _utcnow() + timedelta(seconds=self._config.leader_lease_seconds)
-                ).timestamp()
-                self._start_leader_background_tasks()
+                self._lease_expires_at = expires_at
                 await self._start_leader_scheduler()
                 return
 
@@ -234,6 +237,9 @@ class DistributedRuntime:
 
     def _start_worker_runtime(self) -> None:
         """Start the worker runtime if a task executor is configured."""
+        # A promoted auto worker retains its in-flight tasks and poller.
+        if self._worker_runtime is not None or self._shutdown_event.is_set():
+            return
         if self._task_executor is None:
             logger.warning(
                 "Worker node %s has no task_executor configured; " "worker runtime will not start",
@@ -249,14 +255,8 @@ class DistributedRuntime:
             idempotency_manager=self._idempotency,
             task_executor=self._task_executor,
         )
-        worker_task = asyncio.create_task(self._worker_runtime.start())
+        worker_task = asyncio.create_task(self._worker_runtime.run_registered())
         self._background_tasks.append(worker_task)
-
-    def _start_leader_background_tasks(self) -> None:
-        """Launch leader-specific background loops."""
-        self._background_tasks.append(asyncio.create_task(self._leader_renewal_loop()))
-        self._background_tasks.append(asyncio.create_task(self._lease_cleanup_loop()))
-        self._background_tasks.append(asyncio.create_task(self._node_cleanup_loop()))
 
     async def _start_leader_scheduler(self) -> None:
         """Start the leader-only dispatch scheduler, if scheduling is enabled.
@@ -274,12 +274,15 @@ class DistributedRuntime:
         from flowvane.scheduler.base import SchedulerConfig
         from flowvane.scheduler.internal import InternalScheduler
 
+        token = self._lease_token
         scheduler = InternalScheduler(
             SchedulerConfig(
                 poll_interval=self._config.scheduler_poll_interval_seconds,
                 max_concurrent_tasks=self._config.max_parallel_tasks_per_node,
             ),
             dispatch_only=True,
+            session_factory=self._scheduler_factory,
+            can_dispatch=lambda: self.is_leader and token == self._lease_token,
         )
         await scheduler.start()
         self._scheduler = scheduler
@@ -292,96 +295,88 @@ class DistributedRuntime:
             return
         self._scheduler = None
         try:
-            await scheduler.stop()  # type: ignore[attr-defined]
+            await scheduler.stop()
             logger.info("Leader node %s stopped dispatch-only scheduler", self._node_id)
         except Exception:
             logger.error("Failed to stop dispatch scheduler", exc_info=True)
 
     async def _leader_renewal_loop(self) -> None:
-        """Renew leader lease periodically. Demotes to worker on failure."""
+        """Renew leadership or periodically campaign for a vacant lease on auto nodes."""
         while not self._shutdown_event.is_set():
-            try:
-                await asyncio.wait_for(
-                    self._shutdown_event.wait(),
-                    timeout=self._config.leader_renew_seconds,
-                )
-                break
-            except asyncio.TimeoutError:
-                pass
-
-            if self._lease_token is None:
-                break
-
-            success = self._leader_election.renew_leadership(self._node_id, self._lease_token)
-            if success:
-                self._lease_expires_at = (
-                    _utcnow() + timedelta(seconds=self._config.leader_lease_seconds)
-                ).timestamp()
-            else:
-                logger.error(
-                    "Leader lease renewal failed for node %s, demoting to worker",
-                    self._node_id,
-                )
-                # Stop dispatching before demotion so the new leader is the only
-                # node turning schedules into runs.
-                await self._stop_leader_scheduler()
-                self._role = "worker"
-                self._lease_token = None
-                self._lease_expires_at = None
-                self._start_worker_runtime()
+            delay = self._config.leader_renew_seconds
+            if self._role != "leader":
+                if self._config.node_role != "auto":
+                    return
+                delay *= uniform(0.75, 1.25)
+            await asyncio.sleep(delay)
+            if self._shutdown_event.is_set():
                 return
+            if self._role != "leader":
+                try:
+                    await self._select_role()
+                    if self.is_leader:
+                        logger.info("Node %s took over leadership", self._node_id)
+                    continue
+                except Exception:
+                    logger.error("Leader election failed for %s", self._node_id, exc_info=True)
+                    if self._role != "leader":
+                        continue
+            elif self._renew_leadership():
+                continue
+            await self._demote()
+
+    async def _demote(self) -> None:
+        """Invalidate dispatch before stopping the scheduler, even during a database outage."""
+        logger.error("Leadership lost for node %s, demoting to worker", self._node_id)
+        self._role = "worker"
+        self._lease_expires_at = None
+        await self._stop_leader_scheduler()
+        if self._lease_token is not None:
+            try:
+                self._leader_election.release_leadership(self._node_id, self._lease_token)
+                self._lease_token = None
+            except Exception:
+                logger.error("Leader lease release failed for %s", self._node_id, exc_info=True)
+        self._start_worker_runtime()
+
+    def _renew_leadership(self) -> bool:
+        """Immediately fence the scheduler when renewal cannot be confirmed."""
+        if not self.is_leader or self._lease_token is None:
+            return False
+        expires_at = _utcnow().timestamp() + self._config.leader_lease_seconds
+        try:
+            if not self._leader_election.renew_leadership(self._node_id, self._lease_token):
+                return False
+        except Exception:
+            logger.error("Leadership renewal failed for %s", self._node_id, exc_info=True)
+            return False
+        self._lease_expires_at = expires_at
+        return self.is_leader
 
     async def _lease_cleanup_loop(self) -> None:
-        """Clean expired leases periodically. Exits on demotion from leader.
+        """One loop per runtime, gated by the current live lease across role changes."""
+        while not self._shutdown_event.is_set():
+            await asyncio.sleep(self._config.lease_cleanup_interval_seconds)
+            if self.is_leader:
+                try:
+                    self._lease_manager.cleanup_expired_leases()
+                except Exception:
+                    logger.error("Lease cleanup failed", exc_info=True)
 
-        Started only via _start_leader_background_tasks(), but demotion
-        (_leader_renewal_loop, on renewal failure) only flips self._role and
-        stops the dispatch scheduler — this loop must notice the role change
-        itself, or a demoted node keeps performing exclusive leader-only DB
-        maintenance indefinitely alongside the new leader.
-        """
-        while not self._shutdown_event.is_set() and self._role == "leader":
+    async def _node_health_loop(self) -> None:
+        """Keep non-worker nodes alive and limit health checks to the current leader."""
+        while not self._shutdown_event.is_set():
+            await asyncio.sleep(self._config.heartbeat_interval_seconds)
+            if self._shutdown_event.is_set():
+                return
             try:
-                await asyncio.wait_for(
-                    self._shutdown_event.wait(),
-                    timeout=self._config.lease_cleanup_interval_seconds,
-                )
-                break
-            except asyncio.TimeoutError:
-                pass
-
-            if self._role != "leader":
-                break
-
-            try:
-                self._lease_manager.cleanup_expired_leases()
+                if self._worker_runtime is None:
+                    self._node_registry.heartbeat(self._node_id)
+                if self.is_leader:
+                    self._node_registry.detect_stale_nodes()
+                    self._node_registry.detect_dead_nodes()
             except Exception:
-                logger.error("Lease cleanup failed", exc_info=True)
-
-    async def _node_cleanup_loop(self) -> None:
-        """Detect stale and dead nodes periodically. Exits on demotion from leader.
-
-        See _lease_cleanup_loop's docstring: demotion does not itself cancel
-        this loop, so it must check self._role on every iteration.
-        """
-        while not self._shutdown_event.is_set() and self._role == "leader":
-            try:
-                await asyncio.wait_for(
-                    self._shutdown_event.wait(),
-                    timeout=self._config.heartbeat_interval_seconds,
-                )
-                break
-            except asyncio.TimeoutError:
-                pass
-
-            if self._role != "leader":
-                break
-
-            try:
-                self._node_registry.detect_stale_nodes()
-                self._node_registry.detect_dead_nodes()
-            except Exception:
-                logger.error("Node cleanup failed", exc_info=True)
+                logger.error("Node health check failed", exc_info=True)
 
     async def _cancel_background_tasks(self) -> None:
         """Cancel all background tasks and wait for completion."""

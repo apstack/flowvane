@@ -63,6 +63,7 @@ class TestMigrationDiscovery:
             "005_add_idempotency_key_unique_index",
             "006_add_service_execution_contracts",
             "007_add_workflow_runs_usage_events",
+            "008_add_submission_requirement",
         ], f"Migrations executing out of documented order: {migration_ids}"
 
     def test_add_task_tree_fields_migration_exists(self, migration_manager):
@@ -601,3 +602,42 @@ class TestMigrationHistoryTableRace:
 
         with pytest.raises(Exception):
             MigrationHistoryTable.record(engine, FakeMigration())
+
+
+def test_submission_marker_migration_preserves_legacy_jobs_and_fences_drafts() -> None:
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    from flowvane.core.storage.sqlalchemy.models import Base, SubmissionReceipt, TASK_TABLE_NAME
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        for name in ("plain", "authenticated", "scheduled", "receipt", "tree"):
+            task = TaskModel.create({"id": name, "name": name})
+            if name in ("authenticated", "scheduled"):
+                task.execution_identity = {"id": "user-1"}
+            if name == "scheduled":
+                task.origin_type = "scheduled_run"
+            session.add(task)
+        for field, key in (("id", "receipt"), ("root_task_id", "tree")):
+            session.add(
+                SubmissionReceipt(scope="example", key=key, digest="hash", receipt={field: key})
+            )
+        session.commit()
+    with engine.begin() as connection:
+        connection.execute(text(f"ALTER TABLE {TASK_TABLE_NAME} DROP COLUMN requires_submission"))
+    previous = importlib.import_module(
+        "flowvane.core.storage.migrations.007_add_workflow_runs_usage_events"
+    ).AddWorkflowRunsUsageEvents()
+    previous.upgrade(engine)
+    migration = importlib.import_module(
+        "flowvane.core.storage.migrations.008_add_submission_requirement"
+    ).AddSubmissionRequirement()
+    migration.upgrade(engine)
+    migration.upgrade(engine)
+    with Session(engine) as session:
+        drafts = session.scalars(
+            select(TaskModel.id).where(TaskModel.requires_submission.is_(True))
+        )
+        assert set(drafts) == {"authenticated", "receipt", "tree"}
+    engine.dispose()

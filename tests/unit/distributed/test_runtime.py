@@ -54,6 +54,7 @@ def _make_runtime(
     runtime._config = cfg
     runtime._node_id = cfg.node_id or "test-node"
     runtime._session_factory = session_factory or MagicMock()
+    runtime._scheduler_factory = runtime._session_factory
     runtime._node_registry = node_registry or MagicMock()
     runtime._leader_election = leader_election or MagicMock()
     runtime._lease_manager = lease_manager or MagicMock()
@@ -600,3 +601,133 @@ class TestLeaderScheduler:
             await runtime._stop_leader_scheduler()
             fake.stop.assert_awaited_once()
             assert runtime._scheduler is None
+
+
+@pytest.mark.asyncio
+async def test_auto_worker_takes_over_after_leader_shutdown(session_factory: sessionmaker) -> None:
+    """Live workers keep polling through promotion and maintain the leader heartbeat."""
+    from sqlalchemy import text
+    from flowvane.core.storage.sqlalchemy.models import DistributedNode, TaskModel
+
+    with session_factory() as session:
+        if session.get_bind().dialect.name == "sqlite":
+            session.execute(text("PRAGMA foreign_keys=ON"))
+    first = DistributedRuntime(_make_config(node_id="first"), session_factory)
+    executor = AsyncMock(return_value={"status": "completed"})
+    second = DistributedRuntime(_make_config(node_id="second"), session_factory, executor)
+    initial = asyncio.create_task(first.start())
+    await asyncio.sleep(0)
+    follower = asyncio.create_task(second.start())
+    try:
+        await asyncio.sleep(0)
+        assert first.is_leader and second.current_role == "worker"
+        worker = second._worker_runtime
+        assert worker is not None
+        with session_factory() as session:
+            leader = session.get(DistributedNode, "first")
+            assert leader is not None
+            registered_at = leader.heartbeat_at
+            leader.heartbeat_at = _utcnow() - timedelta(minutes=10)
+            session.commit()
+        async with asyncio.timeout(2):
+            while True:
+                await asyncio.sleep(0.02)
+                with session_factory() as session:
+                    leader = session.get(DistributedNode, "first")
+                    assert leader is not None and leader.status == "healthy"
+                    if leader.heartbeat_at > registered_at:
+                        break
+        await first.shutdown()
+        await initial
+        async with asyncio.timeout(2):
+            while not second.is_leader:
+                await asyncio.sleep(0.01)
+        assert second._leader_election.get_current_leader() == "second"
+        assert second._worker_runtime is worker
+        with session_factory() as session:
+            session.add(TaskModel(id="after-promotion", name="task", status="pending"))
+            session.commit()
+        async with asyncio.timeout(2):
+            while not executor.await_count:
+                await asyncio.sleep(0.01)
+        executor.assert_awaited_once()
+    finally:
+        if not initial.done():
+            await first.shutdown()
+        await second.shutdown()
+        await asyncio.gather(initial, follower)
+    assert second._leader_election.get_current_leader() is None
+    with session_factory() as session:
+        assert session.get(DistributedNode, "second") is None
+
+
+@pytest.mark.asyncio
+async def test_leader_renewal_exception_fences_scheduler_and_demotes() -> None:
+    election = MagicMock()
+    election.try_acquire.return_value = (True, "token")
+    election.renew_leadership.side_effect = RuntimeError("Lost storage")
+    runtime = _make_runtime(
+        _make_config(node_role="leader", scheduling_enabled=True), leader_election=election
+    )
+    fake = AsyncMock()
+    with patch("flowvane.scheduler.internal.InternalScheduler", return_value=fake) as ctor:
+        task = asyncio.create_task(runtime.start())
+        try:
+            await asyncio.sleep(0)
+            allowed = ctor.call_args.kwargs["can_dispatch"]
+            assert allowed()
+            async with asyncio.timeout(1):
+                while runtime.current_role == "leader":
+                    await asyncio.sleep(0.01)
+            assert not allowed()
+            fake.stop.assert_awaited_once()
+            assert runtime.current_role == "worker"
+        finally:
+            await runtime.shutdown()
+            await task
+
+
+@pytest.mark.asyncio
+async def test_scheduler_uses_application_session_factory(session_factory: sessionmaker) -> None:
+    with session_factory() as session:
+        session.info["flowvane_execution"] = object()
+        runtime = DistributedRuntime.from_session(session, _make_config(scheduling_enabled=True))
+        with patch(
+            "flowvane.scheduler.internal.InternalScheduler", return_value=AsyncMock()
+        ) as ctor:
+            await runtime._start_leader_scheduler()
+            with ctor.call_args.kwargs["session_factory"]() as scheduled:
+                assert scheduled.get_bind() is session.get_bind()
+                assert scheduled.info["flowvane_execution"] is session.info["flowvane_execution"]
+            await runtime._stop_leader_scheduler()
+
+
+@pytest.mark.asyncio
+async def test_auto_worker_retries_election_after_outage_and_fences_old_scheduler() -> None:
+    election = MagicMock()
+    election.try_acquire.side_effect = [
+        (False, None),
+        RuntimeError("transient"),
+        (True, "first"),
+        (True, "second"),
+    ]
+    election.renew_leadership.side_effect = [False, True]
+    runtime = _make_runtime(_make_config(scheduling_enabled=True), leader_election=election)
+    runtime._task_executor = None
+    with patch(
+        "flowvane.scheduler.internal.InternalScheduler", side_effect=[AsyncMock(), AsyncMock()]
+    ) as ctor:
+        task = asyncio.create_task(runtime.start())
+        try:
+            async with asyncio.timeout(2):
+                while ctor.call_count < 2:
+                    await asyncio.sleep(0.01)
+            old, current = ctor.call_args_list
+            assert runtime.is_leader
+            assert not old.kwargs["can_dispatch"]()
+            assert current.kwargs["can_dispatch"]()
+            runtime._lease_expires_at = _utcnow().timestamp() - 1
+            assert not current.kwargs["can_dispatch"]()
+        finally:
+            await runtime.shutdown()
+            await task

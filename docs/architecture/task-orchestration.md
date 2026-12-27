@@ -261,70 +261,46 @@ their state, results, and fees; cancellation is not rollback of remote effects.
 
 ### Priority + Dependency Hybrid
 
-TaskManager uses **both** priority and dependencies to determine execution order:
+Each Run contains one structural root. Every dependency and requested output
+must belong to that tree. Admission, `run.plan` and execution use the same
+topological planner.
 
-```
-1. Group children by priority (0=urgent → 3=low)
-2. For each priority group:
-   a. Check each task's dependencies → separate into ready vs waiting
-   b. Ready tasks → asyncio.gather() (parallel execution)
-   c. Waiting tasks → deferred (triggered later by cascade)
-3. After all children complete → execute parent if its dependencies are satisfied
-4. Cascade: when any task completes, scan for newly-ready waiting tasks
-```
+1. Validate all edges and reject cycles. Required inputs wait for success.
+   Optional inputs wait only when they declare `wait_for: terminal`.
+2. Choose the highest priority among ready tasks (0 through 3), then sort
+   equal-priority IDs for reproducibility. Reconsider priority after each batch.
+3. Execute up to eight ready tasks at a time per Run. Async branches use
+   independent database sessions. A shared async connection, such as in-memory
+   SQLite, falls back to serial execution.
+4. A structural root without downstream consumers runs last for aggregation.
+   When a child depends on its root, the DAG places the root before that child.
 
-### Execution Order: Roots First, Fruit Last (Like a Real Tree)
+### DAG patterns
 
-FlowVane's task tree follows the natural growth of a plant — not an organizational chart:
+Use `task.create_tree` with one of the following task arrays.
 
-```
-  🍎 Fruit (root task)     ← Last to ripen: aggregates results
-      |
-  🌿 Branches (middle)    ← Process and transform
-      |
-  🌱 Roots (leaf tasks)   ← First to execute: absorb data from sources
-```
+**Fan-out**
 
-```
-      A (priority=2)       ← Fruit: aggregates B and C's results
-     / \
-    B   C (priority=1)     ← Roots: execute first, gather raw data
-```
-
-This is the **botanical model** of a tree: roots absorb nutrients first → nutrients flow upward through the trunk → fruit ripens last. In FlowVane: leaf tasks (data fetching) execute first → results propagate upward → the root task (aggregation/output) executes last.
-
-The tree also serves as an **organizational model**: `parent_id` defines which tasks belong together as a group — enabling copy, link, archive, and mixed operations on entire subtrees.
-
-```
-Botanical aspect:     Execution direction (leaves → root)
-Organizational aspect: Structural grouping (who belongs to whom)
-Execution ordering:    Controlled by DAG (dependencies), not by the tree
-```
-
-### DAG Patterns
-
-**Fan-out (one triggers many):**
 ```python
-{"id": "A", "name": "Root"},
-{"id": "B", "parent_id": "A", "priority": 1},  # B and C
-{"id": "C", "parent_id": "A", "priority": 1},  # execute in parallel
+[
+    {"id": "A", "name": "Source"},
+    {"id": "B", "name": "Left", "parent_id": "A", "dependencies": ["A"]},
+    {"id": "C", "name": "Right", "parent_id": "A", "dependencies": ["A"]},
+]
 ```
 
-**Fan-in (many feed one):**
+**Fan-in**
+
 ```python
-{"id": "B", "name": "Step B", "priority": 1},
-{"id": "C", "name": "Step C", "priority": 1},
-{"id": "D", "name": "Merge", "parent_id": "B", "priority": 2,
- "dependencies": [{"id": "B"}, {"id": "C"}]},  # D waits for both
+[
+    {"id": "D", "name": "Merge", "dependencies": ["B", "C"]},
+    {"id": "B", "name": "Left", "parent_id": "D"},
+    {"id": "C", "name": "Right", "parent_id": "D"},
+]
 ```
 
-**Cross-tree dependencies:**
-```python
-{"id": "A", "name": "Tree 1 Root"},
-{"id": "B", "name": "Tree 2 Root"},
-{"id": "C", "parent_id": "A",
- "dependencies": [{"id": "B"}]},  # C is in Tree 1, depends on Tree 2's B
-```
+For work spanning multiple trees, bring the required results into the
+destination tree using links or copies before submission.
 
 ### Executor Result Protocol
 
@@ -498,7 +474,7 @@ Nutrients flow upward: roots absorb → trunk transports → fruit ripens.
 Results flow upward:   leaf tasks execute → results propagate → root aggregates.
 ```
 
-FlowVane's tree is a **botanical tree**, not an org chart. The "root" task in the data model is the **fruit** in the botanical model — it ripens last because it depends on everything below it.
+This analogy describes a fan-in workflow. A structural root can also supply inputs to its descendants when the DAG specifies that direction.
 
 ### The Tesla Analogy (System Design)
 

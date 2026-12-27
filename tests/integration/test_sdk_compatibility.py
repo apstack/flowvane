@@ -541,6 +541,11 @@ async def test_protocol_management_discovery_respects_a2a_public_approval_filter
         for action in (
             "task.submit",
             "task.receipt",
+            "task.explain",
+            "run.validate",
+            "run.plan",
+            "run.diagnose",
+            "executor.capabilities",
             "task.reconcile",
             "run.get",
             "run.retry",
@@ -891,6 +896,7 @@ async def test_combined_serves_governed_protocols(
     )
     records = [json.loads(line) for line in audit_path.read_text().splitlines()]
     assert [record["phase"] for record in records] == ["intent", "outcome"] * 3
+    assert sdk_app.metrics.get_call_counts("flowvane.task.list") == (3, 0)
     assert all(record["identity"]["id"] == "alice" for record in records)
     assert "result" in responses["execution"], responses["execution"]
     result = responses["execution"]["result"]

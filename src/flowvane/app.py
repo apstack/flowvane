@@ -18,11 +18,24 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
     from flowvane.core.distributed.runtime import DistributedRuntime
+    from flowvane.core.execution.context import ExecutionServices
     from flowvane.core.execution.task_creator import TaskCreator
     from flowvane.core.execution.task_manager import TaskManager
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
 logger = get_logger(__name__)
+
+
+def _execution_services(session: "Union[Session, AsyncSession]") -> "ExecutionServices":
+    from flowvane.core.execution.context import ExecutionServices
+    from flowvane.durability import CircuitBreakerRegistry
+    from flowvane.governance import PolicyEngine
+
+    services = session.info.get("flowvane_execution")
+    if not isinstance(services, ExecutionServices):
+        services = ExecutionServices(PolicyEngine(), CircuitBreakerRegistry())
+        session.info["flowvane_execution"] = services
+    return services
 
 
 class FlowVaneApp:
@@ -38,10 +51,20 @@ class FlowVaneApp:
         distributed_runtime: "Optional[DistributedRuntime]" = None,
     ) -> None:
         self.session = session
+        services = _execution_services(session)
+        self.policy_engine = services.policy_engine
+        self.circuit_breaker_registry = services.circuit_breaker_registry
         self.task_manager = task_manager
         self.task_creator = task_creator
         self.task_repository = task_repository
+        from apcore.perception import ErrorHistory
+        from apcore_kit.ops import MetricsCollector
+
         self.registry = registry
+        self.metrics = MetricsCollector()
+        self.error_history = ErrorHistory()
+        setattr(registry, "flowvane_metrics", self.metrics)
+        setattr(registry, "flowvane_error_history", self.error_history)
         from flowvane.core.storage.session import session_factory_for
 
         self.session_factory = session_factory_for(session)
@@ -85,8 +108,8 @@ def create_app(
     from flowvane.core.execution.task_creator import TaskCreator
     from flowvane.core.execution.task_manager import TaskManager
     from flowvane.bridge import create_flowvane_registry
-    from flowvane.durability import CheckpointManager, CircuitBreakerRegistry, RetryManager
-    from flowvane.governance import BudgetManager, PolicyEngine
+    from flowvane.durability import CheckpointManager, RetryManager
+    from flowvane.governance import BudgetManager
 
     # Resolve connection string
     if connection_string is None:
@@ -106,11 +129,12 @@ def create_app(
     # Create durability components
     checkpoint_manager = CheckpointManager(session)
     retry_manager = RetryManager(checkpoint_manager=checkpoint_manager)
-    circuit_breaker_registry = CircuitBreakerRegistry()
+    services = _execution_services(session)
+    circuit_breaker_registry = services.circuit_breaker_registry
 
     # Create governance components
     budget_manager = BudgetManager(task_repository)
-    policy_engine = PolicyEngine()
+    policy_engine = services.policy_engine
 
     # Create task manager with durability + governance
     task_manager = TaskManager(
@@ -123,13 +147,8 @@ def create_app(
     )
     logger.info("TaskManager initialized with durability + governance")
 
-    # Wire execution components into the global ConfigRegistry so EVERY execution
-    # path (task.execute module, REST/MCP/A2A, the scheduler) runs governed — not
-    # just the cancel-only task_manager above. TaskExecutor reads these when it
-    # builds each per-execution TaskManager. Session-free singletons (PolicyEngine,
-    # CircuitBreakerRegistry) are shared here; the session-bound BudgetManager and
-    # CheckpointManager are rebuilt per execution on the live (async) session —
-    # CheckpointManager supports AsyncSession, so durability is enabled here too.
+    # Keep the legacy defaults for standalone sessions. Application sessions
+    # always resolve their own services, even after another app starts.
     from flowvane.core.config import (
         set_circuit_breaker_registry,
         set_durability_enabled,
@@ -161,6 +180,7 @@ def create_app(
         module = registry.get(module_id)
         if isinstance(module, ExecutableTaskModuleAdapter) or module_id.startswith(
             (
+                f"{namespace}.cluster.",
                 f"{namespace}.task.",
                 f"{namespace}.schedule.",
                 f"{namespace}.budget.",

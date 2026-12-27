@@ -702,3 +702,26 @@ def test_postgres_lease_recovery_and_final_receipt_share_lock_order(
         balance = asyncio.run(ledger.get_scope("scope"))
         assert balance.spent_tokens == 5
         assert balance.reserved_tokens == balance.unknown_tokens == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pooled", [True, False])
+async def test_async_bootstrap_creates_tables_inside_loop(
+    postgres_database_url: str, pooled: bool
+) -> None:
+    from sqlalchemy.ext.asyncio import AsyncSession, AsyncEngine
+    from flowvane.core.storage.factory import SessionPoolManager, create_session
+
+    if pooled:
+        pool = SessionPoolManager()
+        pool.initialize(connection_string=postgres_database_url)
+        session = pool.create_session()
+    else:
+        session = create_session(connection_string=postgres_database_url)
+    assert isinstance(session, AsyncSession)
+    assert isinstance(session.bind, AsyncEngine)
+    try:
+        async with session:
+            assert await session.scalar(select(TaskModel.id).limit(1)) is None
+    finally:
+        await session.bind.dispose()

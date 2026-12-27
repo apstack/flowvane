@@ -11,9 +11,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 def session_factory_for(session: Session | AsyncSession) -> Callable[[], Any]:
     """Reuse the exact engine, including an in-memory SQLite database."""
+    info = {}
+    if "flowvane_execution" in session.info:
+        info["flowvane_execution"] = session.info["flowvane_execution"]
     if isinstance(session, AsyncSession):
-        return async_sessionmaker(bind=session.bind, expire_on_commit=False)
-    return sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+        return async_sessionmaker(bind=session.bind, expire_on_commit=False, info=info)
+    return sessionmaker(bind=session.get_bind(), expire_on_commit=False, info=info)
 
 
 @asynccontextmanager

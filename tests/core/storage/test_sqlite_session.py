@@ -246,3 +246,26 @@ class TestAsyncSessionMigrationBridge:
         factory_module._migrate_schema_for_async_engine("sqlite+aiosqlite:///:memory:", "sqlite")
 
         assert called == []
+
+
+def test_create_session_accepts_matching_dialect() -> None:
+    session = create_session(dialect="sqlite", connection_string="sqlite:///:memory:")
+    assert isinstance(session, Session)
+    with session:
+        assert session.get_bind().dialect.name == "sqlite"
+
+
+@pytest.mark.parametrize("pooled", [True, False])
+def test_explicit_postgres_never_falls_back(monkeypatch: pytest.MonkeyPatch, pooled: bool) -> None:
+    from flowvane.core.storage.dialects.registry import _DIALECT_REGISTRY
+    from flowvane.core.storage.factory import SessionPoolManager
+
+    monkeypatch.delitem(_DIALECT_REGISTRY, "postgresql", raising=False)
+    initialize = SessionPoolManager().initialize if pooled else create_session
+    with pytest.raises(ValueError, match="postgres"):
+        initialize(connection_string="postgresql://localhost/db", path=":memory:")
+
+
+def test_create_session_rejects_conflicting_dialect() -> None:
+    with pytest.raises(ValueError, match="dialect"):
+        create_session(dialect="postgresql", connection_string="sqlite:///:memory:")

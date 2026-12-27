@@ -290,7 +290,19 @@ def test_apflow_module_group_hidden_from_top_level_help() -> None:
 @pytest.mark.parametrize(
     ("group", "subcommands"),
     [
-        ("run", {"get": "--run-id", "retry": "--idempotency-key"}),
+        (
+            "run",
+            {
+                "get": "--run-id",
+                "retry": "--idempotency-key",
+                "plan": "--task-id",
+                "validate": "--task-id",
+                "diagnose": "--run-id",
+            },
+        ),
+        ("task", {"explain": "--task-id"}),
+        ("executor", {"capabilities": "--executor-id"}),
+        ("cluster", {"status": "--help"}),
         ("budget", {"scope": "--limit-tokens", "reconcile": "--evidence-ref"}),
         ("usage", {"events": "--after-index", "ack": "--event-id"}),
     ],

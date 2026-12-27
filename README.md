@@ -113,15 +113,26 @@ dependencies → Execution: parallel scheduling, fan-in, result injection
 ```
 
 ```python
+from flowvane.app import create_app
+from flowvane.core.execution.task_executor import TaskExecutor
+
+app = create_app(connection_string="sqlite:///:memory:")
+aggregate = {"executor_id": "aggregate_results_executor"}
 tasks = [
-    {"id": "a", "name": "Step A", "priority": 1},
-    {"id": "b", "name": "Step B", "priority": 1},
-    {"id": "merge", "name": "Merge", "parent_id": "a", "priority": 2,
-     "dependencies": [{"id": "a"}, {"id": "b"}]},  # fan-in: waits for both
+    {"id": "merge", "name": "Merge", "params": aggregate, "dependencies": ["a", "b"]},
+    {"id": "a", "name": "Step A", "parent_id": "merge", "params": aggregate,
+     "inputs": {"count": 2}},
+    {"id": "b", "name": "Step B", "parent_id": "merge", "params": aggregate,
+     "inputs": {"count": 3}},
 ]
-tree = await task_creator.create_task_tree_from_array(tasks)
-await task_manager.distribute_task_tree(tree)
+tree = await app.task_creator.create_task_tree_from_array(tasks)
+result = await TaskExecutor().execute_task_by_id(tree.task.id, db_session=app.session)
+assert result["result"]["result_count"] == 2
 ```
+
+Each Run captures one structural tree. All dependency IDs must belong to that
+tree, including optional references. Use a Link inside the tree to consume a
+completed result from another tree.
 
 ### Five Task Creation Modes
 

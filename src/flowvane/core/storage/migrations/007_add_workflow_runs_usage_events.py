@@ -54,7 +54,18 @@ class AddWorkflowRunsUsageEvents(Migration):
     def _preserve_legacy_usage(self, engine: Engine) -> None:
         """Inherited Copy/Link totals are not proof of another actual consumption."""
         with engine.begin() as connection:
-            rows = connection.execute(select(TaskModel.__table__)).mappings()
+            # Explicit projection keeps this migration independent of later schema additions.
+            rows = connection.execute(
+                select(
+                    TaskModel.id,
+                    TaskModel.run_id,
+                    TaskModel.user_id,
+                    TaskModel.token_usage,
+                    TaskModel.origin_type,
+                    TaskModel.created_at,
+                    TaskModel.completed_at,
+                )
+            ).mappings()
             for row in rows:
                 usage = row["token_usage"]
                 if (

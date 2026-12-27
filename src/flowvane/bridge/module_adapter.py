@@ -64,9 +64,20 @@ class ExecutableTaskModuleAdapter:
             else output_schema or {"type": "object", "properties": {}}
         )
         self.description = executor_description or executor_name
-        self.annotations = ModuleAnnotations()
+        declared = getattr(executor_class, "annotations", None)
+        self.annotations = (
+            declared if isinstance(declared, ModuleAnnotations) else ModuleAnnotations()
+        )
         self.tags = tags or []
+        from flowvane.core.interfaces.executable_task import ExecutableTask
+
         self.metadata = {
+            "cancellation_hook": getattr(executor_class, "cancel", ExecutableTask.cancel)
+            is not ExecutableTask.cancel,
+            "checkpoint_hook": getattr(
+                executor_class, "supports_checkpoint", ExecutableTask.supports_checkpoint
+            )
+            is not ExecutableTask.supports_checkpoint,
             "executor_id": executor_id,
             "executor_dependencies": dependencies or [],
             "always_available": always_available,

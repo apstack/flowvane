@@ -274,6 +274,8 @@ class TaskModel(Base):
     user_id: Mapped[str | None] = mapped_column(
         String(255), nullable=True, index=True
     )  # User ID (optional, for multi-user scenarios)
+    # Service drafts are admitted by task.submit or task.execute, never worker polling.
+    requires_submission: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
     execution_identity: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     # === Task Basic Information ===
@@ -527,6 +529,7 @@ class TaskModel(Base):
         """
         data = self.to_dict()
         data["execution_identity"] = deepcopy(self.execution_identity)
+        data["requires_submission"] = self.requires_submission
         if override:
             data.update(override)
         if data.get("user_id") != self.user_id:

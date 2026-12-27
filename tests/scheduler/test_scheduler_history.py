@@ -381,8 +381,8 @@ class TestScheduledDispatchKey:
             status="pending",
             inputs={"resource": "cpu"},
             schemas={"method": "aggregate_results_executor"},
-            schedule_type="cron",
-            schedule_expression="0 9 * * *",
+            schedule_type="daily",
+            schedule_expression="09:00",
             schedule_enabled=True,
             next_run_at=datetime(2026, 7, 6, 9, 0, tzinfo=timezone.utc),
         )

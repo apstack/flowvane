@@ -722,29 +722,18 @@ task_manager = TaskManager(
 This governs the `TaskManager` used by the `task.cancel` module and by any
 caller that uses the `app.task_manager` reference directly.
 
-### Path 2: ConfigRegistry flags (for TaskExecutor — every per-request execution)
+### Path 2 — Application sessions
 
-`create_app()` also registers the process-singletons and enables governance
-globally so that `TaskExecutor` picks them up for every request execution:
+Register policies on `app.policy_engine`. The application's session factory
+carries its policy engine and circuit breaker registry into request, scheduler,
+worker and parallel branch sessions. Starting another application leaves
+existing application sessions bound to their original services.
 
-- **app.py** calls `set_policy_engine(policy_engine)`, `set_governance_enabled(True)`,
-  `set_circuit_breaker_registry(...)`, and `set_durability_enabled(True)`.
-- **TaskExecutor._build_execution_components(session)** reads those flags and,
-  per execution, builds the session-bound components on the **live execution
-  session** — `BudgetManager(TaskRepository(session))` and
-  `CheckpointManager(session)` — then hands them (plus the singletons) to the
-  `TaskManager` it constructs.
-
-This makes governance consistent across **every** entry point — the
-`task.execute` module, REST/MCP/A2A, and the built-in scheduler — because they
-all execute through the same `TaskExecutor`. The session-bound components are
-never shared across sessions; they are rebuilt each execution so they share the
-executor's transaction.
-
-> Note: `BudgetManager` and `CheckpointManager` are async against the live
-> `AsyncSession` (the execution session is always async). Earlier these classes
-> were sync and only exercised by sync-mock unit tests, so the missing `await`
-> went unnoticed until they were wired into the real execution path.
+`TaskExecutor._build_execution_components(session)` creates a budget manager
+and checkpoint manager for each live execution session. Standalone sessions
+without an application binding still use the legacy `ConfigRegistry` defaults,
+which reflect the most recently initialized application. Use
+`app.session_factory()` for applications sharing one process.
 
 Coverage: `tests/governance/test_integration.py` proves the async `BudgetManager`
 works against a real repository and that `TaskExecutor` assembles the components

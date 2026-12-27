@@ -180,3 +180,15 @@ async def test_task_builder_requires_name(sync_db_session):
     builder = TaskBuilder(task_manager=TaskManager(sync_db_session), executor_id="dummy_executor")
     with pytest.raises(ValueError):
         await builder.build()
+
+
+@pytest.mark.asyncio
+async def test_builder_inherits_parent_owner_and_rejects_conflicts(sync_db_session) -> None:
+    manager = TaskManager(sync_db_session)
+    parent = await manager.task_repository.create_task(name="root", user_id="a")
+    builder = TaskBuilder(manager, "dummy_executor").with_name("child").with_parent(parent.id)
+    assert (await builder.build()).task.user_id == "a"
+    with pytest.raises(ValueError, match="owner"):
+        await builder.with_user("b").build()
+    with pytest.raises(ValueError, match="Parent"):
+        await builder.with_parent("missing").build()

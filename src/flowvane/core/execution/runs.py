@@ -100,11 +100,14 @@ def _check_accepted_outputs(run: WorkflowRun, requested: list[str] | None) -> No
         )
 
 
-def _validate_output_graph(root: TaskModel, tasks: list[TaskModel], output_ids: list[str]) -> None:
-    from flowvane.core.validator.dependency_validator import detect_circular_dependencies
+def validate_run_graph(
+    root: TaskModel, tasks: list[TaskModel], output_ids: list[str] | None = None
+) -> list[list[str]]:
+    """Ensure a Run can execute and retry from its own immutable snapshot."""
+    from flowvane.core.execution.planner import plan_run
 
     members = {task.id for task in tasks}
-    if not set(output_ids) <= members:
+    if not set(output_ids or []) <= members:
         raise ModuleError(code="INVALID_INPUT", message="Required outputs must belong to the run")
     children: dict[str | None, list[str]] = defaultdict(list)
     for task in tasks:
@@ -119,24 +122,7 @@ def _validate_output_graph(root: TaskModel, tasks: list[TaskModel], output_ids: 
         reachable.update(descendants)
     if reachable != members:
         raise ModuleError(code="INVALID_INPUT", message="Run has an inconsistent task tree")
-    for task in tasks:
-        for edge in task.dependencies or []:
-            source = edge.get("id") if isinstance(edge, dict) else edge
-            if not isinstance(source, str) or source not in members:
-                raise ModuleError(
-                    code="INVALID_INPUT", message="Dependencies must belong to the run"
-                )
-            if isinstance(edge, dict) and (
-                not isinstance(edge.get("required", True), bool)
-                or ("wait_for" in edge and edge["wait_for"] != "terminal")
-            ):
-                raise ModuleError(code="INVALID_INPUT", message="Invalid dependency condition")
-    try:
-        detect_circular_dependencies(tasks)
-    except ValueError as error:
-        raise ModuleError(
-            code="INVALID_INPUT", message="Run dependencies contain a cycle"
-        ) from error
+    return plan_run(tasks)
 
 
 def snapshot_run_definition(
@@ -273,8 +259,7 @@ class RunService:
         if root is None or root.parent_id is not None:
             raise ModuleError(code="INVALID_INPUT", message="A run requires an existing root task")
         tasks = await self._lock_run_tasks(root)
-        if required_output_ids is not None:
-            _validate_output_graph(root, tasks, required_output_ids)
+        validate_run_graph(root, tasks, required_output_ids)
         run = new_run_record(
             root, tasks, retry_of_run_id=retry_of_run_id, required_output_ids=required_output_ids
         )

@@ -8,6 +8,7 @@ for tasks. TaskManager should use TaskRepository instead of directly operating o
 from copy import deepcopy
 from datetime import datetime, timezone
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, update, text, or_, exists, and_
@@ -193,6 +194,26 @@ class TaskRepository(Generic[TaskModelType]):
             # truncated tree that looks complete to the caller.
             logger.error(f"Error getting child tasks for parent {parent_id}: {str(e)}")
             raise
+
+    async def get_run_dependency_sources(self, task: TaskModel) -> dict[str, TaskModelType]:
+        """Fetch just the declared predecessors from this Run, including failed nodes."""
+        identifiers = [
+            edge["id"] if isinstance(edge, dict) else edge for edge in task.dependencies or []
+        ]
+        if not identifiers:
+            return {}
+        model = self.task_model_class
+        query = (
+            select(model)
+            .where(
+                model.id.in_(identifiers),
+                model.run_id == task.run_id,
+                model.user_id == task.user_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        rows = await self.db.execute(query)
+        return {source.id: source for source in rows.scalars()}
 
     async def get_root_task(self, task: TaskModelType) -> TaskModelType:
         """
@@ -1189,6 +1210,39 @@ class TaskRepository(Generic[TaskModelType]):
 
     # ========== Scheduling Methods (for external schedulers) ==========
 
+    def _due_at(self, before: datetime) -> ColumnElement[bool]:
+        model = self.task_model_class
+        return and_(
+            model.schedule_enabled.is_(True),
+            model.next_run_at <= before,
+            model.status != "in_progress",
+            or_(model.max_runs.is_(None), model.run_count < model.max_runs),
+            or_(model.schedule_end_at.is_(None), model.schedule_end_at > before),
+        )
+
+    async def lock_schedule(
+        self, task_id: str, due_slot: datetime | None = None
+    ) -> TaskModelType | None:
+        """Lock a definition and recheck a polled slot before creating its run."""
+        model = self.task_model_class
+        claim = update(model).where(model.id == task_id).values(updated_at=model.updated_at)
+        if due_slot is not None:
+            claim = claim.where(
+                model.next_run_at == due_slot, self._due_at(datetime.now(timezone.utc))
+            )
+        result = await self.db.execute(claim.execution_options(synchronize_session=False))
+        if not cast(CursorResult[Any], result).rowcount:
+            return None
+        return await self.get_task_by_id(task_id)
+
+    async def scheduled_occurrence_exists(self, key: str) -> bool:
+        """Detect a persisted occurrence left by a pre-atomic scheduler."""
+        model = self.task_model_class
+        query = select(model.id).where(
+            model.origin_type == TaskOriginType.scheduled_run, model.idempotency_key == key
+        )
+        return (await self.db.execute(query)).first() is not None
+
     async def get_due_scheduled_tasks(
         self,
         before: Optional[datetime] = None,
@@ -1221,35 +1275,7 @@ class TaskRepository(Generic[TaskModelType]):
             if before is None:
                 before = datetime.now(tz.utc)
 
-            # Build query for due scheduled tasks
-            # Schedule eligibility is determined by schedule_* fields.
-            # Only exclude in_progress to avoid double-execution of running tasks.
-            stmt = select(self.task_model_class).filter(
-                self.task_model_class.schedule_enabled == True,  # noqa: E712
-                self.task_model_class.next_run_at.isnot(None),
-                self.task_model_class.next_run_at <= before,
-                self.task_model_class.status != "in_progress",
-            )
-
-            # Filter by max_runs (if set, run_count must be less)
-            # Note: SQLAlchemy doesn't have direct "or null" in filter,
-            # so we use or_ for max_runs check
-            from sqlalchemy import or_
-
-            stmt = stmt.filter(
-                or_(
-                    self.task_model_class.max_runs.is_(None),
-                    self.task_model_class.run_count < self.task_model_class.max_runs,
-                )
-            )
-
-            # Filter by schedule_end_at (if set, must be in future)
-            stmt = stmt.filter(
-                or_(
-                    self.task_model_class.schedule_end_at.is_(None),
-                    self.task_model_class.schedule_end_at > before,
-                )
-            )
+            stmt = select(self.task_model_class).where(self._due_at(before))
 
             # Optional user_id filter
             if user_id is not None:
@@ -1395,107 +1421,58 @@ class TaskRepository(Generic[TaskModelType]):
         error: Optional[str] = None,
         calculate_next_run: bool = True,
         count_run: bool = True,
+        *,
+        commit: bool = True,
     ) -> Optional[TaskModelType]:
-        """
-        Complete a scheduled task run and update schedule tracking.
+        """Advance a definition, optionally within an atomic clone transaction.
 
-        This method only manages schedule-related fields. It does NOT touch
-        execution state (status, result, progress, started_at, completed_at)
-        — the executor sets those, and they should remain as-is so users
-        can see execution results between runs.
-
-        Updates:
-        - last_run_at to current time
-        - run_count incremented by 1
-        - next_run_at calculated for next execution (if calculate_next_run=True)
-        - schedule_enabled to False if max_runs reached or schedule expired
-
-        If the task is still in_progress when this is called with success=False,
-        it means the task never reached the executor (pre-execution failure),
-        so status and error are set here as a fallback.
-
-        Args:
-            task_id: Task ID that completed
-            success: Whether the execution was successful
-            error: Optional error message (if failed)
-            calculate_next_run: If True, calculate and set next_run_at
-            count_run: If True, increment run_count. Pass False when advancing the
-                schedule for a fire that did NOT produce a run here (e.g. a
-                duplicate dispatch already handled by another node) so run_count
-                is not double-counted while next_run_at still moves forward.
-
-        Returns:
-            Updated task, or None if task not found
+        Set count_run=False only for a confirmed duplicate. External schedulers
+        may also report a failure that occurred before execution began.
         """
         try:
             task = await self.get_task_by_id(task_id)
             if not task:
                 return None
             await self.assert_mutable(task)
-
-            from datetime import timezone as tz
-
-            now = datetime.now(tz.utc)
-
-            # Update schedule tracking
-            task.last_run_at = now
-            if count_run:
-                task.run_count = (task.run_count or 0) + 1
-
-            # Handle pre-execution failure: task never reached executor
             if not success and task.status == "in_progress":
                 task.status = "failed"
                 if error is not None:
                     task.error = error
 
-            # Check if schedule should be disabled
-            should_disable = False
-
-            # Check max_runs limit
-            if task.max_runs is not None and task.run_count >= task.max_runs:
-                should_disable = True
-                logger.info(f"Task {task_id} reached max_runs ({task.max_runs})")
-
-            # Check schedule_end_at
-            if task.schedule_end_at is not None and now >= as_utc(task.schedule_end_at):
-                should_disable = True
-                logger.info(f"Task {task_id} passed schedule_end_at")
-
-            # For 'once' type, disable after first run
-            if task.schedule_type == "once":
-                should_disable = True
-
-            if should_disable:
-                task.schedule_enabled = False
-                task.next_run_at = None
-            else:
-                # Calculate next run time
-                if calculate_next_run and task.schedule_type and task.schedule_expression:
-                    from flowvane.core.storage.sqlalchemy.schedule_calculator import (
-                        ScheduleCalculator,
-                    )
-
-                    next_run = ScheduleCalculator.calculate_next_run(
-                        task.schedule_type,
-                        task.schedule_expression,
-                        from_time=now,
-                    )
-                    task.next_run_at = next_run
-
+            self._advance_schedule(task, count_run, calculate_next_run)
+            if not commit:
+                await self.db.flush()
+                return task
             await self.db.commit()
             await self.db.refresh(task)
-
-            logger.info(
-                f"Completed scheduled run for task {task_id}: "
-                f"run_count={task.run_count}, next_run_at={task.next_run_at}, "
-                f"schedule_enabled={task.schedule_enabled}"
-            )
+            logger.info("Advanced schedule %s to %s", task_id, task.next_run_at)
             return task
-
-        except Exception as e:
-            logger.error(f"Error completing scheduled run: {str(e)}")
+        except Exception as exc:
+            if not commit:
+                raise
+            logger.error("Error completing scheduled run %s: %s", task_id, exc)
             await self.db.rollback()
             return None
+
+    @staticmethod
+    def _advance_schedule(task: TaskModelType, count_run: bool, calculate_next_run: bool) -> None:
+        now = datetime.now(timezone.utc)
+        task.last_run_at = now
+        if count_run:
+            task.run_count = (task.run_count or 0) + 1
+        if (
+            task.schedule_type == "once"
+            or (task.max_runs is not None and task.run_count >= task.max_runs)
+            or (task.schedule_end_at is not None and now >= as_utc(task.schedule_end_at))
+        ):
+            task.schedule_enabled = False
+            task.next_run_at = None
+        elif calculate_next_run and task.schedule_type and task.schedule_expression:
+            from flowvane.core.storage.sqlalchemy.schedule_calculator import ScheduleCalculator
+
+            task.next_run_at = ScheduleCalculator.calculate_next_run(
+                task.schedule_type, task.schedule_expression, from_time=now
+            )
 
     async def initialize_schedule(
         self,
@@ -1575,16 +1552,18 @@ class TaskRepository(Generic[TaskModelType]):
 
         return None
 
+    async def stage_task_tree(
+        self, root_node: "TaskTreeNode[TaskModelType]"
+    ) -> List[TaskModelType]:
+        """Add a tree and its references to the caller's transaction."""
+        changed_tasks = await self._save_task_tree_recursive(root_node)
+        self.add_tasks_in_db(changed_tasks)
+        return changed_tasks
+
     async def save_task_tree(self, root_node: "TaskTreeNode[TaskModelType]") -> bool:
         """Save task tree structure to database recursively"""
         try:
-            changed_tasks: List[TaskModelType] = []
-
-            # Recursively save children with proper parent_id
-            child_changed_tasks = await self._save_task_tree_recursive(root_node)
-            changed_tasks.extend(child_changed_tasks)
-
-            self.add_tasks_in_db(changed_tasks)
+            changed_tasks = await self.stage_task_tree(root_node)
             await self.db.commit()
             await self.refresh_tasks_in_db(changed_tasks)
 
