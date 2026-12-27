@@ -7,6 +7,7 @@ using globally unique IDs and category-based discovery.
 Uses Protocol-based design to avoid circular dependencies with ExecutableTask.
 """
 
+from importlib import import_module
 from typing import Dict, List, Optional, Type, Callable, Any, cast
 from flowvane.core.extensions.base import Extension
 from flowvane.core.extensions.types import ExtensionCategory
@@ -589,8 +590,8 @@ def get_registry() -> ExtensionRegistry:
     if not _extensions_loaded:
         _extensions_loaded = True
         try:
-            # Import extensions module which auto-registers all extensions
-            import flowvane.extensions  # noqa: F401
+            # Built-in extensions register themselves through the core decorators.
+            import_module("flowvane.extensions")
 
             logger.debug("Auto-loaded extensions on first registry access")
         except ImportError:
