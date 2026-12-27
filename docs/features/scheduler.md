@@ -353,6 +353,22 @@ timestamp, event type and node ID are exposed. Recovery events name the
 interrupted owner. Events are best effort. Verify the Run and invocation records
 before retrying any work with unknown delivery.
 
+### PostgreSQL primary replacement
+
+Configure all workers with a stable writable endpoint. FlowVane elects the
+scheduler leader. The database operator or cluster manager owns fencing the
+old PostgreSQL primary, promoting the standby and moving the endpoint.
+To test acknowledged writes, check that the standby is streaming in sync
+mode and that the writer uses `synchronous_commit = remote_apply` before
+injecting a failure. Rebuild redundancy before the next test.
+
+Exercise both a brief outage and one longer than the worker lease. Include
+an invocation that returns during the outage. A surviving lease may still
+complete on the new primary. If storage cannot confirm the outcome, compare
+the `reconciliation_required` run with its invocation history and external
+receipts before retrying. Check for active attempts without a live owner,
+duplicate scheduled occurrences and leftover leases after the queue drains.
+
 ### Reproducible PostgreSQL drill
 
 Install the dev and postgres extras and set `FLOWVANE_TEST_POSTGRES_URL` to a

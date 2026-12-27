@@ -166,7 +166,7 @@ class TaskRepository(Generic[TaskModelType]):
             result = await self.db.execute(stmt)
             return result.scalar_one_or_none()
         except Exception as e:
-            logger.error(f"Error getting task by id {task_id}: {str(e)}")
+            logger.error("Error getting task %s: %s", task_id, type(e).__name__)
             raise
 
     async def get_child_tasks_by_parent_id(self, parent_id: str) -> List[TaskModelType]:
@@ -1298,7 +1298,7 @@ class TaskRepository(Generic[TaskModelType]):
             return list(tasks)
 
         except Exception as e:
-            logger.error(f"Error getting due scheduled tasks: {str(e)}")
+            logger.error("Error getting due scheduled tasks: %s", type(e).__name__)
             return []
 
     async def get_scheduled_tasks(

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from flowvane.core.execution.task_manager import TaskManager
+from flowvane.core.execution.context import worker_storage_failure
 from flowvane.core.execution.task_tracker import TaskTracker
 from flowvane.core.types import TaskTreeNode
 from flowvane.core.storage import create_pooled_session
@@ -460,7 +461,9 @@ class TaskExecutor:
             # A process shutdown is not evidence of remote completion. Lease recovery
             # determines whether an invocation began before permitting redispatch.
             raise
-        except Exception:
+        except Exception as exc:
+            if worker_storage_failure(exc):
+                raise
             if run_service is not None and run_context_token is not None:
                 await run_service.finish_run(root_task_id, "reconciliation_required")
             raise

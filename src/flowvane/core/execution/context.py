@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 from dataclasses import dataclass
+from socket import gaierror
 from typing import Any, TYPE_CHECKING
+
+from sqlalchemy.exc import (
+    DisconnectionError,
+    InterfaceError,
+    OperationalError,
+    PendingRollbackError,
+    TimeoutError as PoolTimeout,
+)
 
 if TYPE_CHECKING:
     from flowvane.durability.circuit_breaker import CircuitBreakerRegistry
@@ -21,3 +30,25 @@ class ExecutionServices:
 
 execution_context: ContextVar[Any] = ContextVar("flowvane_execution_context", default=None)
 current_invocation_id: ContextVar[str | None] = ContextVar("flowvane_invocation_id", default=None)
+
+
+# asyncpg may propagate DNS failures directly during primary replacement.
+STORAGE_DISCONNECTS = (
+    InterfaceError,
+    OperationalError,
+    DisconnectionError,
+    PendingRollbackError,
+    PoolTimeout,
+    gaierror,
+    ConnectionError,
+)
+
+
+def worker_storage_failure(error: Exception) -> bool:
+    """A leased invocation must be recovered on a fresh connection."""
+    data = getattr(execution_context.get(), "data", None)
+    return (
+        isinstance(error, STORAGE_DISCONNECTS)
+        and isinstance(data, dict)
+        and bool(data.get("worker_token"))
+    )

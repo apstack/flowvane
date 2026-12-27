@@ -13,6 +13,7 @@ Key features:
 """
 
 import ast
+import errno
 import json
 from pathlib import Path
 from typing import Dict, List, Optional, cast
@@ -451,8 +452,11 @@ class ExtensionScanner:
 
             logger.debug(f"Saved {len(cls._metadata_cache)} executors to cache")
 
-        except Exception as e:
-            logger.warning(f"Failed to save cache: {e}")
+        except (OSError, ValueError, TypeError) as exc:
+            if isinstance(exc, OSError) and exc.errno == errno.EROFS:
+                logger.debug("Read-only package, using in-memory executor metadata")
+                return
+            logger.warning("Failed to save cache: %s", exc)
 
     @classmethod
     def get_executor_metadata(cls, executor_id: str) -> Optional[ExecutorMetadata]:

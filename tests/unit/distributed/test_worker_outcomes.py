@@ -614,3 +614,45 @@ def test_poll_skips_leased_prefix_and_rechecks_cancelled_work(
         task.status = "cancelled"
         session.commit()
     assert worker._lease_manager.acquire_lease("c", "local") is None
+
+
+@pytest.mark.asyncio
+async def test_worker_reconciles_disconnect_after_executor_returns(
+    worker_sessions: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from unittest.mock import AsyncMock
+    from sqlalchemy.exc import InterfaceError
+    from flowvane.core.execution.task_executor import TaskExecutor
+    from flowvane.core.storage.sqlalchemy.models import ExecutionAttempt, TaskLease, WorkflowRun
+    from flowvane.durability.attempts import AttemptRecorder
+
+    async def execute(task: TaskModel) -> dict[str, Any]:
+        with worker_sessions() as session:
+            return await TaskExecutor().execute_task_by_id(task.id, db_session=session)
+
+    failure = InterfaceError("statement", {"value": "private-value"}, OSError("primary lost"))
+    finish = AsyncMock(side_effect=failure)
+    monkeypatch.setattr(AttemptRecorder, "finish", finish)
+    worker = _worker(worker_sessions, execute)
+    with worker_sessions() as session:
+        task = TaskModel(
+            id="handoff",
+            name="test",
+            inputs={"value": 1},
+            params={"executor_id": "aggregate_results_executor"},
+        )
+        session.add(task)
+        session.commit()
+        session.expunge(task)
+    await worker._execute_task(task)
+    finish.assert_awaited_once()
+    with worker_sessions() as session:
+        assert session.query(WorkflowRun).one().status == "reconciliation_required"
+        assert session.query(ExecutionAttempt).one().status == "unknown"
+        assert session.query(TaskModel).one().status == "in_progress"
+        assert session.query(ExecutionIdempotency).count() == 0
+        assert session.get(TaskLease, task.id) is None
+    assert worker._find_executable_tasks() == []
+    assert "private-value" not in caplog.text

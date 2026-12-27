@@ -76,3 +76,16 @@ def test_database_event_failure_logs_context_without_bound_parameters(
     assert "task-1" in caplog.text and "worker-1" in caplog.text
     assert "OperationalError" in caplog.text
     assert "private-value" not in caplog.text and "Traceback" not in caplog.text
+
+
+def test_reconnecting_worker_does_not_log_dns_traceback(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+    from socket import gaierror
+    from flowvane.core.distributed.events import log_coordination_error
+
+    try:
+        raise gaierror(-3, "private-host")
+    except gaierror as error:
+        log_coordination_error(logging.getLogger(__name__), "Worker n1 reconnecting", error)
+    assert "Worker n1 reconnecting" in caplog.text and "gaierror" in caplog.text
+    assert "private-host" not in caplog.text and "Traceback" not in caplog.text

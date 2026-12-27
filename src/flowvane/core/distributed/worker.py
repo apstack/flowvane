@@ -19,6 +19,7 @@ from flowvane.core.distributed.lease_manager import LeaseManager
 from flowvane.core.distributed.node_registry import NodeRegistry
 from flowvane.core.distributed.placement import PlacementEngine
 from flowvane.core.distributed.types import TaskExecutorFn
+from flowvane.core.execution.context import STORAGE_DISCONNECTS
 from flowvane.core.storage.sqlalchemy.models import (
     DistributedNode,
     TaskModel,
@@ -326,6 +327,14 @@ class WorkerRuntime:
             emit_task_event(self._session_factory, task_id, "task_started", self._node_id)
             try:
                 result = await self._execute_with_lease_context(task, token)
+            except STORAGE_DISCONNECTS as exc:
+                log_coordination_error(
+                    logger, f"Storage unavailable for {task_id} on {self._node_id}", exc
+                )
+                # Recovery atomically settles attempts and reservations. A second outage
+                # leaves ownership intact for the lease janitor.
+                self._lease_manager.recover_lease(task_id, token)
+                return
             except Exception as exc:
                 self._report_failure(task_id, attempt_id, token, str(exc), key)
                 return

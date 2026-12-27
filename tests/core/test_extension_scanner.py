@@ -263,3 +263,17 @@ class TestExtensionScanner:
 
         assert "ghost_executor" not in metadata
         assert "rest_executor" in metadata  # real executors still discovered
+
+
+def test_read_only_package_keeps_discovered_executors_in_memory(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import errno
+    from unittest.mock import patch
+
+    metadata = ExtensionScanner.scan_builtin_executors()
+    monkeypatch.setattr(ExtensionScanner, "_metadata_cache", dict(metadata))
+    with patch("builtins.open", side_effect=OSError(errno.EROFS, "read only")):
+        ExtensionScanner._save_to_cache()
+    assert "rest_executor" in ExtensionScanner._metadata_cache
+    assert "Failed to save cache" not in caplog.text

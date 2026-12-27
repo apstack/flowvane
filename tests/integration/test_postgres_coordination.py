@@ -208,3 +208,38 @@ def test_registry_returns_readable_health_after_commit(postgres_database_url: st
             assert detect() == []
         registry.heartbeat("probe")
         assert registry.get_healthy_nodes()[0].status == "healthy"
+
+
+@pytest.mark.asyncio
+async def test_external_executor_does_not_hold_postgres_transaction(
+    postgres_database_url: str,
+) -> None:
+    from typing import Any
+    from flowvane.core.execution.task_executor import TaskExecutor
+    from flowvane.core.extensions import get_registry
+    from flowvane.core.base import BaseTask
+
+    held: list[bool] = []
+    with postgres_session(postgres_database_url) as session:
+
+        class TransactionProbe(BaseTask):
+            id = "postgres_transaction_probe"
+            name = "Inspect transaction"
+            description = "Check the session during a remote operation."
+            result_format = "envelope"
+
+            async def execute(self, inputs: dict[str, Any]) -> dict[str, Any]:
+                held.append(session.in_transaction())
+                return {"result": "ok"}
+
+        registry = get_registry()
+        registry.register(TransactionProbe(), executor_class=TransactionProbe)
+        try:
+            task = TaskModel(id="probe", name="probe", params={"executor_id": TransactionProbe.id})
+            session.add(task)
+            session.commit()
+            result = await TaskExecutor().execute_task_by_id("probe", db_session=session)
+            assert result["status"] == "completed"
+            assert held == [False]
+        finally:
+            registry.unregister(TransactionProbe.id)

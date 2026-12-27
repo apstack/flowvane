@@ -810,3 +810,26 @@ async def test_post_hook_keeps_business_inputs_out_of_logs(
         await manager.execute_after_task(task)
     hook.assert_awaited_once_with(task, data, task.result)
     assert "FICTITIOUS-CONTENT" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_cancellation_watcher_resumes_after_disconnect(sync_db_session: Session) -> None:
+    from datetime import datetime, timezone
+    from sqlalchemy.exc import OperationalError
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    manager = TaskManager(sync_db_session)
+    requested = asyncio.Event()
+    task = TaskModel(id="retry-watch", attempt_id=1, cancel_requested_at=datetime.now(timezone.utc))
+    failure = OperationalError("select", {}, OSError("connection lost"))
+
+    async def cancel(task_id: str) -> None:
+        assert task_id == "retry-watch"
+        requested.set()
+
+    with (
+        patch.object(TaskRepository, "get_task_by_id", AsyncMock(side_effect=[failure, task])),
+        patch.object(TaskManager, "cancel_task", side_effect=cancel),
+    ):
+        await asyncio.wait_for(manager._watch_cancellation("retry-watch", requested, 1), 3)
+    assert requested.is_set()

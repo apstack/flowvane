@@ -45,7 +45,11 @@ from flowvane.core.execution.errors import (
     ExecutorError,
     ValidationError,
 )
-from flowvane.core.execution.context import current_invocation_id
+from flowvane.core.execution.context import (
+    current_invocation_id,
+    STORAGE_DISCONNECTS,
+    worker_storage_failure,
+)
 from flowvane.core.execution.result_protocol import ExecutorResult, normalize_executor_result
 from flowvane.core.execution.error_info import ErrorInfo, execution_error_info
 from flowvane.logger import get_logger
@@ -477,6 +481,8 @@ class TaskManager:
                         ready[start : start + _MAX_READY_BATCH], use_callback
                     )
         except Exception as error:
+            if worker_storage_failure(error):
+                raise
             await self._record_orchestration_failure(node.task, node_task_id, error)
             raise
         finally:
@@ -1236,6 +1242,8 @@ class TaskManager:
             ):
                 raise
         except Exception as e:
+            if worker_storage_failure(e):
+                raise
             # Log business errors without stack trace, unexpected errors with stack trace
             log_public_exception(
                 logger,
@@ -1561,6 +1569,18 @@ class TaskManager:
 
         return extension
 
+    async def _cancellation_requested(self, task_id: str) -> bool:
+        """Avoid pinning a PostgreSQL transaction for the duration of external work."""
+        from flowvane.core.distributed.config import is_postgresql
+        from flowvane.core.storage.session import session_factory_for, session_scope
+
+        if is_postgresql(self.db):
+            async with session_scope(session_factory_for(self.db)) as session:
+                task = await TaskRepository(session).get_task_by_id(task_id)
+                return task is not None and task.cancel_requested_at is not None
+        task = await self.task_repository.get_task_by_id(task_id)
+        return task is not None and task.cancel_requested_at is not None
+
     async def _watch_cancellation(
         self, task_id: str, event: asyncio.Event, attempt_id: int
     ) -> None:
@@ -1588,6 +1608,9 @@ class TaskManager:
                 else:
                     with Session(bind=self.db.get_bind()) as session:
                         await inspect_request(session)
+            except STORAGE_DISCONNECTS:
+                # The next independent session can observe requests on the new primary.
+                await asyncio.sleep(0.5)
             except Exception as exc:
                 logger.error(
                     "Cannot inspect cancellation for task %s: %s",
@@ -1886,8 +1909,7 @@ class TaskManager:
             return normalize_executor_result(hook_result, executor.result_format)
 
         try:
-            current = await self.task_repository.get_task_by_id(str(task.id))
-            if current is not None and current.cancel_requested_at is not None:
+            if await self._cancellation_requested(str(task.id)):
                 cancellation_event.set()
             if cancellation_event.is_set():
                 return {"result": None}
@@ -1947,6 +1969,8 @@ class TaskManager:
 
             return normalize_executor_result(result, executor.result_format)
         except Exception as e:
+            if worker_storage_failure(e):
+                raise
             # Log business errors without stack trace, unexpected errors with stack trace
             log_public_exception(
                 logger,

@@ -7,6 +7,7 @@ to the TaskEvent model for observability and debugging.
 from __future__ import annotations
 
 from logging import Logger
+from socket import gaierror
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -32,6 +33,9 @@ VALID_EVENT_TYPES = frozenset(
 
 def log_coordination_error(target: Logger, message: str, error: BaseException) -> None:
     """Keep database outages concise and avoid recording SQL or bound values."""
+    if isinstance(error, (gaierror, ConnectionError)):
+        target.error("%s: %s (errno %s)", message, type(error).__name__, error.errno)
+        return
     if isinstance(error, SQLAlchemyError):
         cause = getattr(error, "orig", None)
         state = getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
