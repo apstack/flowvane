@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-27
+
+### Added
+
+- Expose governed Run validation, planning and diagnosis, cluster status, and
+  executor capability inspection through APCore modules. Cluster status includes
+  node health, lease counts, recent worker activity, and task event history.
+- Add PostgreSQL coordination tests and a repeatable multi-process failure and
+  load drill. Document primary replacement and cross-node diagnosis.
+
+### Changed
+
+- Isolate execution sessions and plan task dependencies as a DAG. Preserve
+  accepted Run snapshots, required outputs, and durable invocation history.
+- Commit scheduled Run creation and schedule advancement atomically, and fence
+  distributed scheduler writes with the current leader lease.
+- Load built-in extensions dynamically and support read-only package directories.
+
+### Fixed
+
+- Use PostgreSQL time for distributed leases, leader election, heartbeats, and
+  schedule decisions. Prevent stale workers from finalizing tasks after losing
+  ownership and exclude active leases from worker polling.
+- Preserve interrupted invocations for reconciliation when workers fail or a
+  PostgreSQL primary is replaced. Resume cancellation monitoring after transient
+  disconnects and avoid holding a database transaction during external execution.
+- Retain the interrupted worker identity in recovery events and avoid logging SQL
+  parameters or full connection traces during coordination failures.
+- Widen distributed task ID columns to 255 characters. PostgreSQL deployments
+  must apply migrations 008 and 009 before restarting workers. See
+  [storage migration](docs/features/storage-migration.md) for upgrade guidance.
+
 ## [0.28.0] - 2026-12-21
 
 ### Breaking
