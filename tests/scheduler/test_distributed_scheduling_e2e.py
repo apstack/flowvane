@@ -17,6 +17,7 @@ from sqlalchemy.orm import sessionmaker
 
 from flowvane.core.config import get_task_model_class
 from flowvane.core.execution.task_executor import TaskExecutor
+from flowvane.core.storage.factory import is_postgresql_url, normalize_postgresql_url
 from flowvane.core.storage.sqlalchemy.models import TaskOriginType
 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 from flowvane.scheduler.internal import InternalScheduler
@@ -30,7 +31,7 @@ def _test_db_url() -> str | None:
 
 def _is_postgres() -> bool:
     url = _test_db_url()
-    return bool(url and url.startswith("postgres"))
+    return bool(url and is_postgresql_url(url))
 
 
 pytestmark = pytest.mark.skipif(
@@ -53,7 +54,7 @@ def _make_worker(node_id: str, task_executor=None):
 
     url = _test_db_url()
     assert url is not None  # guarded by pytestmark skipif
-    engine = create_engine(url)
+    engine = create_engine(normalize_postgresql_url(url, async_mode=False))
     session_factory = sessionmaker(bind=engine)
 
     config = DistributedConfig(
