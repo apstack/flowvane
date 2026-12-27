@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from flowvane.scheduler.internal import InternalScheduler
 
 from flowvane.core.distributed.config import DistributedConfig, utcnow as _utcnow
+from flowvane.core.distributed.events import log_coordination_error
 from flowvane.core.distributed.idempotency import IdempotencyManager
 from flowvane.core.distributed.leader_election import LeaderElection
 from flowvane.core.distributed.lease_manager import LeaseManager
@@ -65,7 +66,16 @@ def _ensure_sync_engine(bind: "Engine | Connection") -> "Engine":
     from sqlalchemy import create_engine
 
     sync_url = engine.url.set(drivername=_sync_drivername(engine.url.drivername))
-    return create_engine(sync_url)
+    return create_engine(
+        sync_url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args=(
+            {"connect_timeout": 3, "tcp_user_timeout": 5000}
+            if sync_url.get_backend_name() == "postgresql"
+            else {}
+        ),
+    )
 
 
 class DistributedRuntime:
@@ -223,6 +233,8 @@ class DistributedRuntime:
                 self._role = "leader"
                 self._lease_token = token
                 self._lease_expires_at = expires_at
+                self._node_registry.detect_stale_nodes()
+                self._node_registry.detect_dead_nodes()
                 await self._start_leader_scheduler()
                 return
 
@@ -283,6 +295,7 @@ class DistributedRuntime:
             dispatch_only=True,
             session_factory=self._scheduler_factory,
             can_dispatch=lambda: self.is_leader and token == self._lease_token,
+            leader_token=token,
         )
         await scheduler.start()
         self._scheduler = scheduler
@@ -297,8 +310,10 @@ class DistributedRuntime:
         try:
             await scheduler.stop()
             logger.info("Leader node %s stopped dispatch-only scheduler", self._node_id)
-        except Exception:
-            logger.error("Failed to stop dispatch scheduler", exc_info=True)
+        except Exception as exc:
+            log_coordination_error(
+                logger, f"Failed to stop dispatch scheduler on {self._node_id}", exc
+            )
 
     async def _leader_renewal_loop(self) -> None:
         """Renew leadership or periodically campaign for a vacant lease on auto nodes."""
@@ -317,13 +332,22 @@ class DistributedRuntime:
                     if self.is_leader:
                         logger.info("Node %s took over leadership", self._node_id)
                     continue
-                except Exception:
-                    logger.error("Leader election failed for %s", self._node_id, exc_info=True)
+                except Exception as exc:
+                    log_coordination_error(
+                        logger, f"Leader election failed for {self._node_id}", exc
+                    )
                     if self._role != "leader":
                         continue
-            elif self._renew_leadership():
+            elif await self._renew_without_blocking_scheduler():
                 continue
             await self._demote()
+
+    async def _renew_without_blocking_scheduler(self) -> bool:
+        # A scheduler may hold the leadership row until its async commit completes.
+        engine = self._session_factory.kw.get("bind")
+        if engine is not None and engine.dialect.name == "postgresql":
+            return await asyncio.to_thread(self._renew_leadership)
+        return self._renew_leadership()
 
     async def _demote(self) -> None:
         """Invalidate dispatch before stopping the scheduler, even during a database outage."""
@@ -335,8 +359,10 @@ class DistributedRuntime:
             try:
                 self._leader_election.release_leadership(self._node_id, self._lease_token)
                 self._lease_token = None
-            except Exception:
-                logger.error("Leader lease release failed for %s", self._node_id, exc_info=True)
+            except Exception as exc:
+                log_coordination_error(
+                    logger, f"Leader lease release failed for {self._node_id}", exc
+                )
         self._start_worker_runtime()
 
     def _renew_leadership(self) -> bool:
@@ -347,8 +373,8 @@ class DistributedRuntime:
         try:
             if not self._leader_election.renew_leadership(self._node_id, self._lease_token):
                 return False
-        except Exception:
-            logger.error("Leadership renewal failed for %s", self._node_id, exc_info=True)
+        except Exception as exc:
+            log_coordination_error(logger, f"Leadership renewal failed for {self._node_id}", exc)
             return False
         self._lease_expires_at = expires_at
         return self.is_leader
@@ -360,8 +386,8 @@ class DistributedRuntime:
             if self.is_leader:
                 try:
                     self._lease_manager.cleanup_expired_leases()
-                except Exception:
-                    logger.error("Lease cleanup failed", exc_info=True)
+                except Exception as exc:
+                    log_coordination_error(logger, f"Lease cleanup failed on {self._node_id}", exc)
 
     async def _node_health_loop(self) -> None:
         """Keep non-worker nodes alive and limit health checks to the current leader."""
@@ -375,8 +401,8 @@ class DistributedRuntime:
                 if self.is_leader:
                     self._node_registry.detect_stale_nodes()
                     self._node_registry.detect_dead_nodes()
-            except Exception:
-                logger.error("Node health check failed", exc_info=True)
+            except Exception as exc:
+                log_coordination_error(logger, f"Node health check failed on {self._node_id}", exc)
 
     async def _cancel_background_tasks(self) -> None:
         """Cancel all background tasks and wait for completion."""

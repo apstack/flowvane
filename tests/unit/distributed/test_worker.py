@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 import asyncio
 from typing import Any, Awaitable, Callable
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 
@@ -600,8 +600,8 @@ class TestFinalizeLeaseOwnership:
         factory, session = self._factory(0, task)
         worker = _make_worker(session_factory=factory)
         worker._finalize_task("task-1", "tok", "completed")
-        # Lease DELETE matched nothing → do not read/overwrite the (reassigned) task.
-        session.get.assert_not_called()
+        # The root is locked first, but losing the lease prevents any mutation.
+        session.get.assert_called_once_with(ANY, "task-1", with_for_update=True)
         assert task.status == "in_progress"
 
 

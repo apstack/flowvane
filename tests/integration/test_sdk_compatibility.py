@@ -994,6 +994,16 @@ def test_generated_cli_task_commands_preserve_defaults_and_payload_nulls(
     monkeypatch.setattr(AuditLogger, "DEFAULT_PATH", tmp_path / "cli" / "audit.jsonl")
     monkeypatch.setattr("flowvane.app.create_app", lambda **_kwargs: sdk_app)
     command = _build_cli()
+    definition = sdk_app.registry.get_definition("flowvane.task.update")
+    assert definition is not None
+    assert set(definition.input_schema["properties"]["result"]["type"]) == {
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null",
+    }
     runner = CliRunner()
     created = runner.invoke(
         command,

@@ -64,6 +64,7 @@ class TestMigrationDiscovery:
             "006_add_service_execution_contracts",
             "007_add_workflow_runs_usage_events",
             "008_add_submission_requirement",
+            "009_widen_worker_task_ids",
         ], f"Migrations executing out of documented order: {migration_ids}"
 
     def test_add_task_tree_fields_migration_exists(self, migration_manager):

@@ -1,6 +1,7 @@
 """Read-only orchestration diagnostics via the governed APCore executor."""
 
 from typing import Any
+from datetime import datetime, timezone, timedelta
 from collections.abc import Iterator
 
 import pytest
@@ -11,7 +12,14 @@ from sqlalchemy.orm import Session
 
 from flowvane.app import FlowVaneApp, create_app
 from flowvane.bridge.governance import create_governed_executor
-from flowvane.core.storage.sqlalchemy.models import TaskModel, WorkflowRun
+from flowvane.core.storage.sqlalchemy.models import (
+    ClusterLeader,
+    DistributedNode,
+    TaskLease,
+    TaskEvent,
+    TaskModel,
+    WorkflowRun,
+)
 
 
 @pytest.fixture
@@ -129,3 +137,91 @@ async def test_cluster_visibility_and_executor_contract(application: FlowVaneApp
         await executor.call_async(
             "demo.executor.capabilities", {"executor_id": "task.create"}, context=caller("owner")
         )
+
+
+def _seed_cluster(session: Session) -> None:
+    now = datetime.now(timezone.utc)
+    session.add_all(
+        [
+            DistributedNode(node_id="alpha", executor_types=[], status="healthy", heartbeat_at=now),
+            DistributedNode(
+                node_id="beta",
+                executor_types=[],
+                status="healthy",
+                heartbeat_at=now - timedelta(hours=1),
+            ),
+            TaskModel(id="load", name="test"),
+            TaskModel(id="other", name="test"),
+        ]
+    )
+    session.commit()
+    _seed_worker_history(session, now)
+
+
+def _seed_worker_history(session: Session, now: datetime) -> None:
+    session.add_all(
+        [
+            ClusterLeader(
+                node_id="alpha",
+                lease_token="private-leader",
+                expires_at=now + timedelta(seconds=30),
+            ),
+            TaskLease(
+                task_id="load",
+                node_id="alpha",
+                lease_token="private-worker",
+                expires_at=now + timedelta(seconds=10),
+            ),
+            TaskLease(
+                task_id="other",
+                node_id="beta",
+                lease_token="private-expired",
+                expires_at=now - timedelta(seconds=1),
+            ),
+            TaskEvent(
+                task_id="load",
+                event_type="task_started",
+                node_id="alpha",
+                details={"error": "private payload"},
+            ),
+            TaskEvent(task_id="other", event_type="task_started", node_id="beta"),
+            TaskEvent(task_id="other", event_type="task_failed", node_id="beta"),
+            TaskEvent(
+                task_id="other",
+                event_type="task_completed",
+                node_id="alpha",
+                timestamp=now - timedelta(minutes=10),
+            ),
+        ]
+    )
+    session.commit()
+
+
+@pytest.mark.asyncio
+async def test_cluster_snapshot_correlates_workers_without_business_details(
+    application: FlowVaneApp,
+) -> None:
+    session = application.session
+    assert isinstance(session, Session)
+    _seed_cluster(session)
+    executor = create_governed_executor(application.registry, audit_disabled=True)
+    info = await executor.call_async(
+        "demo.cluster.status", {"task_id": "load"}, context=caller("ops", True)
+    )
+    assert info["leader_node_id"] == "alpha"
+    assert info["healthy"] == info["dead"] == 1
+    assert info["active_leases"] == info["expired_leases"] == 1
+    assert info["nodes"][0]["active_leases"] == 1
+    assert info["nodes"][1]["heartbeat_age_seconds"] >= 3600
+    assert info["nodes"][0]["events_last_5m"] == {
+        "started": 1,
+        "completed": 0,
+        "failed": 0,
+        "reconciliation_required": 0,
+    }
+    assert info["nodes"][1]["events_last_5m"]["failed"] == 1
+    assert len(info["events"]) == 1 and info["events"][0]["node_id"] == "alpha"
+    assert "private" not in str(info)
+    assert (await executor.call_async("demo.cluster.status", {}, context=caller("ops", True)))[
+        "events"
+    ] == []

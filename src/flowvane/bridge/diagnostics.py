@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 from typing import Any
 
 from apcore_kit.core import ModuleAnnotations, Registry
@@ -28,10 +28,12 @@ from flowvane.core.storage.sqlalchemy.models import (
     ClusterLeader,
     DistributedNode,
     TaskLease,
+    TaskEvent,
     TaskModel,
     WorkflowRun,
 )
 from flowvane.core.execution.planner import dependency_blockers
+from flowvane.core.distributed.config import DistributedConfig, as_utc
 
 _READ = ModuleAnnotations(readonly=True, idempotent=True, open_world=False)
 _ID = {"type": "string", "minLength": 1, "maxLength": 255}
@@ -196,13 +198,48 @@ class RunDiagnoseModule:
         }
 
 
+_WORKER_OUTCOMES = ("started", "completed", "failed", "reconciliation_required")
+
+
 class ClusterStatusModule:
-    description = "Read aggregate node health and live lease counts. Requires administrator access."
+    """A shared database snapshot available from any authorized service instance."""
+
+    description = (
+        "Inspect leader, heartbeats, leases and five-minute worker event counts. "
+        "Supply task_id for the last 50 worker "
+        "events in reverse order. Requires administrator access."
+    )
     annotations = _READ
     module_id = "flowvane.cluster.status"
-    input_schema = {"type": "object", "properties": {}}
+    input_schema = {"type": "object", "properties": {"task_id": _ID}}
     output_schema = _schema(
-        leader_active=_BOOL, active_leases=_COUNT, healthy=_COUNT, stale=_COUNT, dead=_COUNT
+        observed_at=_ID,
+        leader_active=_BOOL,
+        leader_node_id={"type": ["string", "null"]},
+        active_leases=_COUNT,
+        expired_leases=_COUNT,
+        healthy=_COUNT,
+        stale=_COUNT,
+        dead=_COUNT,
+        nodes={
+            "type": "array",
+            "items": _schema(
+                node_id=_ID,
+                status=_ID,
+                heartbeat_age_seconds=_COUNT,
+                events_last_5m=_schema(**dict.fromkeys(_WORKER_OUTCOMES, _COUNT)),
+                active_leases=_COUNT,
+                expired_leases=_COUNT,
+            ),
+        },
+        events={
+            "type": "array",
+            "items": _schema(
+                node_id={"type": ["string", "null"]},
+                event_type=_ID,
+                timestamp=_ID,
+            ),
+        },
     )
 
     def __init__(self, repository: Any) -> None:
@@ -212,22 +249,88 @@ class ClusterStatusModule:
         authorize_capability(self.module_id, context, inputs=inputs)
         if task_owner(context) is not None and not is_administrator(context):
             raise ModuleError(code="ACL_DENIED", message="Cluster status requires an administrator")
-        now = datetime.now(timezone.utc)
-        nodes = await self._repo.db.execute(
-            select(DistributedNode.status, func.count()).group_by(DistributedNode.status)
-        )
-        counts = dict(nodes.all())
-        leases = await self._repo.db.execute(
-            select(func.count()).select_from(TaskLease).where(TaskLease.expires_at > now)
-        )
-        leader = await self._repo.db.execute(
-            select(ClusterLeader.node_id).where(ClusterLeader.expires_at > now)
-        )
+        task_id = _identifier(inputs, "task_id") if inputs.get("task_id") is not None else None
+        db = self._repo.db
+        now = await self._repo.database_now()
+        leader = (
+            await db.execute(select(ClusterLeader.node_id).where(ClusterLeader.expires_at > now))
+        ).scalar_one_or_none()
+        nodes = await self._node_health(now)
         return {
-            "leader_active": leader.first() is not None,
-            "active_leases": leases.scalar_one(),
-            **{status: counts.get(status, 0) for status in ("healthy", "stale", "dead")},
+            "observed_at": as_utc(now).isoformat(),
+            "leader_active": leader is not None,
+            "leader_node_id": leader,
+            "nodes": nodes,
+            "events": await self._events(task_id) if task_id else [],
+            "active_leases": sum(n["active_leases"] for n in nodes),
+            "expired_leases": sum(n["expired_leases"] for n in nodes),
+            **{
+                status: sum(n["status"] == status for n in nodes)
+                for status in ("healthy", "stale", "dead")
+            },
         }
+
+    async def _node_health(self, now: datetime) -> list[dict[str, Any]]:
+        config = DistributedConfig.from_env()
+        rows = await self._repo.db.execute(
+            select(
+                DistributedNode.node_id,
+                DistributedNode.status,
+                DistributedNode.heartbeat_at,
+                func.count(TaskLease.task_id).filter(TaskLease.expires_at > now),
+                func.count(TaskLease.task_id).filter(TaskLease.expires_at <= now),
+            )
+            .outerjoin(TaskLease, TaskLease.node_id == DistributedNode.node_id)
+            .group_by(DistributedNode.node_id, DistributedNode.status, DistributedNode.heartbeat_at)
+            .order_by(DistributedNode.node_id)
+        )
+        counts = await self._activity(now)
+        nodes = []
+        for node_id, status, heartbeat, active, expired in rows:
+            age = max(0, int((as_utc(now) - as_utc(heartbeat)).total_seconds()))
+            # During election there may be no leader to refresh registry statuses.
+            if age >= config.node_dead_threshold_seconds:
+                status = "dead"
+            elif age >= config.node_stale_threshold_seconds and status == "healthy":
+                status = "stale"
+            nodes.append(
+                {
+                    "node_id": node_id,
+                    "status": status,
+                    "heartbeat_age_seconds": age,
+                    "events_last_5m": {
+                        kind: counts.get((node_id, f"task_{kind}"), 0) for kind in _WORKER_OUTCOMES
+                    },
+                    "active_leases": active,
+                    "expired_leases": expired,
+                }
+            )
+        return nodes
+
+    async def _activity(self, now: datetime) -> dict[tuple[str, str], int]:
+        """Aggregate once per snapshot without reading payloads or multiplying leases."""
+        rows = await self._repo.db.execute(
+            select(TaskEvent.node_id, TaskEvent.event_type, func.count())
+            .where(
+                TaskEvent.node_id.is_not(None),
+                TaskEvent.timestamp > now - timedelta(minutes=5),
+                TaskEvent.timestamp <= now,
+            )
+            .group_by(TaskEvent.node_id, TaskEvent.event_type)
+        )
+        return {(node, event): count for node, event, count in rows}
+
+    async def _events(self, task_id: str) -> list[dict[str, Any]]:
+        rows = await self._repo.db.execute(
+            select(TaskEvent.node_id, TaskEvent.event_type, TaskEvent.timestamp)
+            .where(TaskEvent.task_id == task_id, TaskEvent.timestamp.is_not(None))
+            .order_by(TaskEvent.timestamp.desc(), TaskEvent.event_id.desc())
+            .limit(50)
+        )
+        return [
+            {"node_id": node, "event_type": kind, "timestamp": as_utc(timestamp).isoformat()}
+            for node, kind, timestamp in rows
+        ]
 
 
 class ExecutorCapabilitiesModule:

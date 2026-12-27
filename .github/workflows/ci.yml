@@ -75,4 +75,5 @@ jobs:
       run: |
         uv sync --locked --extra dev --extra all
         uv run --no-sync pytest tests/integration/test_postgres*.py
+        FLOWVANE_SOAK_SECONDS=15 uv run --no-sync pytest -m slow tests/integration/test_postgres_soak.py
         FLOWVANE_TEST_DATABASE_URL="$FLOWVANE_TEST_POSTGRES_URL" uv run --no-sync pytest tests/scheduler/test_distributed_scheduling_e2e.py

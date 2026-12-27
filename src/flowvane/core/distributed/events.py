@@ -6,11 +6,14 @@ to the TaskEvent model for observability and debugging.
 
 from __future__ import annotations
 
+from logging import Logger
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from flowvane.core.storage.sqlalchemy.models import TaskEvent
+from flowvane.core.utils.credentials import log_public_exception
 from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
@@ -25,6 +28,16 @@ VALID_EVENT_TYPES = frozenset(
         "task_reconciliation_required",
     }
 )
+
+
+def log_coordination_error(target: Logger, message: str, error: BaseException) -> None:
+    """Keep database outages concise and avoid recording SQL or bound values."""
+    if isinstance(error, SQLAlchemyError):
+        cause = getattr(error, "orig", None)
+        state = getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+        target.error("%s: %s (SQLSTATE %s)", message, type(error).__name__, state or "unknown")
+        return
+    log_public_exception(target, message, error)
 
 
 def emit_task_event(
@@ -62,10 +75,7 @@ def emit_task_event(
                 task_id,
                 node_id,
             )
-    except Exception:
-        logger.error(
-            "Failed to emit event %s for task %s",
-            event_type,
-            task_id,
-            exc_info=True,
+    except Exception as exc:
+        log_coordination_error(
+            logger, f"Failed to emit event {event_type} for task {task_id} on node {node_id}", exc
         )

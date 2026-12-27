@@ -13,7 +13,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Union
 
+from sqlalchemy import DateTime, func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import ColumnElement
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,6 +70,21 @@ def is_postgresql(session: Union[Session, AsyncSession]) -> bool:
     """Check if the session is bound to a PostgreSQL database."""
     bind = session.get_bind()
     return bind.dialect.name == "postgresql"
+
+
+def lease_clock(session: Session | AsyncSession) -> datetime | ColumnElement[datetime]:
+    """Evaluate PostgreSQL lease fences at statement time, even in long transactions."""
+    if is_postgresql(session):
+        return func.clock_timestamp(type_=DateTime(timezone=True))
+    return utcnow()
+
+
+def database_time(session: Session) -> datetime:
+    """Use a shared clock for cross-node deadlines and heartbeat timestamps."""
+    clock = lease_clock(session)
+    if isinstance(clock, datetime):
+        return clock
+    return session.execute(select(clock)).scalar_one()
 
 
 @dataclass

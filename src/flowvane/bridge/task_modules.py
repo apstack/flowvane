@@ -1021,7 +1021,7 @@ class TaskUpdateModule:
                     "inputs": {"type": "object"},
                     "params": {"type": "object"},
                     "error": {"type": "string"},
-                    "result": {},
+                    "result": {"type": ["string", "number", "boolean", "object", "array", "null"]},
                     "progress": {"type": "number", "minimum": 0, "maximum": 1},
                 },
                 "required": ["task_id"],

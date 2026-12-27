@@ -5,9 +5,10 @@ Manages registration, heartbeat, and health detection of cluster nodes.
 
 from datetime import timedelta
 
+from sqlalchemy import update
 from sqlalchemy.orm import sessionmaker
 
-from flowvane.core.distributed.config import DistributedConfig, utcnow as _utcnow
+from flowvane.core.distributed.config import DistributedConfig, database_time, lease_clock
 from flowvane.core.distributed.types import NodeCapabilities
 from flowvane.core.storage.sqlalchemy.models import DistributedNode
 from flowvane.logger import get_logger
@@ -32,15 +33,12 @@ class NodeRegistry:
         executor_types: list[str],
         capabilities: NodeCapabilities | None = None,
     ) -> DistributedNode:
-        """Register a new node or update an existing one.
-
-        Uses merge() for atomic upsert semantics.
-        """
+        """Register a new node or refresh its capabilities on restart."""
         if not node_id:
             raise ValueError("node_id must not be empty")
 
         with self._session_factory() as session:
-            now = _utcnow()
+            now = database_time(session)
             node = DistributedNode(
                 node_id=node_id,
                 executor_types=executor_types,
@@ -49,6 +47,8 @@ class NodeRegistry:
                 heartbeat_at=now,
             )
             merged = session.merge(node)
+            session.flush()
+            session.expunge(merged)
             session.commit()
             logger.info("Registered/updated node: %s", node_id)
             return merged
@@ -72,11 +72,13 @@ class NodeRegistry:
             raise ValueError("node_id must not be empty")
 
         with self._session_factory() as session:
-            node = session.get(DistributedNode, node_id)
-            if node is None:
+            changed = session.execute(
+                update(DistributedNode)
+                .where(DistributedNode.node_id == node_id)
+                .values(heartbeat_at=lease_clock(session), status="healthy")
+            )
+            if not changed.rowcount:
                 raise NodeNotFoundError(f"Node '{node_id}' not found")
-            node.heartbeat_at = _utcnow()
-            node.status = "healthy"
             session.commit()
             logger.info("Heartbeat received from node: %s", node_id)
 
@@ -87,7 +89,7 @@ class NodeRegistry:
         but not yet past node_dead_threshold_seconds.
         """
         with self._session_factory() as session:
-            now = _utcnow()
+            now = database_time(session)
             stale_cutoff = now - timedelta(seconds=self._config.node_stale_threshold_seconds)
             dead_cutoff = now - timedelta(seconds=self._config.node_dead_threshold_seconds)
 
@@ -96,8 +98,9 @@ class NodeRegistry:
                 .filter(
                     DistributedNode.heartbeat_at <= stale_cutoff,
                     DistributedNode.heartbeat_at > dead_cutoff,
-                    DistributedNode.status != "dead",
+                    DistributedNode.status == "healthy",
                 )
+                .with_for_update(skip_locked=True)
                 .all()
             )
 
@@ -105,10 +108,9 @@ class NodeRegistry:
                 node.status = "stale"
                 logger.info("Node marked stale: %s", node.node_id)
 
-            session.commit()
-            # Detach while attributes are loaded so callers can read the returned
-            # nodes after the session closes (no DetachedInstanceError).
+            session.flush()
             session.expunge_all()
+            session.commit()
             return stale_nodes
 
     def detect_dead_nodes(self) -> list[DistributedNode]:
@@ -117,7 +119,7 @@ class NodeRegistry:
         A node is dead if its heartbeat is older than node_dead_threshold_seconds.
         """
         with self._session_factory() as session:
-            now = _utcnow()
+            now = database_time(session)
             dead_cutoff = now - timedelta(seconds=self._config.node_dead_threshold_seconds)
 
             dead_nodes = (
@@ -126,6 +128,7 @@ class NodeRegistry:
                     DistributedNode.heartbeat_at <= dead_cutoff,
                     DistributedNode.status != "dead",
                 )
+                .with_for_update(skip_locked=True)
                 .all()
             )
 
@@ -133,8 +136,9 @@ class NodeRegistry:
                 node.status = "dead"
                 logger.info("Node marked dead: %s", node.node_id)
 
-            session.commit()
+            session.flush()
             session.expunge_all()
+            session.commit()
             return dead_nodes
 
     def get_healthy_nodes(

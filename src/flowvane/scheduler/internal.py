@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
     from sqlalchemy.orm import Session
+    from sqlalchemy_session_proxy import SqlalchemySessionProxy
 
     from flowvane.core.storage.sqlalchemy.models import TaskModel
 
@@ -52,6 +53,24 @@ def scheduled_dispatch_key(definition: Any) -> Optional[str]:
     return f"sched-{digest}"
 
 
+async def _holds_leader_lease(db: SqlalchemySessionProxy, token: str) -> bool:
+    """Fence the last write with the elected generation until commit."""
+    from sqlalchemy import select
+    from flowvane.core.distributed.config import lease_clock
+    from flowvane.core.storage.sqlalchemy.models import ClusterLeader
+
+    leader = await db.execute(
+        select(ClusterLeader.node_id)
+        .where(
+            ClusterLeader.leader_id == "singleton",
+            ClusterLeader.lease_token == token,
+            ClusterLeader.expires_at > lease_clock(db.session),
+        )
+        .with_for_update(read=True)
+    )
+    return leader.first() is not None
+
+
 async def dispatch_scheduled_run(
     session: Session | AsyncSession,
     task_id: str,
@@ -59,6 +78,7 @@ async def dispatch_scheduled_run(
     *,
     expected_key: str | None = None,
     can_dispatch: Callable[[], bool] | None = None,
+    leader_token: str | None = None,
 ) -> str | None:
     """Commit one run and its schedule together. Ignore stale polls and duplicate pushes."""
     from flowvane.core.execution.task_creator import TaskCreator
@@ -75,8 +95,7 @@ async def dispatch_scheduled_run(
             await repo.db.rollback()
             return None
 
-        # Legacy schedulers could commit a run before advancing its definition.
-        # Only a confirmed occurrence can advance a slot without creating a run.
+        # A legacy scheduler may have committed this occurrence without advancing its slot.
         duplicate = key is not None and await repo.scheduled_occurrence_exists(key)
         run_id = None
         if not duplicate:
@@ -91,6 +110,9 @@ async def dispatch_scheduled_run(
         advanced = await repo.complete_scheduled_run(task_id, count_run=not duplicate, commit=False)
         if advanced is None:
             raise RuntimeError("Could not advance schedule")
+        if leader_token is not None and not await _holds_leader_lease(repo.db, leader_token):
+            await repo.db.rollback()
+            return None
         if can_dispatch is not None and not can_dispatch():
             await repo.db.rollback()
             return None
@@ -158,10 +180,12 @@ class InternalScheduler(BaseScheduler):
         dispatch_only: bool = False,
         session_factory: Any = None,
         can_dispatch: Callable[[], bool] | None = None,
+        leader_token: str | None = None,
     ):
         super().__init__(config)
         self._session_factory = session_factory
         self._can_dispatch = can_dispatch
+        self._leader_token = leader_token
         # Dispatch-only (distributed) mode: each fire instantiates a pending run
         # instance and advances the definition's schedule, but does NOT execute
         # the run in-process — distributed workers lease and execute it. Used by
@@ -451,7 +475,6 @@ class InternalScheduler(BaseScheduler):
                 task_repository = TaskRepository(db_session)
 
                 tasks = await task_repository.get_due_scheduled_tasks(
-                    before=datetime.now(timezone.utc),
                     user_id=self.config.user_id,
                     limit=self.config.max_concurrent_tasks * 2,  # Fetch more than we can execute
                 )
@@ -497,7 +520,11 @@ class InternalScheduler(BaseScheduler):
         try:
             async with self._session_context() as session:
                 run_id = await dispatch_scheduled_run(
-                    session, task_id, due_slot, can_dispatch=self._can_dispatch
+                    session,
+                    task_id,
+                    due_slot,
+                    can_dispatch=self._can_dispatch,
+                    leader_token=self._leader_token,
                 )
             if run_id is None:
                 logger.debug("Schedule %s is stale or already dispatched", task_id)

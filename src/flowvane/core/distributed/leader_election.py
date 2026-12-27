@@ -7,7 +7,7 @@ Only one node can hold leadership at a time, with lease-based expiration.
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import text
+from sqlalchemy import text, update, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -15,6 +15,8 @@ from flowvane.core.distributed.config import (
     DistributedConfig,
     as_utc,
     is_postgresql,
+    database_time,
+    lease_clock,
     utcnow as _utcnow,
 )
 from flowvane.core.storage.sqlalchemy.models import ClusterLeader
@@ -48,32 +50,21 @@ class LeaderElection:
 
     def _try_acquire_postgresql(self, session: Session, node_id: str) -> tuple[bool, str | None]:
         """Atomic leader acquisition using PostgreSQL INSERT ON CONFLICT."""
-        now = _utcnow()
-        lease_token = uuid.uuid4().hex[:32]
-        expires_at = now + timedelta(seconds=self._config.leader_lease_seconds)
-
-        # Delete expired rows first
-        session.execute(
-            text(
-                "DELETE FROM apflow_cluster_leader " "WHERE leader_id = :lid AND expires_at <= :now"
-            ),
-            {"lid": SINGLETON_LEADER_ID, "now": now},
-        )
-
-        # Atomic insert; DO NOTHING if a live row exists
+        lease_token = uuid.uuid4().hex
         result = session.execute(
             text(
-                "INSERT INTO apflow_cluster_leader "
-                "(leader_id, node_id, lease_token, expires_at) "
-                "VALUES (:lid, :nid, :tok, :exp) "
-                "ON CONFLICT (leader_id) DO NOTHING "
-                "RETURNING node_id"
+                "INSERT INTO apflow_cluster_leader (leader_id, node_id, lease_token, expires_at) "
+                "VALUES (:lid, :nid, :tok, clock_timestamp() + :ttl) "
+                "ON CONFLICT (leader_id) DO UPDATE SET "
+                "node_id = EXCLUDED.node_id, lease_token = EXCLUDED.lease_token, "
+                "acquired_at = clock_timestamp(), expires_at = clock_timestamp() + :ttl "
+                "WHERE apflow_cluster_leader.expires_at <= clock_timestamp() RETURNING node_id"
             ),
             {
                 "lid": SINGLETON_LEADER_ID,
                 "nid": node_id,
                 "tok": lease_token,
-                "exp": expires_at,
+                "ttl": timedelta(seconds=self._config.leader_lease_seconds),
             },
         )
         row = result.fetchone()
@@ -137,22 +128,16 @@ class LeaderElection:
             raise ValueError("node_id and lease_token must not be empty")
 
         with self._session_factory() as session:
-            now = _utcnow()
-            new_expires = now + timedelta(seconds=self._config.leader_lease_seconds)
+            now = lease_clock(session)
             result = session.execute(
-                text(
-                    "UPDATE apflow_cluster_leader "
-                    "SET expires_at = :exp "
-                    "WHERE leader_id = :lid AND node_id = :nid "
-                    "AND lease_token = :tok AND expires_at > :now"
-                ),
-                {
-                    "exp": new_expires,
-                    "lid": SINGLETON_LEADER_ID,
-                    "nid": node_id,
-                    "tok": lease_token,
-                    "now": now,
-                },
+                update(ClusterLeader)
+                .where(
+                    ClusterLeader.leader_id == SINGLETON_LEADER_ID,
+                    ClusterLeader.node_id == node_id,
+                    ClusterLeader.lease_token == lease_token,
+                    ClusterLeader.expires_at > now,
+                )
+                .values(expires_at=now + timedelta(seconds=self._config.leader_lease_seconds))
             )
             session.commit()
 
@@ -199,13 +184,11 @@ class LeaderElection:
         Returns True if a stale leader was removed, False otherwise.
         """
         with self._session_factory() as session:
-            now = _utcnow()
             result = session.execute(
-                text(
-                    "DELETE FROM apflow_cluster_leader "
-                    "WHERE leader_id = :lid AND expires_at <= :now"
-                ),
-                {"lid": SINGLETON_LEADER_ID, "now": now},
+                delete(ClusterLeader).where(
+                    ClusterLeader.leader_id == SINGLETON_LEADER_ID,
+                    ClusterLeader.expires_at <= lease_clock(session),
+                )
             )
             session.commit()
 
@@ -221,7 +204,7 @@ class LeaderElection:
             if leader is None:
                 return None
 
-            now = _utcnow()
+            now = database_time(session) if is_postgresql(session) else _utcnow()
             # <= treats exact expiry as expired, consistent with cleanup_stale_leader for safety
             if as_utc(leader.expires_at) <= now:  # type: ignore[operator]  — Column datetime comparison
                 return None

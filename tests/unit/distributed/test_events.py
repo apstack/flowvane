@@ -63,3 +63,16 @@ class TestEmitTaskEvent:
 
         # Should not raise
         emit_task_event(broken_factory, "task-1", "task_started", "worker-1")
+
+
+def test_database_event_failure_logs_context_without_bound_parameters(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from unittest.mock import MagicMock
+    from sqlalchemy.exc import OperationalError
+
+    error = OperationalError("statement", {"value": "private-value"}, OSError("network down"))
+    emit_task_event(MagicMock(side_effect=error), "task-1", "task_started", "worker-1")
+    assert "task-1" in caplog.text and "worker-1" in caplog.text
+    assert "OperationalError" in caplog.text
+    assert "private-value" not in caplog.text and "Traceback" not in caplog.text

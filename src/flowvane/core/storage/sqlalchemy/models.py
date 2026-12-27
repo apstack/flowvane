@@ -707,7 +707,7 @@ class TaskLease(Base):
     __tablename__ = "apflow_task_leases"
 
     task_id: Mapped[str] = mapped_column(
-        String(100), ForeignKey(f"{TASK_TABLE_NAME}.id"), primary_key=True, nullable=False
+        String(255), ForeignKey(f"{TASK_TABLE_NAME}.id"), primary_key=True, nullable=False
     )
     node_id: Mapped[str] = mapped_column(
         String(100),
@@ -732,7 +732,7 @@ class ExecutionIdempotency(Base):
 
     __tablename__ = "apflow_execution_idempotency"
 
-    task_id: Mapped[str] = mapped_column(String(100), primary_key=True, nullable=False)
+    task_id: Mapped[str] = mapped_column(String(255), primary_key=True, nullable=False)
     attempt_id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
     idempotency_key: Mapped[str] = mapped_column(
         String(255), unique=True, index=True, nullable=False
@@ -773,29 +773,10 @@ class ClusterLeader(Base):
 
 
 class TaskEvent(Base):
-    """Distributed-worker audit log — NOT a general task/run history table.
+    """Best-effort worker lifecycle events for administrator diagnostics.
 
-    Scope and intent (read before reusing this table):
-    - Purpose: append-only audit trail of the DISTRIBUTED execution lifecycle
-      (which node assigned / started / completed / failed / reassigned a task).
-      Introduced by migration ``003_add_distributed_support`` purely for
-      observability and debugging of multi-node task processing.
-    - Writers: ONLY ``core/distributed/`` — ``worker.py`` (task_assigned,
-      task_started, task_completed, task_failed) and ``lease_manager.py``
-      (task_reassigned). Written exclusively via ``emit_task_event()``, whose
-      ``VALID_EVENT_TYPES`` whitelist is closed and raises on unknown types.
-    - Readers: NONE in production code. Nothing branches on these rows and no
-      API/CLI/module surfaces them; only tests query the table to assert a row
-      was written. This is a write-only sink.
-    - The in-process scheduler and in-process TaskManager execution paths do
-      NOT write here — a task run outside the distributed worker produces no
-      TaskEvent rows.
-
-    Do NOT overload this table for per-run history (e.g. scheduler run logs,
-    per-fire token usage, result snapshots). ``node_id`` is distributed-specific
-    and meaningless for in-process runs, and there is no read side to build on.
-    Schedule/execution history belongs in a dedicated ``task_run_history`` table
-    with its own schema (run_number, status, token_usage, duration, timestamp).
+    Cluster status exposes only timestamps, event types and node IDs.
+    WorkflowRun and ExecutionAttempt remain authoritative for recovery.
     """
 
     __tablename__ = "apflow_task_events"
@@ -804,13 +785,12 @@ class TaskEvent(Base):
         String(100), primary_key=True, default=lambda: str(uuid.uuid4()), nullable=False
     )
     task_id: Mapped[str] = mapped_column(
-        String(100),
+        String(255),
         ForeignKey(f"{TASK_TABLE_NAME}.id"),
         index=True,
         nullable=False,
     )
-    # Closed whitelist enforced by emit_task_event's VALID_EVENT_TYPES:
-    # task_assigned, task_started, task_completed, task_failed, task_reassigned.
+    # emit_task_event validates the event type against VALID_EVENT_TYPES.
     event_type: Mapped[str] = mapped_column(String(50), nullable=False)
     node_id: Mapped[str | None] = mapped_column(
         String(100), nullable=True

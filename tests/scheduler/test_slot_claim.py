@@ -155,3 +155,35 @@ async def test_concurrent_dispatch_commits_one_clone_per_slot(tmp_path: Path) ->
             assert stored and stored.run_count == 1 and not stored.schedule_enabled
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_replaced_leader_cannot_commit_with_stale_local_lease(
+    use_test_db_session: Session,
+) -> None:
+    from flowvane.core.storage.sqlalchemy.models import ClusterLeader, DistributedNode
+
+    repo = TaskRepository(use_test_db_session)
+    definition = await _due_definition(repo)
+    now = datetime.now(timezone.utc)
+    use_test_db_session.add(
+        DistributedNode(node_id="next", executor_types=[], status="healthy", heartbeat_at=now)
+    )
+    use_test_db_session.commit()
+    use_test_db_session.add(
+        ClusterLeader(node_id="next", lease_token="new", expires_at=now + timedelta(seconds=30))
+    )
+    use_test_db_session.commit()
+    identifier, slot = definition.id, definition.next_run_at
+    assert (
+        await dispatch_scheduled_run(
+            use_test_db_session,
+            identifier,
+            slot,
+            leader_token="previous",
+            can_dispatch=lambda: True,
+        )
+        is None
+    )
+    assert not await repo.list_scheduled_runs(identifier)
+    assert await dispatch_scheduled_run(use_test_db_session, identifier, slot, leader_token="new")

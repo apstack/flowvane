@@ -9,11 +9,11 @@ from __future__ import annotations
 import asyncio
 from typing import Any, cast
 
-from sqlalchemy import text, exists, select, or_
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import delete, exists, select, or_
+from sqlalchemy.orm import Query, Session, sessionmaker
 
-from flowvane.core.distributed.config import DistributedConfig, is_postgresql, utcnow
-from flowvane.core.distributed.events import emit_task_event
+from flowvane.core.distributed.config import DistributedConfig, is_postgresql, utcnow, lease_clock
+from flowvane.core.distributed.events import emit_task_event, log_coordination_error
 from flowvane.core.distributed.idempotency import IdempotencyManager
 from flowvane.core.distributed.lease_manager import LeaseManager
 from flowvane.core.distributed.node_registry import NodeRegistry
@@ -22,14 +22,56 @@ from flowvane.core.distributed.types import TaskExecutorFn
 from flowvane.core.storage.sqlalchemy.models import (
     DistributedNode,
     TaskModel,
+    TaskLease,
     TaskDispatch,
     WorkflowRun,
 )
 from flowvane.core.types import TaskStatus
 from flowvane.logger import get_logger
-from flowvane.core.utils.credentials import log_public_exception, redact_public_data
+from flowvane.core.utils.credentials import redact_public_data
 
 logger = get_logger(__name__)
+
+
+def _runnable_roots(session: Session) -> Query[TaskModel]:
+    """Exclude active leases, scheduled definitions and ineligible run states."""
+    return session.query(TaskModel).filter(
+        or_(
+            TaskModel.status == "pending",
+            (TaskModel.status == "completed")
+            & (TaskModel.origin_type == "link")
+            & TaskModel.result_snapshot_hash.isnot(None)
+            & exists(
+                select(WorkflowRun.id).where(
+                    WorkflowRun.root_task_id == TaskModel.id,
+                    WorkflowRun.status == "accepted",
+                )
+            ),
+        ),
+        TaskModel.schedule_enabled.isnot(True),
+        TaskModel.schedule_type.is_(None),
+        TaskModel.requires_submission.is_not(True),
+        TaskModel.parent_id.is_(None),
+        ~exists(
+            select(TaskLease.task_id).where(
+                TaskLease.task_id == TaskModel.id,
+                TaskLease.expires_at > lease_clock(session),
+            )
+        ),
+        TaskModel.cancel_requested_at.is_(None),
+        or_(
+            TaskModel.origin_type.is_(None),
+            TaskModel.origin_type.notin_(["archive", "link"]),
+            (TaskModel.origin_type == "link") & TaskModel.result_snapshot_hash.isnot(None),
+        ),
+        ~exists(select(TaskDispatch.task_id).where(TaskDispatch.task_id == TaskModel.id)),
+        ~exists(
+            select(WorkflowRun.id).where(
+                WorkflowRun.root_task_id == TaskModel.id,
+                WorkflowRun.status != "accepted",
+            )
+        ),
+    )
 
 
 class WorkerRuntime:
@@ -133,8 +175,10 @@ class WorkerRuntime:
                     exec_task = asyncio.create_task(self._execute_task(task), name=task_id)
                     exec_task.add_done_callback(self._observe_task_failure)
                     self._running_tasks[task_id] = exec_task
-            except Exception:
-                logger.error("Error in poll loop for worker %s", self._node_id, exc_info=True)
+            except Exception as exc:
+                log_coordination_error(
+                    logger, f"Error in poll loop for worker {self._node_id}", exc
+                )
 
             try:
                 await asyncio.wait_for(
@@ -150,7 +194,7 @@ class WorkerRuntime:
             return
         error = task.exception()
         if error is not None:
-            log_public_exception(
+            log_coordination_error(
                 logger,
                 f"Worker {self._node_id} task {task.get_name()} lifecycle failed",
                 error,
@@ -161,8 +205,8 @@ class WorkerRuntime:
         while not self._shutdown_event.is_set():
             try:
                 self._node_registry.heartbeat(self._node_id)
-            except Exception:
-                logger.error("Heartbeat failed for worker %s", self._node_id, exc_info=True)
+            except Exception as exc:
+                log_coordination_error(logger, f"Heartbeat failed for worker {self._node_id}", exc)
 
             try:
                 await asyncio.wait_for(
@@ -187,37 +231,7 @@ class WorkerRuntime:
         if available <= 0:
             return []
         with self._session_factory() as session:
-            query = session.query(TaskModel).filter(
-                or_(
-                    TaskModel.status == "pending",
-                    (TaskModel.status == "completed")
-                    & (TaskModel.origin_type == "link")
-                    & TaskModel.result_snapshot_hash.isnot(None)
-                    & exists(
-                        select(WorkflowRun.id).where(
-                            WorkflowRun.root_task_id == TaskModel.id,
-                            WorkflowRun.status == "accepted",
-                        )
-                    ),
-                ),
-                TaskModel.schedule_enabled.isnot(True),
-                TaskModel.schedule_type.is_(None),
-                TaskModel.requires_submission.is_not(True),
-                TaskModel.parent_id.is_(None),
-                TaskModel.cancel_requested_at.is_(None),
-                or_(
-                    TaskModel.origin_type.is_(None),
-                    TaskModel.origin_type.notin_(["archive", "link"]),
-                    (TaskModel.origin_type == "link") & TaskModel.result_snapshot_hash.isnot(None),
-                ),
-                ~exists(select(TaskDispatch.task_id).where(TaskDispatch.task_id == TaskModel.id)),
-                ~exists(
-                    select(WorkflowRun.id).where(
-                        WorkflowRun.root_task_id == TaskModel.id,
-                        WorkflowRun.status != "accepted",
-                    )
-                ),
-            )
+            query = _runnable_roots(session)
             if is_postgresql(session):
                 query = query.with_for_update(skip_locked=True)
             tasks = []
@@ -363,8 +377,10 @@ class WorkerRuntime:
             await asyncio.sleep(interval)
             try:
                 success = self._lease_manager.renew_lease(lease_token)
-            except Exception:
-                logger.error("Could not confirm lease for %s", task_id, exc_info=True)
+            except Exception as exc:
+                log_coordination_error(
+                    logger, f"Could not confirm lease for {task_id} on {self._node_id}", exc
+                )
                 success = False
             if not success:
                 logger.error(
@@ -384,13 +400,15 @@ class WorkerRuntime:
         another node, this node must not clobber the new owner's status.
         """
         with self._session_factory() as session:
+            # Admission and recovery lock the root first. Check expiry after that wait.
+            task = session.get(TaskModel, task_id, with_for_update=True)
             deleted = session.execute(
-                text(
-                    "DELETE FROM apflow_task_leases "
-                    "WHERE task_id = :tid AND lease_token = :tok AND expires_at > :now "
-                    "AND NOT EXISTS (SELECT 1 FROM apflow_task_dispatch WHERE task_id = :tid)"
-                ),
-                {"tid": task_id, "tok": lease_token, "now": utcnow()},
+                delete(TaskLease).where(
+                    TaskLease.task_id == task_id,
+                    TaskLease.lease_token == lease_token,
+                    TaskLease.expires_at > lease_clock(session),
+                    ~exists(select(TaskDispatch.task_id).where(TaskDispatch.task_id == task_id)),
+                )
             )
             if deleted.rowcount == 0:
                 # Lease no longer held (expired / reassigned) — skip the status write.
@@ -401,7 +419,6 @@ class WorkerRuntime:
                 )
                 return False
 
-            task = session.get(TaskModel, task_id)
             if task is not None and not TaskStatus.is_terminal(task.status):
                 task.status = "cancelled" if task.cancel_requested_at is not None else new_status
             session.commit()

@@ -323,6 +323,79 @@ side effects still require idempotent consumers.
 
 ---
 
+## Cross-node diagnosis and failure drills
+
+PostgreSQL provides the time for worker leases, leader election and node
+heartbeats. Polling, slot admission and schedule advancement also use the
+database clock. A distributed scheduler checks its current leader token in the
+same transaction as the schedule update and holds a shared lock through commit.
+Run matching versions on all nodes. Keep clocks synchronized for schedule
+expressions and application timestamps.
+
+Use a trusted local CLI configured for the shared database, or call
+`flowvane.cluster.status` as an administrator through an authenticated service.
+
+```bash
+flowvane cluster status
+flowvane cluster status --task-id RUN_ROOT_ID
+flowvane run diagnose --run-id RUN_ROOT_ID
+```
+
+Compare `leader_node_id`, each node's `heartbeat_age_seconds` and
+`active_leases` / `expired_leases` across samples. A missing leader during
+lease expiry is expected until the next successful election. Use identical
+`FLOWVANE_NODE_STALE_THRESHOLD` and `FLOWVANE_NODE_DEAD_THRESHOLD` on workers
+and monitoring clients. The observer also ages recorded health during an election.
+Each registered node includes `events_last_5m` counts for started, completed,
+failed and reconciliation events across all worker jobs. A task filter adds
+up to 50 recent events for that task, newest first. Only the
+timestamp, event type and node ID are exposed. Recovery events name the
+interrupted owner. Events are best effort. Verify the Run and invocation records
+before retrying any work with unknown delivery.
+
+### Reproducible PostgreSQL drill
+
+Install the dev and postgres extras and set `FLOWVANE_TEST_POSTGRES_URL` to a
+dedicated test server whose test role can create databases. The fixture creates
+and drops a unique database. Use the following command for a ten-minute load
+phase at six synthetic tasks per second.
+
+```bash
+FLOWVANE_SOAK_SECONDS=600 FLOWVANE_SOAK_RATE=6 uv run --no-sync pytest -m slow --log-cli-level=INFO tests/integration/test_postgres_soak.py
+```
+
+The drill starts four local worker processes. It kills a worker during an
+invocation, verifies reconciliation, kills the leader and checks that one
+due schedule produces exactly one run. The load phase checks attempt counts,
+unique task IDs and lease drainage. Each minute the test reports cumulative
+completion events, participating workers and the 95th percentile of elapsed
+time from task creation to completion in seconds. CI runs a shorter load phase.
+
+For an isolated multi-host drill, use the same disposable database and a
+unique `FLOWVANE_NODE_ID` for each test worker. Start each with
+`flowvane worker --db "$DRILL_DATABASE" --scheduler`. Disconnect only the
+test leader from the database, observe takeover from a separate node and
+restore connectivity. Confirm that the old leader rejoins without taking over
+a live lease, that a due slot produced only one clone and that no unknown
+invocation was replayed. Stop test processes before database cleanup.
+
+A network partition can leave half-open connections on the PostgreSQL server
+after client processes exit. For short local drills, set the following defaults
+on the disposable database before starting the test workers. The values below
+use seconds for idle time and probe interval. Use settings appropriate to your
+network for production. Client connection timeouts alone cannot release these
+server sessions.
+
+```sql
+ALTER DATABASE drill_database SET tcp_keepalives_idle = 5;
+ALTER DATABASE drill_database SET tcp_keepalives_interval = 1;
+ALTER DATABASE drill_database SET tcp_keepalives_count = 3;
+```
+
+Check `pg_stat_activity` for remaining test connections before dropping the
+disposable database. A database session and an orchestration lease have separate
+lifetimes.
+
 ## Integration with REST / Unified Server
 
 The built-in scheduler can be embedded in the REST or unified server process so it

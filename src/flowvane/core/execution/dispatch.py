@@ -15,6 +15,7 @@ from sqlalchemy import select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy_session_proxy import SqlalchemySessionProxy
 
+from flowvane.core.distributed.config import lease_clock
 from flowvane.core.execution.context import execution_context
 from flowvane.core.storage.session import session_scope
 from flowvane.core.storage.sqlalchemy.models import (
@@ -60,7 +61,7 @@ async def _validate_submission_root(database: Any, session: Any, task_id: str) -
         await database.execute(
             select(TaskLease.task_id).where(
                 TaskLease.task_id == task_id,
-                TaskLease.expires_at > datetime.now(timezone.utc),
+                TaskLease.expires_at > lease_clock(session),
             )
         )
     ).first()

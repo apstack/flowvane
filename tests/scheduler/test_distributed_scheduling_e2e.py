@@ -167,11 +167,13 @@ class TestDistributedSchedulingEndToEnd:
 
         worker_b, engine_b = _make_worker("e2e-node-b", task_executor=recording_executor)
         try:
+            # B may already hold a stale poll result by the time A claims the job.
+            run_task = next(t for t in worker_b._find_executable_tasks() if t.id == run_id)
             lease_a = worker_a._lease_manager.acquire_lease(run_id, "e2e-node-a")
             assert lease_a is not None
 
-            # Node B sees the run as executable but cannot lease it → skips execution.
-            run_task = next(t for t in worker_b._find_executable_tasks() if t.id == run_id)
+            # Fresh polls skip it. Even the previous result must fail the lease check.
+            assert run_id not in {t.id for t in worker_b._find_executable_tasks()}
             await worker_b._execute_task(run_task)
 
             assert b_executed == []  # B never executed the already-leased run

@@ -86,7 +86,7 @@ Contains 6 scheduling modules:
 | `run.validate` | Root `task_id`, optional `required_output_ids` | Structural and dependency validation, task count, or an input error |
 | `run.plan` | Same as `run.validate` | Validation plus ordered batches of task IDs |
 | `run.diagnose` | `run_id` | Failure codes and whether receipt reconciliation is needed |
-| `cluster.status` | Empty object | Leader, lease and node counts for administrators or trusted local use |
+| `cluster.status` | Optional `task_id` | Leader ID, node health, heartbeat age, active and expired leases, and recent worker events for administrators or trusted local use |
 | `executor.capabilities` | `executor_id` | Result format, schema fallback, declared idempotence and implemented hooks |
 
 Plans are snapshots of the saved graph. They do not submit work, reserve budgets,

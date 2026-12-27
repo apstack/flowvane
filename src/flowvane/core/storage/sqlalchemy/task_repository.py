@@ -32,7 +32,7 @@ from flowvane.core.storage.sqlalchemy.invariants import (
     reject_task_topology_updates,
 )
 from flowvane.core.storage.sqlalchemy.models import TaskModel, TaskOriginType, TaskModelType
-from flowvane.core.distributed.config import as_utc, is_postgresql
+from flowvane.core.distributed.config import as_utc, is_postgresql, lease_clock
 from flowvane.core.execution.errors import ValidationError
 from flowvane.core.types import TaskStatus
 from flowvane.core.utils.credentials import redact_error_info, redact_public_data
@@ -469,7 +469,7 @@ class TaskRepository(Generic[TaskModelType]):
                     select(TaskLease.task_id).where(
                         TaskLease.task_id == data.get("worker_root_id"),
                         TaskLease.lease_token == data["worker_token"],
-                        TaskLease.expires_at > datetime.now(timezone.utc),
+                        TaskLease.expires_at > lease_clock(self.db.session),
                     )
                 )
             )
@@ -503,7 +503,7 @@ class TaskRepository(Generic[TaskModelType]):
             ~exists(
                 select(TaskLease.task_id).where(
                     TaskLease.task_id == root.id,
-                    TaskLease.expires_at > datetime.now(timezone.utc),
+                    TaskLease.expires_at > lease_clock(self.db.session),
                 )
             ),
         )
@@ -1210,7 +1210,14 @@ class TaskRepository(Generic[TaskModelType]):
 
     # ========== Scheduling Methods (for external schedulers) ==========
 
-    def _due_at(self, before: datetime) -> ColumnElement[bool]:
+    async def database_now(self) -> datetime:
+        """Read one timestamp shared by PostgreSQL schedulers and observers."""
+        clock = lease_clock(self.db.session)
+        if isinstance(clock, ColumnElement):
+            return as_utc((await self.db.execute(select(clock))).scalar_one())
+        return clock
+
+    def _due_at(self, before: datetime | ColumnElement[datetime]) -> ColumnElement[bool]:
         model = self.task_model_class
         return and_(
             model.schedule_enabled.is_(True),
@@ -1228,7 +1235,7 @@ class TaskRepository(Generic[TaskModelType]):
         claim = update(model).where(model.id == task_id).values(updated_at=model.updated_at)
         if due_slot is not None:
             claim = claim.where(
-                model.next_run_at == due_slot, self._due_at(datetime.now(timezone.utc))
+                model.next_run_at == due_slot, self._due_at(lease_clock(self.db.session))
             )
         result = await self.db.execute(claim.execution_options(synchronize_session=False))
         if not cast(CursorResult[Any], result).rowcount:
@@ -1269,11 +1276,9 @@ class TaskRepository(Generic[TaskModelType]):
             List of TaskModel instances that are due for execution,
             ordered by next_run_at ascending (earliest first)
         """
-        from datetime import timezone as tz
-
         try:
             if before is None:
-                before = datetime.now(tz.utc)
+                before = await self.database_now()
 
             stmt = select(self.task_model_class).where(self._due_at(before))
 
@@ -1439,7 +1444,7 @@ class TaskRepository(Generic[TaskModelType]):
                 if error is not None:
                     task.error = error
 
-            self._advance_schedule(task, count_run, calculate_next_run)
+            self._advance_schedule(task, count_run, calculate_next_run, await self.database_now())
             if not commit:
                 await self.db.flush()
                 return task
@@ -1455,8 +1460,9 @@ class TaskRepository(Generic[TaskModelType]):
             return None
 
     @staticmethod
-    def _advance_schedule(task: TaskModelType, count_run: bool, calculate_next_run: bool) -> None:
-        now = datetime.now(timezone.utc)
+    def _advance_schedule(
+        task: TaskModelType, count_run: bool, calculate_next_run: bool, now: datetime
+    ) -> None:
         task.last_run_at = now
         if count_run:
             task.run_count = (task.run_count or 0) + 1
@@ -1502,10 +1508,8 @@ class TaskRepository(Generic[TaskModelType]):
                 logger.warning(f"Task {task_id} missing schedule_type or schedule_expression")
                 return task
 
-            from datetime import timezone as tz
-
             if from_time is None:
-                from_time = datetime.now(tz.utc)
+                from_time = await self.database_now()
             else:
                 from_time = as_utc(from_time)
 

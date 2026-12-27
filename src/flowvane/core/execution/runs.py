@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from sqlalchemy_session_proxy import SqlalchemySessionProxy
 
+from flowvane.core.distributed.config import lease_clock
 from flowvane.core.types import TaskStatus
 from flowvane.core.storage.sqlalchemy.models import (
     ExecutionAttempt,
@@ -215,7 +216,7 @@ class RunService:
                     select(TaskLease.task_id).where(
                         TaskLease.task_id == run_id,
                         TaskLease.lease_token == data.get("worker_token"),
-                        TaskLease.expires_at > now,
+                        TaskLease.expires_at > lease_clock(self.database.session),
                     )
                 )
             ]

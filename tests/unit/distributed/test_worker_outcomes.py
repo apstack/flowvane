@@ -593,3 +593,24 @@ async def test_worker_failure_redacts_cached_error_and_events(
         assert secret not in str(cached.result)
         events = session.query(TaskEvent).filter_by(task_id=task.id).all()
         assert events and all(secret not in str(event.details) for event in events)
+
+
+def test_poll_skips_leased_prefix_and_rechecks_cancelled_work(
+    worker_sessions: sessionmaker[Session],
+) -> None:
+    async def execute(task: TaskModel) -> dict[str, Any]:
+        return {"status": "completed"}
+
+    worker = _worker(worker_sessions, execute)
+    with worker_sessions() as session:
+        session.add_all([TaskModel(id=name, name=name) for name in ("a", "b", "c")])
+        session.commit()
+    for identifier in ("a", "b"):
+        assert worker._lease_manager.acquire_lease(identifier, "local")
+    assert [row.id for row in worker._find_executable_tasks()] == ["c"]
+    with worker_sessions() as session:
+        task = session.get(TaskModel, "c")
+        assert task is not None
+        task.status = "cancelled"
+        session.commit()
+    assert worker._lease_manager.acquire_lease("c", "local") is None

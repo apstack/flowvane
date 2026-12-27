@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from flowvane.core.distributed.lease_manager import LeaseManager
+from flowvane.core.distributed.config import as_utc
 from flowvane.core.storage.sqlalchemy.models import (
     TaskLease,
     TaskModel,
@@ -60,7 +61,7 @@ class TestLeaseManager:
         session.expire_all()
         updated = session.get(TaskLease, "task-1")
         assert updated is not None
-        assert updated.expires_at > old_expiry
+        assert as_utc(updated.expires_at) > as_utc(old_expiry)
 
     def test_renew_lease_invalid_token_fails(self, session_factory, config):
         """Renewing with an invalid token returns False."""
@@ -425,3 +426,22 @@ class TestCleanupPreservesExecutionHistory:
         assert account.reserved_tokens == 0 and account.unknown_tokens == 5
         assert reservation.state == "unknown" and reservation.actual_tokens is None
         assert invocation.status == "unknown" and invocation.run_id == "task-1"
+
+
+def test_reconciliation_identifies_owner_without_logging_token(
+    session_factory, config, session, sample_node, sample_task, caplog
+) -> None:
+    import logging
+    from flowvane.core.storage.sqlalchemy.models import TaskEvent
+
+    manager = LeaseManager(session_factory, config)
+    with caplog.at_level(logging.INFO):
+        lease = manager.acquire_lease("task-1", "worker-1")
+        assert lease and manager.renew_lease(lease.lease_token)
+    assert lease.lease_token not in caplog.text
+    sample_task.status = "in_progress"
+    session.get(TaskLease, "task-1").expires_at = datetime.now(timezone.utc) - timedelta(seconds=5)
+    session.commit()
+    manager.cleanup_expired_leases()
+    event = session.query(TaskEvent).one()
+    assert event.node_id == "worker-1"

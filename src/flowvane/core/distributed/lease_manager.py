@@ -1,7 +1,7 @@
 """Lease manager service for distributed task execution.
 
 Manages task lease acquisition, renewal, release, and cleanup
-to ensure exactly-once execution semantics across worker nodes.
+to fence stale workers and preserve interrupted outcomes for reconciliation.
 """
 
 import uuid
@@ -15,6 +15,8 @@ from flowvane.core.distributed.config import (
     DistributedConfig,
     as_utc,
     is_postgresql,
+    database_time,
+    lease_clock,
     utcnow as _utcnow,
 )
 from flowvane.core.distributed.events import emit_task_event
@@ -55,6 +57,16 @@ class LeaseManager:
                 .where(
                     TaskModel.id == task_id,
                     TaskModel.requires_submission.is_not(True),
+                    TaskModel.cancel_requested_at.is_(None),
+                    or_(
+                        TaskModel.status.in_(("pending", "in_progress")),
+                        (TaskModel.status == "completed")
+                        & (TaskModel.origin_type == "link")
+                        & TaskModel.result_snapshot_hash.is_not(None)
+                        & select(WorkflowRun.id)
+                        .where(WorkflowRun.id == task_id, WorkflowRun.status == "accepted")
+                        .exists(),
+                    ),
                     TaskModel.schedule_type.is_(None),
                     TaskModel.schedule_enabled.is_not(True),
                 )
@@ -79,9 +91,11 @@ class LeaseManager:
     def _recover_expired_owner(self, session: Session, task_id: str) -> bool:
         """Lease expiry never authorizes replay of a previously started legacy tree."""
         lease = session.get(TaskLease, task_id)
-        now = _utcnow()
-        if lease is None or as_utc(lease.expires_at) > now:
+        if lease is None:
             return True
+        now = database_time(session) if is_postgresql(session) else _utcnow()
+        if as_utc(lease.expires_at) > now:
+            return False
         removed = session.execute(
             delete(TaskLease)
             .where(
@@ -98,9 +112,14 @@ class LeaseManager:
         task = session.get(TaskModel, task_id)
         assert task is not None
         run, tasks = self._recover_run(session, task)
-        self._reconcile_run(session, run, tasks, now)
+        reconcile = self._reconcile_run(session, run, tasks, now)
         if run.status != "accepted":
+            owner = lease.node_id
             session.commit()
+            if reconcile:
+                emit_task_event(
+                    self._session_factory, task_id, "task_reconciliation_required", owner
+                )
             return False
         return True
 
@@ -108,92 +127,45 @@ class LeaseManager:
         self, session: Session, task_id: str, node_id: str
     ) -> TaskLease | None:
         """Atomic lease acquisition using PostgreSQL INSERT ON CONFLICT."""
-        now = _utcnow()
-        lease_token = uuid.uuid4().hex[:32]
-        expires_at = now + timedelta(seconds=self._config.lease_duration_seconds)
+        from sqlalchemy.dialects.postgresql import insert
 
-        # Delete expired lease first
-        session.execute(
-            text("DELETE FROM apflow_task_leases " "WHERE task_id = :tid AND expires_at <= :now"),
-            {"tid": task_id, "now": now},
+        result = session.scalar(
+            insert(TaskLease)
+            .values(
+                task_id=task_id,
+                node_id=node_id,
+                lease_token=uuid.uuid4().hex,
+                expires_at=lease_clock(session)
+                + timedelta(seconds=self._config.lease_duration_seconds),
+            )
+            .on_conflict_do_nothing(index_elements=[TaskLease.task_id])
+            .returning(TaskLease)
         )
-
-        # Atomic insert; DO NOTHING if a live lease exists
-        result = session.execute(
-            text(
-                "INSERT INTO apflow_task_leases "
-                "(task_id, node_id, lease_token, expires_at) "
-                "VALUES (:tid, :nid, :tok, :exp) "
-                "ON CONFLICT (task_id) DO NOTHING "
-                "RETURNING task_id, node_id, lease_token, expires_at"
-            ),
-            {
-                "tid": task_id,
-                "nid": node_id,
-                "tok": lease_token,
-                "exp": expires_at,
-            },
-        )
-        row = result.fetchone()
+        # Never re-read by task ID after commit. A new owner may already hold it.
+        if result is not None:
+            session.expunge(result)
         session.commit()
-
-        if row is None:
-            logger.info("Lease already held for task %s", task_id)
-            return None
-
-        # Re-fetch ORM object so callers get a proper TaskLease
-        lease = session.get(TaskLease, task_id)
-        logger.info(
-            "Lease acquired for task %s by node %s (token=%s)",
-            task_id,
-            node_id,
-            lease_token,
-        )
-        return lease
+        return result
 
     def _acquire_lease_default(
         self, session: Session, task_id: str, node_id: str
     ) -> TaskLease | None:
-        """ORM-based lease acquisition for SQLite and other dialects."""
-        existing = session.get(TaskLease, task_id)
-        now = _utcnow()
-
-        # SQLAlchemy Column[DateTime] comparison not recognized by pyright as supporting > operator
-        if existing is not None and as_utc(existing.expires_at) > now:  # type: ignore[operator]
-            logger.info(
-                "Lease already held for task %s by node %s",
-                task_id,
-                existing.node_id,
-            )
-            return None
-
-        # Remove expired lease if present
-        if existing is not None:
-            session.delete(existing)
-            session.flush()
-
-        lease_token = uuid.uuid4().hex[:32]
-        expires_at = now + timedelta(seconds=self._config.lease_duration_seconds)
-
+        """The root lock and expired-owner recovery precede every insert."""
         lease = TaskLease(
             task_id=task_id,
             node_id=node_id,
-            lease_token=lease_token,
-            expires_at=expires_at,
+            lease_token=uuid.uuid4().hex,
+            expires_at=_utcnow() + timedelta(seconds=self._config.lease_duration_seconds),
         )
         session.add(lease)
         try:
+            session.flush()
+            session.expunge(lease)
             session.commit()
         except IntegrityError:
             session.rollback()
-            logger.info("Lease acquisition race lost for task %s", task_id)
             return None
-        logger.info(
-            "Lease acquired for task %s by node %s (token=%s)",
-            task_id,
-            node_id,
-            lease_token,
-        )
+        logger.info("Lease acquired for task %s by node %s", task_id, node_id)
         return lease
 
     def renew_lease(self, lease_token: str) -> bool:
@@ -210,24 +182,14 @@ class LeaseManager:
             raise ValueError("lease_token must not be empty")
 
         with self._session_factory() as session:
-            now = _utcnow()
-            new_expires = now + timedelta(seconds=self._config.lease_duration_seconds)
+            now = lease_clock(session)
             result = session.execute(
-                text(
-                    "UPDATE apflow_task_leases "
-                    "SET expires_at = :exp "
-                    "WHERE lease_token = :tok AND expires_at > :now"
-                ),
-                {"exp": new_expires, "tok": lease_token, "now": now},
+                update(TaskLease)
+                .where(TaskLease.lease_token == lease_token, TaskLease.expires_at > now)
+                .values(expires_at=now + timedelta(seconds=self._config.lease_duration_seconds))
             )
             session.commit()
-
-            if result.rowcount > 0:
-                logger.info("Lease renewed (token=%s)", lease_token)
-                return True
-
-            logger.info("Lease renewal failed: token %s not found or expired", lease_token)
-            return False
+            return result.rowcount > 0
 
     def release_lease(self, task_id: str, lease_token: str) -> None:
         """Release a lease on a task, verifying the token matches.
@@ -257,11 +219,19 @@ class LeaseManager:
 
     def cleanup_expired_leases(self) -> list[str]:
         """Remove expired ownership; preserve every started execution for reconciliation."""
-        cleaned: list[str] = []
+        cleaned: dict[str, str] = {}
         with self._session_factory() as session:
-            now = _utcnow()
+            now = database_time(session)
             leases = session.query(TaskLease).filter(TaskLease.expires_at <= now).all()
             for lease in leases:
+                # Acquire the task lock before the lease, matching admission and recovery.
+                task = session.scalar(
+                    select(TaskModel)
+                    .where(TaskModel.id == lease.task_id)
+                    .with_for_update(skip_locked=True)
+                )
+                if task is None:
+                    continue
                 removed = session.execute(
                     delete(TaskLease)
                     .where(
@@ -273,16 +243,13 @@ class LeaseManager:
                 )
                 if not removed.rowcount:
                     continue
-                task = session.get(TaskModel, lease.task_id)
-                if task is None:
-                    continue
                 run, tasks = self._recover_run(session, task)
                 if self._reconcile_run(session, run, tasks, now):
-                    cleaned.append(lease.task_id)
+                    cleaned[lease.task_id] = lease.node_id
             session.commit()
-        for task_id in cleaned:
-            emit_task_event(self._session_factory, task_id, "task_reconciliation_required")
-        return cleaned
+        for task_id, owner in cleaned.items():
+            emit_task_event(self._session_factory, task_id, "task_reconciliation_required", owner)
+        return list(cleaned)
 
     def recover_lease(self, task_id: str, lease_token: str) -> bool:
         """Relinquish a matching owner and preserve its recovery state atomically."""
@@ -296,25 +263,25 @@ class LeaseManager:
                 .where(TaskModel.id == task_id)
                 .values(updated_at=TaskModel.updated_at)
             )
-            removed = session.execute(
+            owner = session.scalar(
                 delete(TaskLease)
                 .where(
                     TaskLease.task_id == task_id,
                     TaskLease.lease_token == lease_token,
                     ~select(TaskDispatch.task_id).where(TaskDispatch.task_id == task_id).exists(),
                 )
-                .execution_options(synchronize_session=False)
+                .returning(TaskLease.node_id)
             )
-            if not removed.rowcount:
+            if owner is None:
                 session.rollback()
                 return False
             task = session.get(TaskModel, task_id)
             if task is not None:
                 run, tasks = self._recover_run(session, task)
-                reconcile = self._reconcile_run(session, run, tasks, _utcnow())
+                reconcile = self._reconcile_run(session, run, tasks, database_time(session))
             session.commit()
         if reconcile:
-            emit_task_event(self._session_factory, task_id, "task_reconciliation_required")
+            emit_task_event(self._session_factory, task_id, "task_reconciliation_required", owner)
         return True
 
     def _recover_run(

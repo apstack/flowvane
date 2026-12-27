@@ -4,6 +4,14 @@ description: Storage migration reference for SQLite, PostgreSQL, and the 0.24.0 
 
 # Feature Spec: Storage Migration (DuckDB to SQLite)
 
+## Migration 009 and distributed task IDs
+
+PostgreSQL migration `009_widen_worker_task_ids` widens the task ID columns
+in worker leases, events and idempotency records from 100 to 255 characters.
+Stop writers and back up the database before upgrading. Initialize the database
+once before restarting workers, since PostgreSQL takes a table lock for the
+column changes. SQLite requires no change. Narrowing existing IDs is unsupported.
+
 ## Migration 008 and worker eligibility
 
 Stop all previous workers and writers, back up the database and initialize it
