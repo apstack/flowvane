@@ -651,7 +651,12 @@ def worker(db: str, node_id: Optional[str], scheduler: bool, log_level: Optional
 @click.option("--poll-interval", default=60, type=int, help="Seconds between due-task checks")
 @click.option("--max-concurrent", default=10, type=int, help="Max tasks to execute concurrently")
 @click.option("--user-id", default=None, help="Only process this user's scheduled tasks")
-@click.option("--task-timeout", default=3600, type=int, help="Per-task execution timeout (seconds)")
+@click.option(
+    "--task-timeout",
+    default=3600,
+    type=click.IntRange(min=1),
+    help="Per-task execution timeout (seconds)",
+)
 @click.option("--db", default=None, help="Database connection string")
 @click.option("--verbose", is_flag=True, help="Print each task execution result")
 @click.option("--log-level", default=None, help="Log level (DEBUG/INFO/WARNING/ERROR)")

@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
     from flowvane.core.storage.sqlalchemy.models import TaskModel
 
+from flowvane.core.execution.deadlines import validate_task_timeout
 from flowvane.scheduler.base import (
     BaseScheduler,
     SchedulerConfig,
@@ -77,6 +78,7 @@ async def dispatch_scheduled_run(
     due_slot: datetime | None = None,
     *,
     expected_key: str | None = None,
+    task_timeout: float = 3600,
     can_dispatch: Callable[[], bool] | None = None,
     leader_token: str | None = None,
 ) -> str | None:
@@ -104,6 +106,13 @@ async def dispatch_scheduled_run(
             )
             if tree is None:
                 raise RuntimeError("Could not create scheduled run")
+            # Persist deadlines on the clone so remote workers see the same policy.
+            for node in tree:
+                params = dict(node.task.params or {})
+                params["task_timeout"] = validate_task_timeout(
+                    params.get("task_timeout", task_timeout)
+                )
+                node.task.params = params
             run_id = str(tree.task.id)
             await repo.stage_task_tree(tree)
 
@@ -524,6 +533,7 @@ class InternalScheduler(BaseScheduler):
                     task_id,
                     due_slot,
                     can_dispatch=self._can_dispatch,
+                    task_timeout=self.config.task_timeout,
                     leader_token=self._leader_token,
                 )
             if run_id is None:

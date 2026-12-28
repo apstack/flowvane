@@ -15,6 +15,7 @@ from inspect import iscoroutinefunction
 from flowvane.core.storage.sqlalchemy.models import TaskModel
 
 if TYPE_CHECKING:
+    from flowvane.core.extensions.protocol import ExecutorLike
     from flowvane.durability.checkpoint import CheckpointManager
     from flowvane.durability.retry import RetryManager
     from flowvane.durability.circuit_breaker import CircuitBreakerRegistry
@@ -39,6 +40,7 @@ from flowvane.core.config import (
 from flowvane.core.validator.dependency_validator import (
     are_dependencies_satisfied,
 )
+from flowvane.core.execution.deadlines import validate_task_timeout
 from flowvane.core.execution.errors import (
     BusinessError,
     ConfigurationError,
@@ -1671,6 +1673,44 @@ class TaskManager:
         await recorder.finish(record_id, status, error_info=info, token_usage=usage)
         return result
 
+    async def _invoke_executor(
+        self,
+        executor: "ExecutorLike",
+        inputs: Dict[str, Any],
+        task_id: str,
+        event: asyncio.Event,
+        timeout: float | None,
+    ) -> Any:
+        """Keep provider timeouts distinct from the orchestration deadline."""
+        if timeout is None:
+            return await executor.execute(inputs)
+        deadline = asyncio.timeout(timeout)
+        try:
+            async with deadline:
+                result = await executor.execute(inputs)
+            if not deadline.expired():
+                return result
+        except TimeoutError:
+            if not deadline.expired():
+                raise
+
+        event.set()
+        response: Dict[str, Any] = {}
+        try:
+            async with asyncio.timeout(1):
+                response = await self._notify_cancellation(task_id)
+        except TimeoutError:
+            logger.warning("Executor cancellation timed out for task %s", task_id)
+
+        # Stopping the local coroutine cannot prove an external side effect was undone.
+        info = execution_error_info(TimeoutError())
+        info["code"] = "TASK_TIMEOUT"
+        raise ExecutorError(
+            f"Task execution exceeded {timeout:g} seconds",
+            error_info=info,
+            token_usage=response.get("token_usage"),
+        )
+
     async def _execute_task_with_schemas(
         self, task: TaskModel, inputs: Dict[str, Any]
     ) -> ExecutorResult:
@@ -1738,19 +1778,11 @@ class TaskManager:
         # ============================================================
         # 2. extract executor initialization parameters from params
         # ============================================================
-        # all fields in params except executor_id are initialization parameters
-        init_params = params.copy()
-        init_params.pop("executor_id", None)  # executor_id is already handled separately
-
-        # Get input_schema from schemas to pass to executor
-        input_schema = schemas.get("input_schema")
-        if input_schema:
-            init_params["inputs_schema"] = input_schema
-
-        # Get model from schemas to pass to executor
-        model = schemas.get("model")
-        if model:
-            init_params["model"] = model
+        executor_config = params.copy()
+        executor_config.pop("executor_id", None)
+        timeout = None
+        if "task_timeout" in executor_config:
+            timeout = validate_task_timeout(executor_config.pop("task_timeout"))
 
         # ============================================================
         # 3. create executor instance
@@ -1771,10 +1803,6 @@ class TaskManager:
         # - Modify task context (e.g., update status, progress, custom fields)
         # - Share task object efficiently (lifecycle managed by TaskManager)
         registry = get_registry()
-
-        # Extract executor config from task.params for initialization
-        executor_config = params.copy()
-        executor_config.pop("executor_id", None)  # executor_id is already handled separately
 
         executor = registry.create_executor_instance(
             extension_id=executor_id,
@@ -1919,7 +1947,9 @@ class TaskManager:
                     self._watch_cancellation(str(task.id), cancellation_event, task.attempt_id)
                 )
                 try:
-                    return await executor.execute(inputs)
+                    return await self._invoke_executor(
+                        executor, inputs, str(task.id), cancellation_event, timeout
+                    )
                 finally:
                     watcher.cancel()
                     await asyncio.gather(watcher, return_exceptions=True)

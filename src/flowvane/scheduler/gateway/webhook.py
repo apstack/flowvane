@@ -326,7 +326,9 @@ class WebhookGateway:
 
         try:
             async with self._session_context() as session:
-                run_id = await dispatch_scheduled_run(session, task_id, expected_key=expected_key)
+                run_id = await dispatch_scheduled_run(
+                    session, task_id, expected_key=expected_key, task_timeout=self.config.timeout
+                )
                 if run_id is None:
                     return {
                         "success": False,

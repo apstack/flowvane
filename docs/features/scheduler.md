@@ -53,6 +53,21 @@ flowvane scheduler [OPTIONS]
 | `--verbose` | flag | False | Print each task execution result to the console |
 | `--log-level` | string | None | Log level: DEBUG / INFO / WARNING / ERROR |
 
+### Task deadlines
+
+Each scheduled task gets a fresh timeout for each executor invocation. Set
+`params.task_timeout` to a positive number of seconds to override the scheduler
+default for one node. The scheduler saves the effective value on the cloned
+tasks before dispatch, so workers and `task.get` see the same value. Directly
+submitted tasks can also set this field. Without it, direct submissions have
+no framework deadline. Executor-specific network timeouts remain independent.
+
+At the deadline, FlowVane cancels the await, signals the executor and requests
+cleanup. The task fails with `TASK_TIMEOUT`. A thread or remote operation can
+continue after local cancellation, so the attempt retains an unknown outcome
+and the Run requires reconciliation before replay. Executors must yield to
+the event loop and should implement cooperative cancellation.
+
 ### Usage examples
 
 ```bash

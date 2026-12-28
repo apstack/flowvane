@@ -10,7 +10,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from flowvane.scheduler.gateway.webhook import WebhookGateway
+from flowvane.core.types import TaskTreeNode
+from flowvane.core.storage.sqlalchemy.models import TaskModel
+from flowvane.scheduler.gateway.webhook import WebhookConfig, WebhookGateway
 from flowvane.scheduler.internal import scheduled_dispatch_key
 
 
@@ -32,7 +34,7 @@ async def test_execute_task_surfaces_schedule_advance_failure(caplog) -> None:
     run_instance = SimpleNamespace(
         id="run1", status="completed", result={"ok": True}, error=None, has_children=False
     )
-    run_tree = SimpleNamespace(task=SimpleNamespace(id="run1"), children=[])
+    run_tree = TaskTreeNode(TaskModel(id="run1", name="report"))
 
     repo = AsyncMock()
     repo.get_task_by_id.side_effect = [run_instance, run_instance]
@@ -75,7 +77,7 @@ async def test_execute_task_reports_schedule_advanced_on_success() -> None:
     run_instance = SimpleNamespace(
         id="run1", status="completed", result={"ok": True}, error=None, has_children=False
     )
-    run_tree = SimpleNamespace(task=SimpleNamespace(id="run1"), children=[])
+    run_tree = TaskTreeNode(TaskModel(id="run1", name="report"))
 
     repo = AsyncMock()
     repo.get_task_by_id.side_effect = [run_instance, run_instance]
@@ -100,9 +102,10 @@ async def test_execute_task_reports_schedule_advanced_on_success() -> None:
         patch("flowvane.core.execution.task_creator.TaskCreator", return_value=creator),
         patch("flowvane.core.execution.task_executor.TaskExecutor", return_value=executor),
     ):
-        gateway = WebhookGateway()
+        gateway = WebhookGateway(WebhookConfig(timeout=75))
         result = await gateway._execute_task("sched1")
 
+    assert run_tree.task.params["task_timeout"] == 75
     assert result["success"] is True
     assert result["schedule_advanced"] is True
 
@@ -122,7 +125,7 @@ async def test_execute_task_stamps_same_idempotency_key_as_poll_dispatch() -> No
     run_instance = SimpleNamespace(
         id="run1", status="completed", result={"ok": True}, error=None, has_children=False
     )
-    run_tree = SimpleNamespace(task=SimpleNamespace(id="run1"), children=[])
+    run_tree = TaskTreeNode(TaskModel(id="run1", name="report"))
 
     repo = AsyncMock()
     repo.get_task_by_id.side_effect = [run_instance, run_instance]

@@ -10,6 +10,8 @@ from enum import StrEnum, auto
 from typing import Any, Callable, Dict, List, Optional
 from datetime import datetime
 
+from flowvane.core.execution.deadlines import validate_task_timeout
+
 
 class SchedulerState(StrEnum):
     """Scheduler runtime state"""
@@ -39,14 +41,14 @@ class SchedulerConfig:
         self,
         poll_interval: int = 60,
         max_concurrent_tasks: int = 10,
-        task_timeout: int = 3600,
+        task_timeout: float = 3600,
         retry_on_failure: bool = False,
         max_retries: int = 3,
         user_id: Optional[str] = None,
     ):
         self.poll_interval = poll_interval
         self.max_concurrent_tasks = max_concurrent_tasks
-        self.task_timeout = task_timeout
+        self.task_timeout = validate_task_timeout(task_timeout)
         self.retry_on_failure = retry_on_failure
         self.max_retries = max_retries
         self.user_id = user_id

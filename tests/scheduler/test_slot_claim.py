@@ -187,3 +187,58 @@ async def test_replaced_leader_cannot_commit_with_stale_local_lease(
     )
     assert not await repo.list_scheduled_runs(identifier)
     assert await dispatch_scheduled_run(use_test_db_session, identifier, slot, leader_token="new")
+
+
+@pytest.mark.asyncio
+async def test_dispatch_freezes_timeout_without_changing_definition(
+    use_test_db_session: Session,
+) -> None:
+    from flowvane.scheduler.base import SchedulerConfig
+
+    repo = TaskRepository(use_test_db_session)
+    definition = await _due_definition(repo)
+    await repo.create_task(
+        name="child",
+        parent_id=definition.id,
+        params={"task_timeout": 2, "executor_id": "aggregate_results_executor"},
+    )
+    scheduler = InternalScheduler(
+        config=SchedulerConfig(task_timeout=17),
+        session_factory=session_factory_for(use_test_db_session),
+        dispatch_only=True,
+    )
+    await scheduler._execute_task_via_db(definition.id, definition.next_run_at)
+    (run,) = await repo.list_scheduled_runs(definition.id)
+    assert run.params["task_timeout"] == 17
+    (child,) = await repo.get_child_tasks_by_parent_id(run.id)
+    assert child.params == {"task_timeout": 2, "executor_id": "aggregate_results_executor"}
+    use_test_db_session.refresh(definition)
+    assert "task_timeout" not in (definition.params or {})
+
+
+@pytest.mark.asyncio
+async def test_scheduler_deadline_reaches_invocation_and_task_get(
+    use_test_db_session: Session,
+) -> None:
+    from flowvane.adapters.function_executor import function_executor
+    from flowvane.bridge.task_modules import TaskGetModule
+    from flowvane.scheduler.base import SchedulerConfig
+
+    @function_executor(id="scheduled_wait", description="Wait for timeout", override=True)
+    async def wait_for_timeout(inputs: dict[str, object]) -> None:
+        await asyncio.sleep(2)
+
+    repo = TaskRepository(use_test_db_session)
+    definition = await _due_definition(repo)
+    definition.params = {"executor_id": "scheduled_wait"}
+    use_test_db_session.commit()
+    scheduler = InternalScheduler(
+        config=SchedulerConfig(task_timeout=0.05),
+        session_factory=session_factory_for(use_test_db_session),
+    )
+    await scheduler._execute_task_via_db(definition.id, definition.next_run_at)
+    (run,) = await repo.list_scheduled_runs(definition.id)
+    payload = await TaskGetModule(repo).execute({"task_id": run.id})
+    assert payload["status"] == "failed"
+    assert payload["params"]["task_timeout"] == 0.05
+    assert payload["error_info"]["code"] == "TASK_TIMEOUT"
