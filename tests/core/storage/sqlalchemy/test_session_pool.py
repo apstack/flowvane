@@ -7,7 +7,9 @@ to ensure proper session management, limits, and cleanup.
 
 import pytest
 import asyncio
+import gc
 import time
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -110,28 +112,54 @@ class TestSessionPoolManager:
         manager.release_session(session2)
         manager.release_session(session3)
 
-    def test_expired_session_cleanup(self, tmp_path, monkeypatch):
-        """Test that expired sessions are cleaned up"""
-        # Set a very short timeout for testing
-        monkeypatch.setenv("FLOWVANE_SESSION_TIMEOUT", "1")
-
-        db_path = tmp_path / "test.db"
+    def test_old_session_keeps_open_transaction(self, tmp_path: Path) -> None:
         manager = SessionPoolManager()
-        manager.initialize(path=str(db_path))
+        manager.initialize(path=tmp_path / "active.db")
+        first = manager.create_session()
+        assert isinstance(first, Session)
+        first.execute(text("CREATE TABLE sample (value INTEGER)"))
+        first.commit()
+        first.execute(text("INSERT INTO sample VALUES (1)"))
+        manager._active_sessions[first] = time.monotonic() - 7200
+        second = manager.create_session()
+        assert manager.get_active_session_count() == 2
+        assert first.in_transaction()
+        assert first.scalar(text("SELECT count(*) FROM sample")) == 1
+        manager.release_session(first)
+        manager.release_session(second)
 
-        # Create a session
-        manager.create_session()
+    @pytest.mark.parametrize(("timeout", "warnings"), [("0", 0), ("60", 1)])
+    def test_session_age_only_warns_once(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        timeout: str,
+        warnings: int,
+    ) -> None:
+        monkeypatch.setenv("FLOWVANE_SESSION_TIMEOUT", timeout)
+        manager = SessionPoolManager()
+        manager.initialize(path=tmp_path / "age.db")
+        first = manager.create_session()
+        manager._active_sessions[first] = time.monotonic() - 7200
+        for _ in range(2):
+            manager.release_session(manager.create_session())
+        assert caplog.text.count("Session held for at least") == warnings
         assert manager.get_active_session_count() == 1
+        manager.release_session(first)
 
-        # Wait for timeout
-        time.sleep(1.5)
-
-        # Try to create another session - should trigger cleanup
-        session2 = manager.create_session()
-        assert manager.get_active_session_count() == 1  # Expired session should be cleaned up
-
-        # Clean up
-        manager.release_session(session2)
+    def test_abandoned_session_frees_pool_slot(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FLOWVANE_MAX_SESSIONS", "1")
+        manager = SessionPoolManager()
+        manager.initialize(path=tmp_path / "abandoned.db")
+        session = manager.create_session()
+        assert manager.get_active_session_count() == 1
+        del session
+        gc.collect()
+        assert manager.get_active_session_count() == 0
+        manager.release_session(manager.create_session())
 
     def test_concurrent_session_creation(self, tmp_path):
         """Test creating multiple sessions concurrently"""
@@ -194,23 +222,16 @@ class TestSessionPoolManager:
         # Restore original close for cleanup
         session.close = original_close
 
-    @pytest.mark.asyncio
-    async def test_expired_async_session_is_closed_not_leaked(self):
-        """Regression: an expired AsyncSession was previously dropped from
-        tracking without ever being closed, leaking its connection
-        (_cleanup_expired_sessions can't await directly under its sync lock)."""
+    def test_old_async_session_remains_leased(self) -> None:
         manager = SessionPoolManager()
-        fake_session = MagicMock(spec=AsyncSession)
-        fake_session.close = AsyncMock()
-        manager._active_sessions[fake_session] = time.time() - manager._session_timeout - 1
-
-        manager._cleanup_expired_sessions()
-
-        assert fake_session not in manager._active_sessions
-        # The close() coroutine is scheduled via loop.create_task(), not awaited
-        # synchronously — give the loop a turn to run it.
-        await asyncio.sleep(0)
-        fake_session.close.assert_awaited_once()
+        session = MagicMock(spec=AsyncSession)
+        session.close = AsyncMock()
+        manager._active_sessions[session] = time.monotonic() - 7200
+        manager._warn_long_held_sessions()
+        assert manager.get_active_session_count() == 1
+        session.close.assert_not_called()
+        manager.release_session(session)
+        assert manager.get_active_session_count() == 0
 
 
 class TestTaskTreeSession:

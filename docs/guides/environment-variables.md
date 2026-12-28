@@ -59,7 +59,7 @@ See [REST / HTTP API → Authentication](../features/rest-api.md#authentication-
 | `FLOWVANE_STORAGE_DIALECT` | `storage.dialect` | sqlite | **Not consumed by the storage factory at runtime.** The dialect is inferred automatically from the connection string scheme (`postgresql://` → PostgreSQL, `sqlite://` → SQLite). This key is only meaningful in `flowvane.yaml` for documentation purposes. |
 | `FLOWVANE_STORAGE_PATH` | `storage.path` | computed | **Not consumed by the storage factory at runtime.** The SQLite file path is computed dynamically by internal project-aware path resolution (prefers `<project-root>/.data/flowvane.db`; falls back to `~/.apstack/data/flowvane.db`). Set `DATABASE_URL` or `FLOWVANE_DATABASE_URL` to an explicit `sqlite:///...` URL to control the path. |
 | `FLOWVANE_MAX_SESSIONS` | — | 50 | Maximum concurrent pooled sessions (`SessionPoolManager`). Requests beyond this limit receive a `SessionLimitExceeded` error. |
-| `FLOWVANE_SESSION_TIMEOUT` | — | 1800 | Idle session timeout in seconds (30 minutes). Expired sessions are cleaned up on the next pool access. |
+| `FLOWVANE_SESSION_TIMEOUT` | — | 1800 | Warn once on the next pool acquisition when a session has been held this many seconds. Zero disables warnings. Only the borrower should close a live session. Use `async with create_pooled_session()` for deterministic release. |
 
 ## Governance
 

@@ -8,6 +8,7 @@ import asyncio
 import os
 import time
 from threading import Lock
+from weakref import WeakKeyDictionary
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     create_async_engine,
@@ -195,7 +196,7 @@ def get_max_sessions() -> int:
 
 def get_session_timeout() -> int:
     """
-    Get session timeout in seconds
+    Get the long-held session warning threshold in seconds
 
     Returns:
         Session timeout in seconds (default: 1800 = 30 minutes)
@@ -219,7 +220,10 @@ class SessionPoolManager:
     def __init__(self):
         self._engine: Optional[Union[Engine, AsyncEngine]] = None
         self._sessionmaker: Optional[Union[sessionmaker, async_sessionmaker]] = None
-        self._active_sessions: Dict[Union[Session, AsyncSession], float] = {}
+        # Only the borrower owns the session. Unreferenced sessions must not pin pool slots.
+        self._active_sessions: WeakKeyDictionary[Session | AsyncSession, float | None] = (
+            WeakKeyDictionary()
+        )
         self._lock = Lock()
         self._max_sessions: int = get_max_sessions()
         self._session_timeout: int = get_session_timeout()
@@ -329,8 +333,7 @@ class SessionPoolManager:
             SessionLimitExceeded: If maximum session limit is reached
         """
         with self._lock:
-            # Clean up expired sessions
-            self._cleanup_expired_sessions()
+            self._warn_long_held_sessions()
 
             # Check session limit
             active_count = len(self._active_sessions)
@@ -351,7 +354,7 @@ class SessionPoolManager:
                 )
 
             session = self._sessionmaker()
-            self._active_sessions[session] = time.time()
+            self._active_sessions[session] = time.monotonic()
 
             logger.debug(
                 f"Created session from pool: {len(self._active_sessions)}/{self._max_sessions} active"
@@ -382,54 +385,15 @@ class SessionPoolManager:
                 f"Released session: {len(self._active_sessions)}/{self._max_sessions} active"
             )
 
-    def _cleanup_expired_sessions(self) -> None:
-        """Clean up sessions that have exceeded timeout"""
-        current_time = time.time()
-        expired_sessions = []
-
-        for session, created_at in list(self._active_sessions.items()):
-            if current_time - created_at > self._session_timeout:
-                expired_sessions.append(session)
-
-        for session in expired_sessions:
-            logger.warning(f"Closing expired session (timeout: {self._session_timeout}s)")
-            # Close before removing from tracking
-            try:
-                if isinstance(session, AsyncSession):
-                    self._schedule_async_session_close(session)
-                else:
-                    session.close()
-            except Exception as e:
-                logger.warning(f"Error closing expired session: {str(e)}")
-            del self._active_sessions[session]
-
-    @staticmethod
-    def _schedule_async_session_close(session: AsyncSession) -> None:
-        """Schedule an expired AsyncSession's close() on the running event loop.
-
-        _cleanup_expired_sessions runs under a sync threading.Lock and cannot
-        await directly. Previously the expired session was dropped from
-        tracking here without ever being closed, permanently leaking its
-        underlying connection.
-        """
-        import asyncio
-
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            logger.warning(
-                "No running event loop; cannot close expired AsyncSession — "
-                "its connection will leak until garbage collection"
-            )
+    def _warn_long_held_sessions(self) -> None:
+        """Warn once per long checkout. Age never authorizes a transaction rollback."""
+        if self._session_timeout <= 0:
             return
-
-        async def _close() -> None:
-            try:
-                await session.close()
-            except Exception as e:
-                logger.warning(f"Error closing expired async session: {str(e)}")
-
-        loop.create_task(_close())
+        cutoff = time.monotonic() - self._session_timeout
+        for session, started in self._active_sessions.items():
+            if started is not None and started <= cutoff:
+                self._active_sessions[session] = None
+                logger.warning("Session held for at least %ss", self._session_timeout)
 
     def get_active_session_count(self) -> int:
         """Get current number of active sessions"""
