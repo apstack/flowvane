@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-28
+
+### Fixed
+
+- Enforce scheduler and webhook deadlines for each executor invocation. Set
+  `params.task_timeout` in seconds to override the default. Timed-out tasks
+  fail with `TASK_TIMEOUT`. Uncertain outcomes require reconciliation, and
+  partial usage reports keep the budget reservation unresolved. Invalid
+  stored schedules pause without consuming the occurrence. [#20](https://github.com/apstack/flowvane/issues/20)
+- Preserve active transactions during long checkouts. `FLOWVANE_SESSION_TIMEOUT`
+  now controls a warning threshold. Set it to zero to disable warnings.
+  Abandoned async transactions roll back on their owning event loop. [#21](https://github.com/apstack/flowvane/issues/21)
+- Reduce cancellation queries for long-running tasks. Database checks back
+  off from 100 ms to `FLOWVANE_CANCEL_POLL_MAX_SECONDS` (default 2 seconds).
+  Local cancellation signals still wake the watcher immediately. [#22](https://github.com/apstack/flowvane/issues/22)
+- Store extension metadata in the platform user cache or `FLOWVANE_CACHE_DIR`,
+  isolated by installation and version. Discovery falls back to memory when
+  the cache directory is unavailable. [#23](https://github.com/apstack/flowvane/issues/23)
+
 ## [0.29.0] - 2026-12-27
 
 ### Added
