@@ -33,6 +33,7 @@ from flowvane.core.storage.sqlalchemy.invariants import (
 )
 from flowvane.core.storage.sqlalchemy.models import TaskModel, TaskOriginType, TaskModelType
 from flowvane.core.distributed.config import as_utc, is_postgresql, lease_clock
+from flowvane.core.execution.deadlines import validate_timeout_override
 from flowvane.core.execution.errors import ValidationError
 from flowvane.core.types import TaskStatus
 from flowvane.core.utils.credentials import redact_error_info, redact_public_data
@@ -667,6 +668,7 @@ class TaskRepository(Generic[TaskModelType]):
     async def update_task(self, task_id: str, **fields: Any) -> TaskModelType:
         """Update supported fields while atomically preserving frozen archives."""
         try:
+            validate_timeout_override(fields.get("params"))
             task = await self.get_task_by_id(task_id)
             if task is None:
                 raise ValueError(f"Task with id {task_id} not found")

@@ -62,9 +62,15 @@ tasks before dispatch, so workers and `task.get` see the same value. Directly
 submitted tasks can also set this field. Without it, direct submissions have
 no framework deadline. Executor-specific network timeouts remain independent.
 
-At the deadline, FlowVane cancels the await, signals the executor and requests
-cleanup. The task fails with `TASK_TIMEOUT`. A thread or remote operation can
-continue after local cancellation, so the attempt retains an unknown outcome
+Invalid deadlines are rejected on creation and update. When a stored schedule
+contains invalid task parameters, the scheduler pauses it without consuming
+the occurrence. Correct the parameters and enable the schedule again.
+
+At the deadline, FlowVane signals cancellation and allows up to one second
+for executor cleanup. Partial usage reports leave the budget reservation
+unresolved until the final receipt arrives. The task fails with `TASK_TIMEOUT`.
+A thread or remote operation can continue after local cancellation, so the
+attempt retains an unknown outcome
 and the Run requires reconciliation before replay. Executors must yield to
 the event loop and should implement cooperative cancellation.
 

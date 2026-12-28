@@ -170,3 +170,22 @@ def test_rest_background_tree_survives_submit_and_receives_independent_cancel(
     finally:
         extensions.unregister(BlockingExecutor.id)
         application.session.close()
+
+
+def test_rest_rejects_invalid_task_deadline(tmp_path: Path) -> None:
+    from flowvane.api.rest import build_rest_app
+    from flowvane.app import create_app
+
+    application = create_app(connection_string=f"sqlite:///{tmp_path / 'deadline.db'}")
+    try:
+        with TestClient(build_rest_app(application.registry)) as client:
+            response = client.post(
+                "/modules/flowvane.task.create",
+                json={"name": "invalid", "params": {"task_timeout": 0}},
+            )
+            assert response.status_code == 422
+            assert response.json()["error"]["code"] == "INVALID_INPUT"
+    finally:
+        engine = application.session.get_bind().engine
+        application.session.close()
+        engine.dispose()

@@ -24,8 +24,13 @@ if TYPE_CHECKING:
     from sqlalchemy_session_proxy import SqlalchemySessionProxy
 
     from flowvane.core.storage.sqlalchemy.models import TaskModel
+    from flowvane.core.execution.task_creator import TaskCreator
 
-from flowvane.core.execution.deadlines import validate_task_timeout
+from flowvane.core.execution.deadlines import (
+    InvalidTaskParameters,
+    validate_task_timeout,
+    validate_timeout_override,
+)
 from flowvane.scheduler.base import (
     BaseScheduler,
     SchedulerConfig,
@@ -72,6 +77,20 @@ async def _holds_leader_lease(db: SqlalchemySessionProxy, token: str) -> bool:
     return leader.first() is not None
 
 
+async def _stage_occurrence(
+    creator: TaskCreator, definition: TaskModel, key: str | None, task_timeout: float
+) -> str:
+    """Snapshot effective deadlines on the clone for both local and remote execution."""
+    tree = await creator.instantiate_scheduled_run(definition, _save=False, idempotency_key=key)
+    if tree is None:
+        raise RuntimeError("Could not create scheduled run")
+    for node in tree:
+        validate_timeout_override(node.task.params)
+        node.task.params = {"task_timeout": task_timeout, **(node.task.params or {})}
+    await creator.task_repository.stage_task_tree(tree)
+    return str(tree.task.id)
+
+
 async def dispatch_scheduled_run(
     session: Session | AsyncSession,
     task_id: str,
@@ -101,24 +120,20 @@ async def dispatch_scheduled_run(
         duplicate = key is not None and await repo.scheduled_occurrence_exists(key)
         run_id = None
         if not duplicate:
-            tree = await creator.instantiate_scheduled_run(
-                definition, _save=False, idempotency_key=key
-            )
-            if tree is None:
-                raise RuntimeError("Could not create scheduled run")
-            # Persist deadlines on the clone so remote workers see the same policy.
-            for node in tree:
-                params = dict(node.task.params or {})
-                params["task_timeout"] = validate_task_timeout(
-                    params.get("task_timeout", task_timeout)
-                )
-                node.task.params = params
-            run_id = str(tree.task.id)
-            await repo.stage_task_tree(tree)
+            validate_task_timeout(task_timeout)
+            try:
+                run_id = await _stage_occurrence(creator, definition, key, task_timeout)
+            except InvalidTaskParameters as exc:
+                # Quarantine only invalid stored parameters, with normal leader fencing.
+                definition.schedule_enabled = False
+                definition.error = str(exc)
 
-        advanced = await repo.complete_scheduled_run(task_id, count_run=not duplicate, commit=False)
-        if advanced is None:
-            raise RuntimeError("Could not advance schedule")
+        if duplicate or run_id is not None:
+            advanced = await repo.complete_scheduled_run(
+                task_id, count_run=not duplicate, commit=False
+            )
+            if advanced is None:
+                raise RuntimeError("Could not advance schedule")
         if leader_token is not None and not await _holds_leader_lease(repo.db, leader_token):
             await repo.db.rollback()
             return None
@@ -126,6 +141,8 @@ async def dispatch_scheduled_run(
             await repo.db.rollback()
             return None
         await repo.db.commit()
+        if not duplicate and run_id is None:
+            logger.error("Paused schedule %s due to invalid task parameters", task_id)
         return run_id
     except BaseException:
         await repo.db.rollback()

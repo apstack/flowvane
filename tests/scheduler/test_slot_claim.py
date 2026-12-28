@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session
 
 from flowvane.core.execution.task_creator import TaskCreator
+from flowvane.core.execution.errors import ValidationError
 from flowvane.core.storage.session import session_factory_for
 from flowvane.core.storage.sqlalchemy.models import Base, TaskModel
 from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
@@ -242,3 +243,59 @@ async def test_scheduler_deadline_reaches_invocation_and_task_get(
     assert payload["status"] == "failed"
     assert payload["params"]["task_timeout"] == 0.05
     assert payload["error_info"]["code"] == "TASK_TIMEOUT"
+
+
+@pytest.mark.asyncio
+async def test_invalid_timeout_rejected_before_create_or_update(
+    use_test_db_session: Session,
+) -> None:
+    repo = TaskRepository(use_test_db_session)
+    with pytest.raises(ValidationError, match="params"):
+        await repo.create_task(name="bad", params=[["task_timeout", 0]])
+    with pytest.raises(ValidationError, match="task_timeout"):
+        await repo.create_task(name="bad", params={"task_timeout": 0})
+    definition = await _due_definition(repo)
+    with pytest.raises(ValidationError, match="task_timeout"):
+        await repo.update_task(definition.id, params={"task_timeout": False})
+
+
+@pytest.mark.asyncio
+async def test_invalid_legacy_deadlines_cannot_starve_next_schedule(
+    use_test_db_session: Session,
+) -> None:
+    from sqlalchemy import update
+    from flowvane.scheduler.base import SchedulerConfig
+
+    repo = TaskRepository(use_test_db_session)
+    jobs = [await _due_definition(repo) for _ in range(3)]
+    ids = [task.id for task in jobs]
+    # Simulate rows created before timeout validation.
+    use_test_db_session.execute(
+        update(TaskModel).where(TaskModel.id == ids[0]).values(params={"task_timeout": 0})
+    )
+    use_test_db_session.execute(
+        update(TaskModel).where(TaskModel.id == ids[1]).values(params=[["task_timeout", 0]])
+    )
+    use_test_db_session.commit()
+    assert (
+        await dispatch_scheduled_run(
+            use_test_db_session, ids[0], jobs[0].next_run_at, can_dispatch=lambda: False
+        )
+        is None
+    )
+    unchanged = await repo.get_task_by_id(ids[0])
+    assert unchanged and unchanged.schedule_enabled
+    use_test_db_session.commit()
+    scheduler = InternalScheduler(
+        config=SchedulerConfig(max_concurrent_tasks=1),
+        session_factory=session_factory_for(use_test_db_session),
+        dispatch_only=True,
+    )
+    for _ in range(2):
+        for due in await scheduler._get_due_tasks():
+            await scheduler._execute_task_via_db(due["id"], due["next_run_at"])
+    assert len(await repo.list_scheduled_runs(ids[2])) == 1
+    for identifier in ids[:2]:
+        stored = await repo.get_task_by_id(identifier)
+        assert stored and not stored.schedule_enabled and stored.run_count == 0
+        assert stored.error and ("task_timeout" in stored.error or "params" in stored.error)

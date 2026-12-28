@@ -318,6 +318,11 @@ def register_storage_invariants(task_class: Any, archive_origin: str, run_class:
         return
 
     def protect(session: Session, flush_context: Any, instances: Any) -> None:
+        from flowvane.core.execution.deadlines import validate_timeout_override
+
+        for task in session.new.union(session.dirty):
+            if isinstance(task, task_class) and inspect(task).attrs.params.history.has_changes():
+                validate_timeout_override(task.params)
         protect_archived_tasks(session, task_class, archive_origin, run_class)
 
     def protect_statement(
