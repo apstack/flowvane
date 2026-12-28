@@ -63,6 +63,20 @@ logger = get_logger(__name__)
 
 # Bound per-run coroutine and connection demand even on very wide DAGs.
 _MAX_READY_BATCH = 8
+_CLEANUP_SECONDS = 1.0
+_pending_cleanup: set[asyncio.Task[Any]] = set()
+
+
+def _discard_late_result(task: asyncio.Task[Any]) -> None:
+    """Keep unfinished cleanup alive and consume late exceptions without accepting output."""
+
+    def finished(completed: asyncio.Task[Any]) -> None:
+        _pending_cleanup.discard(completed)
+        if not completed.cancelled():
+            completed.exception()
+
+    _pending_cleanup.add(task)
+    task.add_done_callback(finished)
 
 
 def _cancellation_poll_limit() -> float:
@@ -245,7 +259,8 @@ class TaskManager:
         if executor is None or not hasattr(executor, "cancel"):
             return {}
         try:
-            return await executor.cancel() or {}
+            response = await executor.cancel()
+            return response if isinstance(response, dict) else {}
         except Exception as exc:
             logger.warning(
                 "Executor cancellation failed for task %s: %s",
@@ -269,7 +284,11 @@ class TaskManager:
 
                 await AttemptRecorder(self.db).record_partial(task_id, generation, normalized_usage)
             return normalized_usage
-        except ValidationError as exc:
+        except (ValidationError, ValueError) as exc:
+            # A rejected cumulative snapshot rolls back and expires the task. Reload it
+            # explicitly so async error handling never triggers implicit database I/O.
+            if isinstance(exc, ValueError):
+                await self.task_repository.get_task_by_id(task_id)
             logger.warning(
                 "Task %s: invalid cancellation usage: %s", task_id, redact_public_data(str(exc))
             )
@@ -1701,32 +1720,46 @@ class TaskManager:
         """Keep provider timeouts distinct from the orchestration deadline."""
         if timeout is None:
             return await executor.execute(inputs)
-        deadline = asyncio.timeout(timeout)
+        invocation = asyncio.create_task(executor.execute(inputs))
         try:
-            async with deadline:
-                result = await executor.execute(inputs)
-            if not deadline.expired():
-                return result
-        except TimeoutError:
-            if not deadline.expired():
-                raise
+            done, _ = await asyncio.wait({invocation}, timeout=timeout)
+        except asyncio.CancelledError:
+            # Shutdown and lease loss must stop the child without inventing a timeout.
+            await self._stop_invocation(invocation, task_id, event)
+            raise
+        if done:
+            return invocation.result()
 
-        event.set()
-        response: Dict[str, Any] = {}
-        try:
-            async with asyncio.timeout(1):
-                response = await self._notify_cancellation(task_id)
-        except TimeoutError:
-            logger.warning("Executor cancellation timed out for task %s", task_id)
+        # Expiry wins over late results and exceptions raised by executor cleanup.
+        response = await self._stop_invocation(invocation, task_id, event)
+        generation = self._execution_attempt_ids.get(task_id)
+        if generation is not None and response.get("token_usage"):
+            await self._record_cancellation_usage(task_id, generation, response["token_usage"])
 
-        # Stopping the local coroutine cannot prove an external side effect was undone.
+        # A cancellation snapshot cannot settle a potentially ongoing remote operation.
         info = execution_error_info(TimeoutError())
         info["code"] = "TASK_TIMEOUT"
-        raise ExecutorError(
-            f"Task execution exceeded {timeout:g} seconds",
-            error_info=info,
-            token_usage=response.get("token_usage"),
-        )
+        raise ExecutorError(f"Task execution exceeded {timeout:g} seconds", error_info=info)
+
+    async def _stop_invocation(
+        self, invocation: asyncio.Task[Any], task_id: str, event: asyncio.Event
+    ) -> Dict[str, Any]:
+        """Signal the executor before waiting for its coroutine to unwind."""
+        event.set()
+        invocation.cancel()
+        _discard_late_result(invocation)
+        notify = asyncio.create_task(self._notify_cancellation(task_id))
+        try:
+            await asyncio.wait({invocation, notify}, timeout=_CLEANUP_SECONDS)
+            return notify.result() if notify.done() and not notify.cancelled() else {}
+        finally:
+            if not invocation.done():
+                invocation.cancel()
+                logger.warning("Executor cleanup exceeded the grace period for task %s", task_id)
+            if not notify.done():
+                notify.cancel()
+                _discard_late_result(notify)
+                logger.warning("Executor cancellation timed out for task %s", task_id)
 
     async def _execute_task_with_schemas(
         self, task: TaskModel, inputs: Dict[str, Any]
