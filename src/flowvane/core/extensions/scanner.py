@@ -93,7 +93,11 @@ class ExtensionScanner:
     """
 
     _metadata_cache: Dict[str, ExecutorMetadata] = {}
-    _cache_file: Path = _executor_cache_file()
+    try:
+        _cache_file: Path | None = _executor_cache_file()
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("Executor cache directory unavailable, using in-memory metadata")
+        _cache_file = None
     _scanned: bool = False
 
     @classmethod
@@ -385,6 +389,8 @@ class ExtensionScanner:
         Returns:
             True if should rescan, False if cache is fresh
         """
+        if cls._cache_file is None:
+            return True
         extensions_dir = Path(__file__).parent.parent.parent / "extensions"
         try:
             cache_mtime = cls._cache_file.stat().st_mtime
@@ -406,6 +412,8 @@ class ExtensionScanner:
         Returns:
             True if cache loaded successfully, False otherwise
         """
+        if cls._cache_file is None:
+            return False
         try:
             with open(cls._cache_file, "r", encoding="utf-8") as f:
                 cache_data = json.load(f)
@@ -443,6 +451,8 @@ class ExtensionScanner:
         Serializes all discovered executor metadata to JSON for fast loading
         on subsequent runs.
         """
+        if cls._cache_file is None:
+            return
         try:
             cache_data = {
                 executor_id: asdict(metadata)
@@ -564,7 +574,8 @@ class ExtensionScanner:
             >>> ExtensionScanner.scan_builtin_executors(force_rescan=True)
         """
         try:
-            cls._cache_file.unlink(missing_ok=True)
+            if cls._cache_file is not None:
+                cls._cache_file.unlink(missing_ok=True)
         except OSError as exc:
             logger.debug("Cannot remove executor cache: %s", exc)
         cls._metadata_cache.clear()

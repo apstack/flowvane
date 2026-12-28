@@ -130,6 +130,7 @@ class TestExtensionScanner:
         ExtensionScanner.scan_builtin_executors()
 
         cache_file = ExtensionScanner._cache_file
+        assert cache_file is not None
         assert cache_file.exists(), "Cache file should exist after scanning"
 
         with open(cache_file, "r") as f:
@@ -180,6 +181,7 @@ class TestExtensionScanner:
         """Verify clear_cache removes cache file and resets state."""
         ExtensionScanner.scan_builtin_executors()
         cache_file = ExtensionScanner._cache_file
+        assert cache_file is not None
 
         assert cache_file.exists()
 
@@ -291,6 +293,7 @@ def test_unwritable_cache_keeps_discovered_executors_in_memory(
         metadata = ExtensionScanner.scan_builtin_executors(force_rescan=True)
     write.assert_called_once()
     assert "rest_executor" in metadata
+    assert ExtensionScanner._cache_file is not None
     assert not ExtensionScanner._cache_file.exists()
     assert not [record for record in caplog.records if record.levelno >= 30]
 
@@ -320,5 +323,22 @@ def test_read_only_package_uses_writable_user_cache(
     monkeypatch.setattr(Path, "mkdir", guard_package)
     metadata = ExtensionScanner.scan_builtin_executors(force_rescan=True)
     assert "rest_executor" in metadata
+    assert ExtensionScanner._cache_file is not None
     assert ExtensionScanner._cache_file.parent == tmp_path
     assert ExtensionScanner._cache_file.is_file()
+
+
+def test_unresolvable_cache_home_allows_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+
+    monkeypatch.setenv("FLOWVANE_CACHE_DIR", "~flowvane_no_such_user/cache")
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from flowvane.core.extensions.scanner import ExtensionScanner as scanner\n"
+            "assert 'rest_executor' in scanner.scan_builtin_executors()\n"
+            "scanner.clear_cache()",
+        ],
+        check=True,
+    )
