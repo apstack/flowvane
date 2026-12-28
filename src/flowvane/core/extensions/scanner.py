@@ -13,15 +13,29 @@ Key features:
 """
 
 import ast
-import errno
 import json
+from dataclasses import asdict, dataclass, field
+from hashlib import sha256
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Dict, List, Optional, cast
-from dataclasses import dataclass, asdict, field
 
+from platformdirs import user_cache_path
+
+from flowvane._environment import get_environment
+from flowvane._version import __version__
 from flowvane.logger import get_logger
 
 logger = get_logger(__name__)
+
+
+def _executor_cache_file() -> Path:
+    """Keep cached absolute paths private to an installation and version."""
+    configured = get_environment("FLOWVANE_CACHE_DIR")
+    directory = Path(configured).expanduser() if configured else user_cache_path("flowvane")
+    identity = f"{Path(__file__).resolve()}:{__version__}"
+    key = sha256(identity.encode()).hexdigest()[:16]
+    return directory / f"executors-{key}.json"
 
 
 @dataclass
@@ -79,7 +93,7 @@ class ExtensionScanner:
     """
 
     _metadata_cache: Dict[str, ExecutorMetadata] = {}
-    _cache_file: Path = Path(__file__).parent / ".executor_cache.json"
+    _cache_file: Path = _executor_cache_file()
     _scanned: bool = False
 
     @classmethod
@@ -371,24 +385,15 @@ class ExtensionScanner:
         Returns:
             True if should rescan, False if cache is fresh
         """
-        if not cls._cache_file.exists():
-            return True
-
-        # Check if any Python file in extensions is newer than cache
         extensions_dir = Path(__file__).parent.parent.parent / "extensions"
-
-        if not extensions_dir.exists():
-            return False
-
         try:
             cache_mtime = cls._cache_file.stat().st_mtime
-
             for py_file in extensions_dir.rglob("*.py"):
                 if py_file.stat().st_mtime > cache_mtime:
                     logger.debug(f"Cache stale: {py_file.name} modified after cache")
                     return True
-        except Exception as e:
-            logger.warning(f"Error checking cache freshness: {e}")
+        except OSError:
+            logger.debug("Executor cache unavailable, scanning extensions")
             return True
 
         return False
@@ -401,9 +406,6 @@ class ExtensionScanner:
         Returns:
             True if cache loaded successfully, False otherwise
         """
-        if not cls._cache_file.exists():
-            return False
-
         try:
             with open(cls._cache_file, "r", encoding="utf-8") as f:
                 cache_data = json.load(f)
@@ -423,6 +425,9 @@ class ExtensionScanner:
             logger.debug(f"Loaded {len(cls._metadata_cache)} executors from cache")
             return True
 
+        except OSError as exc:
+            logger.debug("Cannot read executor cache: %s", exc)
+            return False
         except json.JSONDecodeError as e:
             logger.warning(f"Invalid cache file format: {e}")
             return False
@@ -444,19 +449,22 @@ class ExtensionScanner:
                 for executor_id, metadata in cls._metadata_cache.items()
             }
 
-            # Ensure parent directory exists
             cls._cache_file.parent.mkdir(parents=True, exist_ok=True)
-
-            with open(cls._cache_file, "w", encoding="utf-8") as f:
-                json.dump(cache_data, f, indent=2)
-
-            logger.debug(f"Saved {len(cls._metadata_cache)} executors to cache")
-
-        except (OSError, ValueError, TypeError) as exc:
-            if isinstance(exc, OSError) and exc.errno == errno.EROFS:
-                logger.debug("Read-only package, using in-memory executor metadata")
-                return
-            logger.warning("Failed to save cache: %s", exc)
+            # Concurrent workers must only observe fully written cache files.
+            temporary = NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=cls._cache_file.parent, delete=False
+            )
+            path = Path(temporary.name)
+            try:
+                with temporary:
+                    json.dump(cache_data, temporary, indent=2)
+                path.replace(cls._cache_file)
+            finally:
+                path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.debug("Using in-memory executor metadata: %s", exc)
+        except (ValueError, TypeError) as exc:
+            logger.warning("Failed to serialize executor cache: %s", exc)
 
     @classmethod
     def get_executor_metadata(cls, executor_id: str) -> Optional[ExecutorMetadata]:
@@ -555,9 +563,10 @@ class ExtensionScanner:
             >>> ExtensionScanner.clear_cache()
             >>> ExtensionScanner.scan_builtin_executors(force_rescan=True)
         """
-        if cls._cache_file.exists():
-            cls._cache_file.unlink()
-            logger.info("Cleared executor cache")
+        try:
+            cls._cache_file.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.debug("Cannot remove executor cache: %s", exc)
         cls._metadata_cache.clear()
         cls._scanned = False
 

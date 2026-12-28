@@ -60,6 +60,7 @@ See [REST / HTTP API → Authentication](../features/rest-api.md#authentication-
 | `FLOWVANE_STORAGE_PATH` | `storage.path` | computed | **Not consumed by the storage factory at runtime.** The SQLite file path is computed dynamically by internal project-aware path resolution (prefers `<project-root>/.data/flowvane.db`; falls back to `~/.apstack/data/flowvane.db`). Set `DATABASE_URL` or `FLOWVANE_DATABASE_URL` to an explicit `sqlite:///...` URL to control the path. |
 | `FLOWVANE_MAX_SESSIONS` | — | 50 | Maximum concurrent pooled sessions (`SessionPoolManager`). Requests beyond this limit receive a `SessionLimitExceeded` error. |
 | `FLOWVANE_SESSION_TIMEOUT` | — | 1800 | Warn once on the next pool acquisition when a session has been held this many seconds. Zero disables warnings. Only the borrower should close a live session. Use `async with create_pooled_session()` for deterministic release. |
+| `FLOWVANE_CACHE_DIR` | — | Platform user cache for FlowVane | Extension metadata, separated by installation and version. An unwritable cache falls back to memory. |
 
 ## Governance
 

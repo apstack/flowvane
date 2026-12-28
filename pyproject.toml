@@ -33,6 +33,7 @@ dependencies = [
     # Configuration and CLI
     "pyyaml>=6.0",
     "click>=8.0",
+    "platformdirs>=4.0",
     # apcore ecosystem (Core re-export + Toolkit + MCP + A2A + CLI standard)
     # Shared baseline for binding validation, governance, and schema redaction.
     "apcore-kit[a2a,cli,config,mcp,ops]>=0.3.0,<0.4",

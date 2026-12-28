@@ -2,12 +2,15 @@
 Tests for ExtensionScanner (AST-based executor discovery)
 """
 
+import errno
 import json
+from collections.abc import Iterator
 import sys
 from pathlib import Path
 
 import pytest
 
+from flowvane.core.extensions import scanner
 from flowvane.core.extensions.scanner import ExtensionScanner, ExecutorMetadata
 
 # The 4 core executors in v2
@@ -19,18 +22,17 @@ CORE_EXECUTORS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("FLOWVANE_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(ExtensionScanner, "_cache_file", scanner._executor_cache_file())
+    ExtensionScanner.clear_cache()
+    yield
+    ExtensionScanner.clear_cache()
+
+
 class TestExtensionScanner:
-    """Test suite for ExtensionScanner"""
-
-    def setup_method(self) -> None:
-        """Reset scanner state before each test."""
-        ExtensionScanner.clear_cache()
-        ExtensionScanner._scanned = False
-        ExtensionScanner._metadata_cache.clear()
-
-    def teardown_method(self) -> None:
-        """Clean up after each test."""
-        ExtensionScanner.clear_cache()
+    """Test suite for ExtensionScanner."""
 
     # --- Discovery ---
 
@@ -265,15 +267,58 @@ class TestExtensionScanner:
         assert "rest_executor" in metadata  # real executors still discovered
 
 
-def test_read_only_package_keeps_discovered_executors_in_memory(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_cache_is_scoped_to_version_and_installation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import errno
+    original = scanner._executor_cache_file()
+    assert original.parent == tmp_path
+    monkeypatch.setattr(scanner, "__version__", "other-version")
+    other = scanner._executor_cache_file()
+    assert original != other
+    monkeypatch.setattr(scanner, "__file__", str(tmp_path / "other" / "scanner.py"))
+    assert scanner._executor_cache_file() != other
+
+
+@pytest.mark.parametrize("code", [errno.EROFS, errno.EACCES])
+def test_unwritable_cache_keeps_discovered_executors_in_memory(
+    caplog: pytest.LogCaptureFixture, code: int
+) -> None:
     from unittest.mock import patch
 
-    metadata = ExtensionScanner.scan_builtin_executors()
-    monkeypatch.setattr(ExtensionScanner, "_metadata_cache", dict(metadata))
-    with patch("builtins.open", side_effect=OSError(errno.EROFS, "read only")):
-        ExtensionScanner._save_to_cache()
-    assert "rest_executor" in ExtensionScanner._metadata_cache
-    assert "Failed to save cache" not in caplog.text
+    with patch.object(
+        scanner, "NamedTemporaryFile", side_effect=OSError(code, "unwritable")
+    ) as write:
+        metadata = ExtensionScanner.scan_builtin_executors(force_rescan=True)
+    write.assert_called_once()
+    assert "rest_executor" in metadata
+    assert not ExtensionScanner._cache_file.exists()
+    assert not [record for record in caplog.records if record.levelno >= 30]
+
+
+def test_default_cache_uses_platform_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FLOWVANE_CACHE_DIR")
+    monkeypatch.delenv("APFLOW_CACHE_DIR", raising=False)
+    monkeypatch.setattr(scanner, "user_cache_path", lambda name: tmp_path / name)
+    assert scanner._executor_cache_file().parent == tmp_path / "flowvane"
+
+
+def test_read_only_package_uses_writable_user_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = Path(scanner.__file__).parent
+    original = Path.mkdir
+
+    def guard_package(
+        self: Path, mode: int = 0o777, parents: bool = False, exist_ok: bool = False
+    ) -> None:
+        if self.is_relative_to(package):
+            raise PermissionError("Package is read only")
+        original(self, mode, parents, exist_ok)
+
+    monkeypatch.setattr(Path, "mkdir", guard_package)
+    metadata = ExtensionScanner.scan_builtin_executors(force_rescan=True)
+    assert "rest_executor" in metadata
+    assert ExtensionScanner._cache_file.parent == tmp_path
+    assert ExtensionScanner._cache_file.is_file()
