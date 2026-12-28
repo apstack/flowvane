@@ -672,3 +672,32 @@ class TestSessionPoolWithTaskExecutor:
 
         # After context exit, session should be released
         assert manager.get_active_session_count() == initial_count
+
+
+@pytest.mark.asyncio
+async def test_abandoned_async_transaction_returns_real_connection(tmp_path: Path) -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'orphan.db'}",
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0.5,
+    )
+    manager = SessionPoolManager()
+    manager._sessionmaker = async_sessionmaker(engine)
+    try:
+        first = manager.create_session()
+        assert isinstance(first, AsyncSession)
+        await first.execute(text("CREATE TABLE sample (value INTEGER)"))
+        await first.commit()
+        await first.execute(text("INSERT INTO sample VALUES (1)"))
+        del first
+        assert manager.get_active_session_count() == 0
+        second = manager.create_session()
+        assert isinstance(second, AsyncSession)
+        async with second:
+            assert await second.scalar(text("SELECT count(*) FROM sample")) == 0
+        manager.release_session(second)
+    finally:
+        await engine.dispose()

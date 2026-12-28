@@ -8,15 +8,16 @@ import asyncio
 import os
 import time
 from threading import Lock
-from weakref import WeakKeyDictionary
+from weakref import WeakKeyDictionary, finalize, ref
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     create_async_engine,
     async_sessionmaker,
     AsyncEngine,
 )
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy import create_engine, Engine
+from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
+from sqlalchemy.util import greenlet_spawn
+from sqlalchemy import Connection, create_engine, Engine
 from sqlalchemy import event as sa_event
 from flowvane._environment import get_environment
 from flowvane.core.storage.sqlalchemy.models import Base
@@ -209,6 +210,51 @@ def get_session_timeout() -> int:
         return 1800
 
 
+_orphan_cleanups: set[asyncio.Task[None]] = set()
+
+
+def _schedule_rollback(loop: asyncio.AbstractEventLoop, session: Session) -> None:
+    """Return a lost AsyncSession's connection on the loop that checked it out."""
+
+    async def close() -> None:
+        try:
+            # AsyncSession.close uses the same greenlet bridge to the underlying Session.
+            await greenlet_spawn(session.close)
+        except Exception as exc:
+            logger.error("Abandoned session cleanup failed: %s", type(exc).__name__)
+
+    def start() -> None:
+        cleanup = loop.create_task(close())
+        _orphan_cleanups.add(cleanup)
+        cleanup.add_done_callback(_orphan_cleanups.discard)
+
+    try:
+        loop.call_soon_threadsafe(start)
+    except RuntimeError:
+        logger.warning("Cannot return an abandoned connection after its event loop closed")
+
+
+def _guard_async_checkout(session: AsyncSession) -> None:
+    """Retain only the underlying transaction until explicit completion or wrapper loss."""
+    wrapper = ref(session)
+    cleanup: finalize | None = None
+
+    @sa_event.listens_for(session.sync_session, "after_begin")
+    def begin(sync: Session, transaction: SessionTransaction, connection: Connection) -> None:
+        nonlocal cleanup
+        owner = wrapper()
+        if cleanup is None and owner is not None:
+            cleanup = finalize(owner, _schedule_rollback, asyncio.get_running_loop(), sync)
+            cleanup.atexit = False
+
+    @sa_event.listens_for(session.sync_session, "after_transaction_end")
+    def end(sync: Session, transaction: SessionTransaction) -> None:
+        nonlocal cleanup
+        if transaction.parent is None and cleanup is not None:
+            cleanup.detach()
+            cleanup = None
+
+
 class SessionPoolManager:
     """
     Manages database session pool for concurrent task tree executions
@@ -354,6 +400,8 @@ class SessionPoolManager:
                 )
 
             session = self._sessionmaker()
+            if isinstance(session, AsyncSession):
+                _guard_async_checkout(session)
             self._active_sessions[session] = time.monotonic()
 
             logger.debug(
