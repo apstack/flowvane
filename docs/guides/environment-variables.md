@@ -72,6 +72,7 @@ See [REST / HTTP API → Authentication](../features/rest-api.md#authentication-
 
 | Variable | Config Key | Default | Description |
 |----------|-----------|---------|-------------|
+| `FLOWVANE_CANCEL_POLL_MAX_SECONDS` | — | 2 | Maximum delay between database cancellation checks in seconds. Polling starts at 0.1 seconds and doubles up to this limit (minimum 0.1). Local cancellation signals wake the watcher immediately. Database latency and executor shutdown time are additional. |
 | `FLOWVANE_DURABILITY_MAX_ATTEMPTS` | `durability.max_attempts` | 3 | Default retry attempts |
 | `FLOWVANE_DURABILITY_BACKOFF_STRATEGY` | `durability.backoff_strategy` | exponential | fixed/exponential/linear |
 | `FLOWVANE_DURABILITY_CIRCUIT_BREAKER_THRESHOLD` | `durability.circuit_breaker_threshold` | 5 | Consecutive failures to trip breaker |

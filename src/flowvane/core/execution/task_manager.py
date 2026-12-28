@@ -12,6 +12,8 @@ import asyncio
 from copy import deepcopy
 from decimal import Decimal
 from inspect import iscoroutinefunction
+from math import isfinite
+from flowvane._environment import get_environment
 from flowvane.core.storage.sqlalchemy.models import TaskModel
 
 if TYPE_CHECKING:
@@ -61,6 +63,19 @@ logger = get_logger(__name__)
 
 # Bound per-run coroutine and connection demand even on very wide DAGs.
 _MAX_READY_BATCH = 8
+
+
+def _cancellation_poll_limit() -> float:
+    """Read the maximum delay between persistent cancellation checks in seconds."""
+    value = get_environment("FLOWVANE_CANCEL_POLL_MAX_SECONDS", "2")
+    try:
+        seconds = float(value)
+        if isfinite(seconds) and seconds >= 0.1:
+            return seconds
+    except ValueError:
+        pass
+    logger.warning("Invalid FLOWVANE_CANCEL_POLL_MAX_SECONDS, using 2 seconds")
+    return 2.0
 
 
 def _preflight_failure_info(
@@ -1588,31 +1603,33 @@ class TaskManager:
     ) -> None:
         """Observe persisted requests using an independent session on this database."""
 
-        async def inspect_request(session: Union[Session, AsyncSession]) -> None:
-            repository = TaskRepository(session)
-            task = await repository.get_task_by_id(task_id)
-            if task is None or task.attempt_id != attempt_id:
-                return
-            if task.cancel_requested_at is not None and not event.is_set():
-                manager = TaskManager(
-                    session,
-                    executor_instances=self._executor_instances,
-                    cancellation_events=self._cancellation_events,
-                )
-                await manager.cancel_task(task_id)
+        from flowvane.core.storage.session import session_factory_for, session_scope
 
+        factory = session_factory_for(self.db)
+        limit = _cancellation_poll_limit()
+        delay = 0.1
         while not event.is_set():
-            await asyncio.sleep(0.1)
             try:
-                if isinstance(self.db, AsyncSession):
-                    async with AsyncSession(bind=self.db.bind) as session:
-                        await inspect_request(session)
-                else:
-                    with Session(bind=self.db.get_bind()) as session:
-                        await inspect_request(session)
+                await asyncio.wait_for(event.wait(), timeout=delay)
+                return
+            except TimeoutError:
+                delay = min(delay * 2, limit)
+
+            try:
+                async with session_scope(factory) as session:
+                    requested = await TaskRepository(session).cancellation_requested(
+                        task_id, attempt_id
+                    )
+                    if requested and not event.is_set():
+                        manager = TaskManager(
+                            session,
+                            executor_instances=self._executor_instances,
+                            cancellation_events=self._cancellation_events,
+                        )
+                        await manager.cancel_task(task_id)
             except STORAGE_DISCONNECTS:
-                # The next independent session can observe requests on the new primary.
-                await asyncio.sleep(0.5)
+                # A fresh session can observe cancellation after primary replacement.
+                continue
             except Exception as exc:
                 logger.error(
                     "Cannot inspect cancellation for task %s: %s",

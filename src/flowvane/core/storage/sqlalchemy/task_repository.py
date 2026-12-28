@@ -169,6 +169,16 @@ class TaskRepository(Generic[TaskModelType]):
             logger.error("Error getting task %s: %s", task_id, type(e).__name__)
             raise
 
+    async def cancellation_requested(self, task_id: str, attempt_id: int) -> bool:
+        """Read only the cancellation flag for the attempt being watched."""
+        model = self.task_model_class
+        result = await self.db.execute(
+            select(model.cancel_requested_at).where(
+                model.id == task_id, model.attempt_id == attempt_id
+            )
+        )
+        return result.scalar_one_or_none() is not None
+
     async def get_child_tasks_by_parent_id(self, parent_id: str) -> List[TaskModelType]:
         """
         Get child tasks by parent ID

@@ -814,13 +814,11 @@ async def test_post_hook_keeps_business_inputs_out_of_logs(
 
 @pytest.mark.asyncio
 async def test_cancellation_watcher_resumes_after_disconnect(sync_db_session: Session) -> None:
-    from datetime import datetime, timezone
     from sqlalchemy.exc import OperationalError
     from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
 
     manager = TaskManager(sync_db_session)
     requested = asyncio.Event()
-    task = TaskModel(id="retry-watch", attempt_id=1, cancel_requested_at=datetime.now(timezone.utc))
     failure = OperationalError("select", {}, OSError("connection lost"))
 
     async def cancel(task_id: str) -> None:
@@ -828,8 +826,55 @@ async def test_cancellation_watcher_resumes_after_disconnect(sync_db_session: Se
         requested.set()
 
     with (
-        patch.object(TaskRepository, "get_task_by_id", AsyncMock(side_effect=[failure, task])),
+        patch.object(
+            TaskRepository, "cancellation_requested", AsyncMock(side_effect=[failure, True])
+        ),
         patch.object(TaskManager, "cancel_task", side_effect=cancel),
     ):
         await asyncio.wait_for(manager._watch_cancellation("retry-watch", requested, 1), 3)
     assert requested.is_set()
+
+
+@pytest.mark.asyncio
+async def test_cancellation_watcher_backs_off_and_wakes_locally(
+    sync_db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    monkeypatch.setenv("FLOWVANE_CANCEL_POLL_MAX_SECONDS", "0.35")
+    manager = TaskManager(sync_db_session)
+    event = asyncio.Event()
+    delays: list[float] = []
+
+    async def wait_for_event(waiter: object, timeout: float) -> bool:
+        delays.append(timeout)
+        if len(delays) == 5:
+            event.set()
+        assert asyncio.iscoroutine(waiter)
+        if event.is_set():
+            return await waiter
+        waiter.close()
+        raise TimeoutError
+
+    with (
+        patch("asyncio.wait_for", side_effect=wait_for_event),
+        patch.object(
+            TaskRepository, "cancellation_requested", AsyncMock(return_value=False)
+        ) as read,
+    ):
+        await manager._watch_cancellation("probe", event, 3)
+    assert delays == [0.1, 0.2, 0.35, 0.35, 0.35]
+    assert read.await_count == 4
+    read.assert_awaited_with("probe", 3)
+
+
+@pytest.mark.asyncio
+async def test_cancellation_query_ignores_other_attempts(sync_db_session: Session) -> None:
+    from flowvane.core.storage.sqlalchemy.task_repository import TaskRepository
+
+    repository = TaskRepository(sync_db_session)
+    task = await repository.create_task(name="watch", status="in_progress", attempt_id=4)
+    assert not await repository.cancellation_requested(task.id, 4)
+    await repository.request_cancellation(task.id)
+    assert await repository.cancellation_requested(task.id, 4)
+    assert not await repository.cancellation_requested(task.id, 3)
